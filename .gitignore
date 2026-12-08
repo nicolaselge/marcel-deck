@@ -1,0 +1,6 @@
+node_modules
+.env
+test-ws
+test-data
+site/dist
+.DS_Store

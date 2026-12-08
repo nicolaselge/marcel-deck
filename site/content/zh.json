@@ -1,0 +1,405 @@
+{
+  "site": {
+    "tagline": "Claude Code 的控制室",
+    "description": "Marcel Deck 是一款本地运行的开源应用。它按项目和组织，把多个 Claude Code 会话并排显示。",
+    "nav": { "home": "简介", "install": "安装", "config": "配置", "usage": "使用", "github": "源代码" },
+    "menu": "菜单",
+    "language": "语言",
+    "skip": "跳到正文",
+    "copy": "复制",
+    "copied": "已复制",
+    "onThisPage": "本页内容",
+    "next": "下一页",
+    "keyboard": { "label": "键盘类型", "mac": "Mac", "pc": "Windows 和 Linux" },
+    "footer": {
+      "license": "自由软件，采用 MIT 许可证。",
+      "independent": "Marcel Deck 是独立项目，不隶属于 Anthropic。“Claude”和“Claude Code”是 Anthropic 的商标。",
+      "local": "本站不使用 Cookie，也不做访问统计。"
+    },
+    "keys": { "ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "enter": "Enter", "esc": "Esc" }
+  },
+  "home": {
+    "title": "Marcel Deck：Claude Code 的控制室",
+    "hero": {
+      "headline": "所有 Claude Code 会话，一屏尽览",
+      "lead": "Marcel Deck 可以并行运行多个会话，并按项目和组织整理。你一眼就能看出哪个会话在工作，哪个在等你回复，哪个已经完成。",
+      "install": "安装 Marcel Deck",
+      "source": "查看源代码",
+      "shotAlt": "Marcel Deck 在网格中打开了四个会话，会话列表在左侧。"
+    },
+    "states": {
+      "title": "每个窗格的边框显示会话状态",
+      "items": [
+        { "state": "run", "name": "Claude 正在工作", "text": "青色光流绕着窗格转动。你可以去做别的事。" },
+        { "state": "wait", "name": "Claude 在等你", "text": "边框呈琥珀色脉动。Claude 在提问或请求权限，并显示按钮。" },
+        { "state": "done", "name": "Claude 已完成", "text": "一道绿色波纹扫过窗格。在你查看之前，该会话会一直标为“未读”。" }
+      ],
+      "jump": "按 [[mod+J]] 可转到下一个等待中的会话，即使它在另一个组织中。"
+    },
+    "play": {
+      "title": "动手试试",
+      "text": "每个组织都有自己的主题和声音。你可以在这里试试：主题会改变整个网站的配色。",
+      "note": "声音由你的浏览器生成。本站不会下载任何音频文件。"
+    },
+    "features": [
+      {
+        "id": "engine",
+        "title": "你的 Claude Code，一样不少",
+        "text": "Marcel Deck 使用 Claude Code 的官方引擎（Claude Agent SDK）。你的 skills、插件、hooks、MCP 服务器和 `CLAUDE.md` 文件都照常生效。你也可以恢复在终端或 Claude 应用中开始的会话。",
+        "points": ["每个会话各自设置权限模式、模型和强度", "按 `/` 键使用命令和 skills", "在每个窗格中实时跟踪子代理"]
+      },
+      {
+        "id": "orgs",
+        "title": "一个工作领域，一个组织",
+        "text": "把工作、个人项目和客户任务分开。每个组织都有自己的项目文件夹、连接、主题和会话。",
+        "points": ["Claude 账户、其他账户的令牌或 API 密钥", "6 种主题，强调色可自选", "每个组织使用不同的提醒声音"],
+        "shotAlt": "某个组织的设置，“主题”选项卡，显示六种主题和四种背景。"
+      },
+      {
+        "id": "git",
+        "title": "跟踪 Claude 在 git 中的操作",
+        "text": "每个窗格显示分支和已更改的文件数。在一轮对话中，每次分支切换和每个提交都会出现在对话里。完整视图逐个文件显示差异。",
+        "points": ["查看未提交的工作、分支的更改或会话的汇总", "在窗格中切换和创建分支", "只读：Marcel Deck 不会提交，也不会推送"],
+        "shotAlt": "git 更改视图：左侧是文件列表，右侧是差异。"
+      },
+      {
+        "id": "stats",
+        "title": "掌控支出",
+        "text": "Marcel Deck 统计每个会话、每一轮的费用。它会读取你的套餐限额，并在达到限额前提醒你。你可以为每个组织设置预算。",
+        "points": ["按模型、按天、按小时统计费用", "每 5 小时和每周的限额", "会话花费过快时给出建议"],
+        "shotAlt": "统计页面：每日支出、套餐限额和花费最多的会话。"
+      },
+      {
+        "id": "screens",
+        "title": "从手机到 32:9 屏幕",
+        "text": "网格可包含 1 到 16 个窗格。宽网格适用于 21:9 和 32:9 屏幕。在手机上，Marcel Deck 一次显示一个窗格，列表以抽屉形式打开。",
+        "points": ["界面支持 10 种语言", "Claude 的语言可单独设置", "快捷键按你的键盘显示"]
+      }
+    ],
+    "quick": {
+      "title": "三条命令即可安装",
+      "text": "你需要 Docker，或者 Node.js 22 和 Claude Code。Marcel Deck 在你的机器上运行，只监听 `localhost`。",
+      "docker": "使用 Docker",
+      "native": "不使用 Docker",
+      "then": "然后在浏览器中打开 `http://localhost:3737`。",
+      "more": "阅读安装指南"
+    },
+    "open": {
+      "title": "开源、本地、无追踪",
+      "items": [
+        { "name": "开源", "text": "代码采用 MIT 许可证。你可以阅读、修改，也可以提交更改建议。" },
+        { "name": "本地", "text": "Marcel Deck 在你的机器上运行。你的项目和令牌都留在本机。" },
+        { "name": "无遥测", "text": "Marcel Deck 不发送任何使用数据。只有 Claude Code 会像往常一样与 Anthropic 通信。" }
+      ]
+    }
+  },
+  "install": {
+    "title": "安装",
+    "lead": "Marcel Deck 有两种安装方式：使用 Docker，或直接装在本机。代码相同。请按你的工具选择。",
+    "sections": [
+      {
+        "id": "choose",
+        "title": "选择模式",
+        "blocks": [
+          { "table": {
+            "head": ["", "不使用 Docker（本机）", "使用 Docker"],
+            "rows": [
+              ["Claude Code 的工具", "本机上的所有工具", "Linux 镜像中的工具"],
+              ["通过 Claude 账户连接", "自动：使用 `claude` 的登录账户", "使用 `claude setup-token` 创建的令牌"],
+              ["`~/.claude.json` 中的 MCP 服务器", "支持", "不支持：请使用项目中的 `.mcp.json`"],
+              ["与本机隔离", "否", "是"]
+            ]
+          } },
+          { "p": "本机模式保留你的所有工具。Docker 模式把 Marcel Deck 隔离起来：Claude 只能看到你的项目和 `~/.claude` 文件夹。" }
+        ]
+      },
+      {
+        "id": "docker",
+        "title": "使用 Docker 安装",
+        "blocks": [
+          { "p": "你需要 Docker Desktop 或 Docker Engine，以及 Docker Compose。镜像支持 Intel/AMD 和 ARM 处理器。" },
+          { "ol": [
+            "下载项目。",
+            "把 `.env.example` 复制为 `.env`。",
+            "在 `.env` 中，把你的项目文件夹填入 `PROJECTS_DIR`。",
+            "在 `.env` 中，删除 `DECK_IMAGE` 行前面的 `#`，以使用预构建的镜像。",
+            "启动容器。"
+          ] },
+          { "code": "git clone {repo}.git\ncd marcel-deck\ncp .env.example .env" },
+          { "code": "docker compose pull\ndocker compose up -d" },
+          { "p": "然后打开 `http://localhost:3737`。" },
+          { "note": "如果有多个组织，请在 `PROJECTS_DIR` 中填入包含所有组织项目文件夹的上级文件夹。容器看不到其他文件夹。" },
+          { "p": "在 Linux 上，还要把你的用户 ID 填入 `PUID`。命令 `id -u` 可显示该值。这样 Claude 写入的文件就归你所有。" },
+          { "p": "如果想自行构建镜像，请保持 `DECK_IMAGE` 为注释状态，然后运行：" },
+          { "code": "docker compose up -d --build" }
+        ]
+      },
+      {
+        "id": "native",
+        "title": "不使用 Docker 安装",
+        "blocks": [
+          { "p": "你需要 Node.js 22 或更高版本、git 和 Claude Code。先在终端中运行 `claude`，再执行 `/login`，登录一次 Claude Code。" },
+          { "h": "macOS 和 Linux" },
+          { "code": "git clone {repo}.git\ncd marcel-deck\n./start-native.sh" },
+          { "p": "默认情况下，Marcel Deck 在 `~/Documents` 中查找你的项目。若使用其他文件夹：" },
+          { "code": "WORKSPACE=~/code ./start-native.sh" },
+          { "h": "Windows" },
+          { "p": "在 PowerShell 中：" },
+          { "code": "git clone {repo}.git\ncd marcel-deck\n.\\start-native.ps1" },
+          { "p": "若使用其他项目文件夹：" },
+          { "code": "$env:WORKSPACE = \"C:\\code\"\n.\\start-native.ps1" },
+          { "p": "然后打开 `http://localhost:3737`。" }
+        ]
+      },
+      {
+        "id": "update",
+        "title": "更新",
+        "blocks": [
+          { "p": "使用 Docker：" },
+          { "code": "docker compose pull\ndocker compose up -d" },
+          { "p": "不使用 Docker 时，先获取最新代码，再重新启动 Marcel Deck：" },
+          { "code": "git pull\ncd server && npm install --omit=dev" },
+          { "p": "你的组织、会话和设置都会保留。" }
+        ]
+      },
+      {
+        "id": "remove",
+        "title": "卸载",
+        "blocks": [
+          { "p": "使用 Docker 时，这条命令会停止容器并删除其数据：" },
+          { "code": "docker compose down --volumes" },
+          { "p": "不使用 Docker 时，先停止 Marcel Deck，再删除项目文件夹和数据文件夹 `~/.marcel-deck`。" },
+          { "note": "Marcel Deck 绝不会删除你的项目，也不会删除你的 `~/.claude` 文件夹。" }
+        ]
+      }
+    ]
+  },
+  "config": {
+    "title": "配置",
+    "lead": "几乎所有设置都在界面中完成，并按组织分别设置。少数启动设置放在文件或环境变量中。",
+    "sections": [
+      {
+        "id": "start",
+        "title": "启动设置",
+        "blocks": [
+          { "p": "使用 Docker 时，这些设置在 `.env` 文件中，该文件与 `docker-compose.yml` 位于同一文件夹。" },
+          { "table": {
+            "head": ["变量", "作用", "默认值"],
+            "rows": [
+              ["`PROJECTS_DIR`", "包含你所有项目的文件夹。每个子文件夹是一个项目。", "无：必须填写"],
+              ["`PUID`", "你在本机上的用户 ID。", "`1000`"],
+              ["`DECK_PORT`", "界面的端口。", "`3737`"],
+              ["`DECK_IMAGE`", "要使用的 Docker 镜像。", "本地构建的镜像"],
+              ["`CLAUDE_CODE_OAUTH_TOKEN`", "Claude 账户令牌，供所有没有自己令牌的组织使用。", "空"],
+              ["`ANTHROPIC_API_KEY`", "API 密钥，供所有没有自己密钥的组织使用。", "空"]
+            ]
+          } },
+          { "p": "不使用 Docker 时，这些是启动时传入的环境变量。" },
+          { "table": {
+            "head": ["变量", "作用", "默认值"],
+            "rows": [
+              ["`WORKSPACE`", "包含你所有项目的文件夹。", "`~/Documents`"],
+              ["`PORT`", "界面的端口。", "`3737`"],
+              ["`DATA_DIR`", "Marcel Deck 的数据文件夹。", "`~/.marcel-deck`"]
+            ]
+          } }
+        ]
+      },
+      {
+        "id": "orgs",
+        "title": "组织",
+        "blocks": [
+          { "p": "组织用于区分不同的工作领域：工作、个人或某个客户。点击左上角的组织名称，可以切换组织或新建组织。" },
+          { "p": "每个组织都有：" },
+          { "ul": ["自己的项目文件夹；", "自己的 Claude 连接；", "自己的主题和提醒声音；", "自己的工作区、网格和会话。"] },
+          { "p": "要打开组织设置，请点击右上角的齿轮图标。" },
+          { "note": "若要完全隔离，请在“常规”选项卡中为该组织指定独立的 Claude 配置文件夹。这样它会有自己的 skills、插件、设置和历史记录。" }
+        ]
+      },
+      {
+        "id": "auth",
+        "title": "连接 Claude",
+        "blocks": [
+          { "p": "打开组织设置，再打开“连接”选项卡。有两种选择。" },
+          { "h": "Claude 账户（Pro、Max 或 Ultra 订阅）" },
+          { "p": "不使用 Docker 时，请将该字段留空：Marcel Deck 会使用 Claude Code 的登录账户。使用 Docker 时，请创建令牌并粘贴到该字段：" },
+          { "code": "claude setup-token" },
+          { "p": "如果本机没有安装 `claude`，请使用容器中自带的版本：" },
+          { "code": "docker compose run --rm deck claude setup-token" },
+          { "h": "API 密钥" },
+          { "p": "粘贴来自 `console.anthropic.com` 的密钥。每次回复都会计费，每个窗格都会显示费用。" },
+          { "p": "点击“测试连接”进行验证。" }
+        ]
+      },
+      {
+        "id": "lang",
+        "title": "语言",
+        "blocks": [
+          { "p": "“常规”选项卡中有两个独立的设置。" },
+          { "ul": [
+            "**界面语言**：法语、英语、西班牙语、德语、意大利语、葡萄牙语、荷兰语、日语、中文或韩语。此设置适用于整个 Marcel Deck。",
+            "**Claude 的语言**：Claude 在此组织中回复所用的语言。选择“自动”后，Claude 会跟随你的语言。"
+          ] },
+          { "p": "首次启动时，Marcel Deck 使用浏览器的语言。" }
+        ]
+      },
+      {
+        "id": "theme",
+        "title": "主题和提醒",
+        "blocks": [
+          { "p": "在“主题”选项卡中，Marcel Deck 会立即应用每个选择。点击“取消”可恢复原来的主题。" },
+          { "ul": [
+            "6 种主题：星云、极光、Synthwave、岩浆、石墨和瓷白（浅色）。",
+            "可自选的强调色。",
+            "4 种背景：星空、网格、圆点或简约。",
+            "动画可选“完整”或“柔和”。Marcel Deck 也会遵循系统的“减弱动态效果”设置。"
+          ] },
+          { "p": "在“提醒”选项卡中，选择此组织的声音和系统通知。会话在等待、完成或失败时，Marcel Deck 会提醒你。" }
+        ]
+      },
+      {
+        "id": "budget",
+        "title": "预算和代理优化",
+        "blocks": [
+          { "p": "在统计页面中，可以为每个组织设置预算，币种自选。支出接近预算时，Marcel Deck 会提醒你。" },
+          { "p": "“常规”选项卡中的“代理优化”设置会让 Claude 把每个子任务交给能胜任的最便宜的模型。这样长会话的花费更少。" }
+        ]
+      },
+      {
+        "id": "security",
+        "title": "安全",
+        "blocks": [
+          { "note": "不要把 Marcel Deck 暴露到网络上。它会对你的文件运行命令。默认情况下，它只监听 `127.0.0.1`。" },
+          { "ul": [
+            "Marcel Deck 把令牌和密钥以明文保存在其数据文件夹中的一个文件里，只有你能读取该文件。",
+            "不使用 Docker 时，请勿使用“全部允许”模式，除非项目没有任何风险。",
+            "使用 Docker 时，Claude 只能看到 `PROJECTS_DIR` 和你的 `~/.claude` 文件夹。"
+          ] }
+        ]
+      }
+    ]
+  },
+  "usage": {
+    "title": "使用",
+    "lead": "本页介绍日常工作：启动会话、整理会话、回复 Claude、跟踪 git 和支出。",
+    "sections": [
+      {
+        "id": "sessions",
+        "title": "会话",
+        "blocks": [
+          { "p": "会话是在某个项目文件夹中与 Claude Code 进行的对话。点击“新建”，或按 [[alt+N]]。" },
+          { "ol": [
+            "选择一个项目，或新建文件夹。",
+            "为会话取一个标题。",
+            "选择权限模式和模型。",
+            "启动会话。"
+          ] },
+          { "p": "要恢复在终端或 Claude 应用中开始的会话，请在同一窗口中选择它。" },
+          { "p": "消息输入框下方有一个标签，用来设置会话的模型和强度。输入 `/` 可使用命令和 skills。按 [[enter]] 发送消息，[[shift+enter]] 换行，[[esc]] 停止 Claude。" }
+        ]
+      },
+      {
+        "id": "modes",
+        "title": "权限模式",
+        "blocks": [
+          { "table": {
+            "head": ["模式", "Claude 的行为"],
+            "rows": [
+              ["询问", "Claude 操作前先询问。"],
+              ["自动", "Claude 判断每个操作，拿不准时询问。"],
+              ["接受编辑", "Claude 直接修改文件，其余操作先询问。"],
+              ["计划", "Claude 制定计划，不做任何修改。"],
+              ["全部允许", "Claude 直接执行，从不询问。"]
+            ]
+          } },
+          { "p": "Claude 提问或请求权限时，窗格中会出现按钮，窗格边框呈琥珀色脉动。" }
+        ]
+      },
+      {
+        "id": "panes",
+        "title": "窗格、网格和工作区",
+        "blocks": [
+          { "ul": [
+            "**窗格**：把会话从列表拖到窗格中。",
+            "**网格**：1 到 16 个窗格。选择器只显示你的屏幕放得下的网格。",
+            "**工作区**：顶部的选项卡。每个工作区保留自己的网格和会话。双击选项卡可重命名。",
+            "**手机**：一次显示一个窗格。用底部栏在窗格之间切换。"
+          ] },
+          { "shot": "main", "alt": "由四个窗格组成的网格，会话列表在左侧。" }
+        ]
+      },
+      {
+        "id": "git",
+        "title": "Git",
+        "blocks": [
+          { "p": "当会话的文件夹是 git 仓库时，窗格标题栏会显示分支和已更改的文件数。" },
+          { "ul": [
+            "**实时跟踪**：在一轮对话中，每次分支切换、提交、重置（reset）或合并都会出现在对话里。",
+            "**切换分支**：点击分支标签，再点击“切换分支”。输入新名称即可创建分支。",
+            "**查看更改**：按 [[alt+G]]。"
+          ] },
+          { "p": "更改视图有三种模式：" },
+          { "table": {
+            "head": ["模式", "显示内容"],
+            "rows": [
+              ["未提交", "尚未提交的工作。"],
+              ["分支", "该分支相对于基准分支的所有更改。"],
+              ["会话", "自会话开始以来的所有更改。"]
+            ]
+          } },
+          { "shot": "git", "alt": "更改视图，处于“分支”模式。" },
+          { "note": "Marcel Deck 读取仓库并切换分支。它不会提交、推送或删除。当 Claude 正在该文件夹中工作时，它会拒绝切换分支。" }
+        ]
+      },
+      {
+        "id": "stats",
+        "title": "统计与支出",
+        "blocks": [
+          { "p": "按 [[alt+S]]，或点击右上角的曲线图标。" },
+          { "ul": [
+            "按模型显示每日和每小时的支出。",
+            "套餐限额：每 5 小时和每周。",
+            "单个会话的详情：每一轮的费用、已更改的文件、子代理。",
+            "会话报告，按需生成。"
+          ] },
+          { "shot": "stats", "alt": "某个组织的统计页面。" }
+        ]
+      },
+      {
+        "id": "keys",
+        "title": "键盘快捷键",
+        "blocks": [
+          { "p": "Marcel Deck 和本页会显示你键盘上的按键：Mac 上显示符号，Windows 和 Linux 上显示文字。" },
+          { "oskeys": true },
+          { "table": {
+            "head": ["快捷键", "操作"],
+            "rows": [
+              ["[[mod+K]]", "转到某个会话、组织、工作区或操作"],
+              ["[[mod+J]]", "转到下一个等待中的会话"],
+              ["[[mod+1]] … [[mod+9]]", "转到第 1 到 9 个窗格"],
+              ["[[alt+1]] … [[alt+9]]", "切换到第 1 到 9 个组织"],
+              ["[[mod+B]]", "显示或隐藏会话列表"],
+              ["[[alt+N]]", "新建会话"],
+              ["[[alt+S]]", "统计与支出"],
+              ["[[alt+G]]", "查看当前会话的 git 更改"],
+              ["[[enter]]", "发送消息"],
+              ["[[shift+enter]]", "在消息中换行"],
+              ["[[esc]]", "停止当前窗格中的 Claude"]
+            ]
+          } }
+        ]
+      },
+      {
+        "id": "limits",
+        "title": "当前限制",
+        "blocks": [
+          { "ul": [
+            "Marcel Deck 暂时还不能在消息中发送图片或文件。",
+            "Claude 桌面应用专有的工具不可用：内置浏览器、电脑控制、artifacts。",
+            "使用 Docker 时，每个项目文件夹都必须位于 `PROJECTS_DIR` 之下。"
+          ] }
+        ]
+      }
+    ]
+  }
+}

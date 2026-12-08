@@ -1,0 +1,405 @@
+{
+  "site": {
+    "tagline": "Uma sala de controle para o Claude Code",
+    "description": "O Marcel Deck é um aplicativo local e de código aberto. Ele mostra várias sessões do Claude Code lado a lado, por projeto e por organização.",
+    "nav": { "home": "Apresentação", "install": "Instalação", "config": "Configuração", "usage": "Uso", "github": "Código-fonte" },
+    "menu": "Menu",
+    "language": "Idioma",
+    "skip": "Ir para o conteúdo",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "onThisPage": "Nesta página",
+    "next": "Próxima página",
+    "keyboard": { "label": "Teclado exibido", "mac": "Mac", "pc": "Windows e Linux" },
+    "footer": {
+      "license": "Software livre, sob a licença MIT.",
+      "independent": "O Marcel Deck é um projeto independente. Ele não é afiliado à Anthropic. “Claude” e “Claude Code” são marcas da Anthropic.",
+      "local": "Este site não usa cookies nem medição de audiência."
+    },
+    "keys": { "ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "enter": "Enter", "esc": "Esc" }
+  },
+  "home": {
+    "title": "Marcel Deck: uma sala de controle para o Claude Code",
+    "hero": {
+      "headline": "Todas as suas sessões do Claude Code em uma só tela",
+      "lead": "O Marcel Deck inicia várias sessões em paralelo e as organiza por projeto e por organização. Você vê na hora qual sessão está trabalhando, qual aguarda sua resposta e qual terminou.",
+      "install": "Instalar o Marcel Deck",
+      "source": "Ver o código-fonte",
+      "shotAlt": "O Marcel Deck com quatro sessões abertas em uma grade. A lista de sessões fica à esquerda."
+    },
+    "states": {
+      "title": "O contorno de cada painel mostra o estado da sessão",
+      "items": [
+        { "state": "run", "name": "O Claude está trabalhando", "text": "Um fluxo ciano gira em volta do painel. Você pode olhar para outro lugar." },
+        { "state": "wait", "name": "O Claude aguarda você", "text": "O contorno pulsa em âmbar. O Claude faz uma pergunta ou pede permissão, com botões." },
+        { "state": "done", "name": "O Claude terminou", "text": "Uma onda verde passa pelo painel. A sessão fica marcada como “não lida” até você abri-la." }
+      ],
+      "jump": "[[mod+J]] leva você à próxima sessão que está aguardando, mesmo em outra organização."
+    },
+    "play": {
+      "title": "Agora é com você",
+      "text": "Cada organização tem seu tema e seus sons. Experimente aqui: o tema muda o site inteiro.",
+      "note": "Seu navegador gera os sons. O site não baixa nenhum arquivo de áudio."
+    },
+    "features": [
+      {
+        "id": "engine",
+        "title": "Seu Claude Code, sem perder nada",
+        "text": "O Marcel Deck usa o mecanismo oficial do Claude Code (Claude Agent SDK). Suas skills, plugins, hooks, servidores MCP e arquivos `CLAUDE.md` continuam ativos. Você também pode retomar uma sessão iniciada no terminal ou no aplicativo do Claude.",
+        "points": ["Modo de permissão, modelo e esforço por sessão", "Comandos e skills com a tecla `/`", "Subagentes acompanhados ao vivo em cada painel"]
+      },
+      {
+        "id": "orgs",
+        "title": "Uma organização por área de trabalho",
+        "text": "Separe o trabalho profissional, os projetos pessoais e as tarefas de um cliente. Cada organização tem sua pasta de projetos, sua conexão, seu tema e suas sessões.",
+        "points": ["Conta Claude, token de outra conta ou chave de API", "6 temas e uma cor de destaque à sua escolha", "Um som de alerta diferente por organização"],
+        "shotAlt": "As configurações de uma organização, aba Tema, com seis temas e quatro fundos."
+      },
+      {
+        "id": "git",
+        "title": "Acompanhe o que o Claude faz no git",
+        "text": "Cada painel mostra a branch e o número de arquivos alterados. Durante um turno, cada troca de branch e cada commit aparece na conversa. Uma visualização completa mostra as diferenças, arquivo por arquivo.",
+        "points": ["Trabalho pendente, o que a branch traz ou o resumo da sessão", "Troca e criação de branch pelo painel", "Somente leitura: o deck não faz commit nem push"],
+        "shotAlt": "A visualização de alterações do git: a lista de arquivos à esquerda e as diferenças à direita."
+      },
+      {
+        "id": "stats",
+        "title": "Mantenha os gastos sob controle",
+        "text": "O deck mede o custo de cada sessão e de cada turno. Ele lê os limites do seu plano e avisa antes que você os atinja. Você pode definir um orçamento por organização.",
+        "points": ["Custo por modelo, por dia e por hora", "Limite de 5 horas e limite semanal", "Dicas quando uma sessão gasta rápido demais"],
+        "shotAlt": "A página de estatísticas: gastos por dia, limites do plano e sessões mais caras."
+      },
+      {
+        "id": "screens",
+        "title": "Do celular à tela 32:9",
+        "text": "A grade vai de 1 a 16 painéis. As grades largas servem para telas 21:9 e 32:9. No celular, o deck mostra um painel por vez e a lista abre como uma gaveta.",
+        "points": ["Interface em 10 idiomas", "Idioma do Claude configurável separadamente", "Atalhos exibidos com as teclas do seu teclado"]
+      }
+    ],
+    "quick": {
+      "title": "Instale em três comandos",
+      "text": "Você precisa do Docker, ou então do Node.js 22 e do Claude Code. O deck roda na sua máquina e escuta apenas em `localhost`.",
+      "docker": "Com Docker",
+      "native": "Sem Docker",
+      "then": "Depois, abra `http://localhost:3737` no navegador.",
+      "more": "Ler o guia de instalação"
+    },
+    "open": {
+      "title": "Livre, local e sem rastreamento",
+      "items": [
+        { "name": "Código aberto", "text": "O código está sob a licença MIT. Leia, modifique e proponha mudanças." },
+        { "name": "Local", "text": "O deck roda na sua máquina. Seus projetos e seus tokens ficam nela." },
+        { "name": "Sem telemetria", "text": "O deck não envia nenhuma medição de uso. Só o Claude Code se comunica com a Anthropic, como sempre." }
+      ]
+    }
+  },
+  "install": {
+    "title": "Instalação",
+    "lead": "O Marcel Deck pode ser instalado de duas formas: com Docker ou direto na máquina. O código é o mesmo. Escolha conforme suas ferramentas.",
+    "sections": [
+      {
+        "id": "choose",
+        "title": "Escolher um modo",
+        "blocks": [
+          { "table": {
+            "head": ["", "Sem Docker (nativo)", "Com Docker"],
+            "rows": [
+              ["Ferramentas do Claude Code", "Todas as ferramentas da sua máquina", "As ferramentas da imagem Linux"],
+              ["Conexão por conta Claude", "Automática: usa o login do `claude`", "Um token de `claude setup-token`"],
+              ["Servidores MCP de `~/.claude.json`", "Sim", "Não: use `.mcp.json` no projeto"],
+              ["Isolamento da sua máquina", "Não", "Sim"]
+            ]
+          } },
+          { "p": "O modo nativo mantém todas as suas ferramentas. O modo Docker isola o deck: o Claude vê apenas seus projetos e sua pasta `~/.claude`." }
+        ]
+      },
+      {
+        "id": "docker",
+        "title": "Instalar com Docker",
+        "blocks": [
+          { "p": "Você precisa do Docker Desktop ou do Docker Engine, com o Docker Compose. A imagem existe para processadores Intel/AMD e ARM." },
+          { "ol": [
+            "Baixe o projeto.",
+            "Copie `.env.example` para `.env`.",
+            "No `.env`, coloque a pasta dos seus projetos em `PROJECTS_DIR`.",
+            "No `.env`, remova o `#` do início da linha `DECK_IMAGE` para usar a imagem pronta.",
+            "Inicie o contêiner."
+          ] },
+          { "code": "git clone {repo}.git\ncd marcel-deck\ncp .env.example .env" },
+          { "code": "docker compose pull\ndocker compose up -d" },
+          { "p": "Depois, abra `http://localhost:3737`." },
+          { "note": "Com várias organizações, coloque em `PROJECTS_DIR` uma pasta pai de todas as pastas de projetos delas. O contêiner não vê as outras pastas." },
+          { "p": "No Linux, coloque também seu ID de usuário em `PUID`. O comando `id -u` mostra esse número. Assim, os arquivos que o Claude grava pertencem a você." },
+          { "p": "Para construir a imagem por conta própria, deixe `DECK_IMAGE` comentada e execute:" },
+          { "code": "docker compose up -d --build" }
+        ]
+      },
+      {
+        "id": "native",
+        "title": "Instalar sem Docker",
+        "blocks": [
+          { "p": "Você precisa do Node.js 22 ou mais recente, do git e do Claude Code. Faça login uma vez no Claude Code em um terminal: execute `claude` e depois `/login`." },
+          { "h": "macOS e Linux" },
+          { "code": "git clone {repo}.git\ncd marcel-deck\n./start-native.sh" },
+          { "p": "Por padrão, o deck procura seus projetos em `~/Documents`. Para usar outra pasta:" },
+          { "code": "WORKSPACE=~/code ./start-native.sh" },
+          { "h": "Windows" },
+          { "p": "No PowerShell:" },
+          { "code": "git clone {repo}.git\ncd marcel-deck\n.\\start-native.ps1" },
+          { "p": "Para usar outra pasta de projetos:" },
+          { "code": "$env:WORKSPACE = \"C:\\code\"\n.\\start-native.ps1" },
+          { "p": "Depois, abra `http://localhost:3737`." }
+        ]
+      },
+      {
+        "id": "update",
+        "title": "Atualizar",
+        "blocks": [
+          { "p": "Com Docker:" },
+          { "code": "docker compose pull\ndocker compose up -d" },
+          { "p": "Sem Docker, baixe o código atualizado e reinicie o deck:" },
+          { "code": "git pull\ncd server && npm install --omit=dev" },
+          { "p": "Suas organizações, suas sessões e suas configurações continuam como estavam." }
+        ]
+      },
+      {
+        "id": "remove",
+        "title": "Desinstalar",
+        "blocks": [
+          { "p": "Com Docker, este comando para o contêiner e exclui os dados dele:" },
+          { "code": "docker compose down --volumes" },
+          { "p": "Sem Docker, pare o deck e exclua a pasta do projeto e a pasta de dados `~/.marcel-deck`." },
+          { "note": "O deck nunca exclui seus projetos nem sua pasta `~/.claude`." }
+        ]
+      }
+    ]
+  },
+  "config": {
+    "title": "Configuração",
+    "lead": "Quase todas as configurações são feitas na interface, por organização. Algumas configurações de inicialização ficam em um arquivo ou em variáveis de ambiente.",
+    "sections": [
+      {
+        "id": "start",
+        "title": "Configurações de inicialização",
+        "blocks": [
+          { "p": "Com Docker, essas configurações ficam no arquivo `.env`, ao lado de `docker-compose.yml`." },
+          { "table": {
+            "head": ["Variável", "Função", "Valor padrão"],
+            "rows": [
+              ["`PROJECTS_DIR`", "A pasta que contém seus projetos. Cada subpasta é um projeto.", "Nenhum: preencha"],
+              ["`PUID`", "Seu ID de usuário na máquina.", "`1000`"],
+              ["`DECK_PORT`", "A porta da interface.", "`3737`"],
+              ["`DECK_IMAGE`", "A imagem Docker usada.", "Imagem construída localmente"],
+              ["`CLAUDE_CODE_OAUTH_TOKEN`", "Um token de conta Claude, para todas as organizações sem token próprio.", "Vazio"],
+              ["`ANTHROPIC_API_KEY`", "Uma chave de API, para todas as organizações sem chave própria.", "Vazio"]
+            ]
+          } },
+          { "p": "Sem Docker, são variáveis de ambiente que você informa ao iniciar." },
+          { "table": {
+            "head": ["Variável", "Função", "Valor padrão"],
+            "rows": [
+              ["`WORKSPACE`", "A pasta que contém seus projetos.", "`~/Documents`"],
+              ["`PORT`", "A porta da interface.", "`3737`"],
+              ["`DATA_DIR`", "A pasta de dados do deck.", "`~/.marcel-deck`"]
+            ]
+          } }
+        ]
+      },
+      {
+        "id": "orgs",
+        "title": "Organizações",
+        "blocks": [
+          { "p": "Uma organização separa uma área de trabalho: profissional, pessoal, um cliente. Clique no nome da organização, no canto superior esquerdo, para trocar de organização ou criar uma." },
+          { "p": "Cada organização tem:" },
+          { "ul": ["sua pasta de projetos;", "sua conexão com o Claude;", "seu tema e seu som de alerta;", "seus espaços, suas grades e suas sessões."] },
+          { "p": "Para abrir as configurações de uma organização, clique na engrenagem, no canto superior direito." },
+          { "note": "Para uma separação completa, dê à organização sua própria pasta de configuração do Claude, na aba Geral. Ela terá então suas próprias skills, plugins, configurações e histórico." }
+        ]
+      },
+      {
+        "id": "auth",
+        "title": "Conexão com o Claude",
+        "blocks": [
+          { "p": "Abra as configurações da organização e depois a aba Conexão. Há duas opções." },
+          { "h": "Conta Claude (assinatura Pro, Max ou Ultra)" },
+          { "p": "Sem Docker, deixe o campo vazio: o deck usa o login do Claude Code. Com Docker, crie um token e cole-o no campo:" },
+          { "code": "claude setup-token" },
+          { "p": "Se o `claude` não estiver instalado na máquina, use o do contêiner:" },
+          { "code": "docker compose run --rm deck claude setup-token" },
+          { "h": "Chave de API" },
+          { "p": "Cole uma chave de `console.anthropic.com`. Cada resposta é cobrada, e cada painel mostra o custo." },
+          { "p": "Clique em “Testar a conexão” para verificar." }
+        ]
+      },
+      {
+        "id": "lang",
+        "title": "Idiomas",
+        "blocks": [
+          { "p": "Há duas configurações separadas na aba Geral." },
+          { "ul": [
+            "**Idioma da interface**: francês, inglês, espanhol, alemão, italiano, português, holandês, japonês, chinês ou coreano. Esta configuração vale para todo o deck.",
+            "**Idioma do Claude**: o idioma das respostas do Claude nesta organização. “Automático” faz o Claude seguir o seu idioma."
+          ] },
+          { "p": "Na primeira inicialização, o deck usa o idioma do seu navegador." }
+        ]
+      },
+      {
+        "id": "theme",
+        "title": "Tema e alertas",
+        "blocks": [
+          { "p": "Na aba Tema, o deck aplica cada escolha na hora. “Cancelar” volta ao tema anterior." },
+          { "ul": [
+            "6 temas: Nebulosa, Aurora, Synthwave, Magma, Grafite e Porcelana (claro).",
+            "Uma cor de destaque à sua escolha.",
+            "4 fundos: Estrelas, Grade, Pontos ou Sóbrio.",
+            "Animações: Completas ou Suaves. O deck também segue a configuração “Reduzir movimento” do sistema."
+          ] },
+          { "p": "Na aba Alertas, escolha o som da organização e as notificações do sistema. O deck avisa quando uma sessão aguarda, termina ou falha." }
+        ]
+      },
+      {
+        "id": "budget",
+        "title": "Orçamento e agentes otimizados",
+        "blocks": [
+          { "p": "Na página de estatísticas, defina um orçamento por organização, na moeda que preferir. O deck avisa quando o gasto se aproxima do orçamento." },
+          { "p": "A configuração “Agentes otimizados”, na aba Geral, pede ao Claude que entregue cada subtarefa ao modelo mais barato que dê conta dela. Você gasta menos em sessões longas." }
+        ]
+      },
+      {
+        "id": "security",
+        "title": "Segurança",
+        "blocks": [
+          { "note": "Não exponha o deck em uma rede. Ele executa comandos nos seus arquivos. Por padrão, ele escuta apenas em `127.0.0.1`." },
+          { "ul": [
+            "O deck grava tokens e chaves sem criptografia, em um arquivo legível só por você, na pasta de dados dele.",
+            "Sem Docker, não use o modo “Permitir tudo”, exceto em um projeto sem risco.",
+            "Com Docker, o Claude vê apenas `PROJECTS_DIR` e sua pasta `~/.claude`."
+          ] }
+        ]
+      }
+    ]
+  },
+  "usage": {
+    "title": "Uso",
+    "lead": "Esta página descreve o trabalho do dia a dia: iniciar sessões, organizá-las, responder ao Claude, acompanhar o git e os gastos.",
+    "sections": [
+      {
+        "id": "sessions",
+        "title": "Sessões",
+        "blocks": [
+          { "p": "Uma sessão é uma conversa com o Claude Code na pasta de um projeto. Clique em “Nova” ou pressione [[alt+N]]." },
+          { "ol": [
+            "Escolha um projeto ou crie uma pasta.",
+            "Dê um título à sessão.",
+            "Escolha o modo de permissão e o modelo.",
+            "Inicie a sessão."
+          ] },
+          { "p": "Para retomar uma sessão iniciada no terminal ou no aplicativo do Claude, escolha-a na mesma janela." },
+          { "p": "Abaixo do campo de texto, uma etiqueta define o modelo e o esforço da sessão. Digite `/` para ver comandos e skills. [[enter]] envia a mensagem, [[shift+enter]] adiciona uma linha e [[esc]] interrompe o Claude." }
+        ]
+      },
+      {
+        "id": "modes",
+        "title": "Modos de permissão",
+        "blocks": [
+          { "table": {
+            "head": ["Modo", "O que o Claude faz"],
+            "rows": [
+              ["Perguntar", "O Claude pergunta antes de agir."],
+              ["Auto", "O Claude avalia cada ação e pergunta em caso de dúvida."],
+              ["Aceitar edições", "O Claude edita arquivos sem perguntar. Pergunta antes do resto."],
+              ["Plano", "O Claude prepara um plano e não altera nada."],
+              ["Permitir tudo", "O Claude age sem nunca perguntar."]
+            ]
+          } },
+          { "p": "Quando o Claude faz uma pergunta ou pede permissão, botões aparecem no painel. O contorno do painel pulsa em âmbar." }
+        ]
+      },
+      {
+        "id": "panes",
+        "title": "Painéis, grades e espaços",
+        "blocks": [
+          { "ul": [
+            "**Painéis**: arraste uma sessão da lista até um painel.",
+            "**Grades**: de 1 a 16 painéis. O seletor mostra apenas as grades que cabem na sua tela.",
+            "**Espaços**: as abas no topo. Cada espaço guarda sua grade e suas sessões. Clique duas vezes em uma aba para renomeá-la.",
+            "**Celular**: um painel por vez. A barra inferior alterna entre os painéis."
+          ] },
+          { "shot": "main", "alt": "Uma grade de quatro painéis, com a lista de sessões à esquerda." }
+        ]
+      },
+      {
+        "id": "git",
+        "title": "Git",
+        "blocks": [
+          { "p": "Quando a pasta de uma sessão é um repositório git, o cabeçalho do painel mostra a branch e o número de arquivos alterados." },
+          { "ul": [
+            "**Acompanhamento ao vivo**: durante um turno, cada troca de branch, commit, reset ou merge aparece na conversa.",
+            "**Trocar de branch**: clique na etiqueta da branch e depois em “Trocar de branch”. Digite um novo nome para criar uma branch.",
+            "**Ver as alterações**: pressione [[alt+G]]."
+          ] },
+          { "p": "A visualização de alterações tem três modos:" },
+          { "table": {
+            "head": ["Modo", "O que ele mostra"],
+            "rows": [
+              ["Pendentes", "O trabalho que ainda não tem commit."],
+              ["Branch", "Tudo que a branch traz em relação a uma branch base."],
+              ["Sessão", "Tudo que mudou desde o início da sessão."]
+            ]
+          } },
+          { "shot": "git", "alt": "A visualização de alterações, no modo Branch." },
+          { "note": "O deck lê o repositório e troca de branch. Ele não faz commit nem push e não exclui nada. Ele se recusa a trocar de branch enquanto o Claude trabalha na pasta." }
+        ]
+      },
+      {
+        "id": "stats",
+        "title": "Estatísticas e gastos",
+        "blocks": [
+          { "p": "Pressione [[alt+S]] ou clique no ícone de gráfico, no canto superior direito." },
+          { "ul": [
+            "Os gastos por dia e por hora, por modelo.",
+            "Os limites do seu plano: de 5 horas e semanal.",
+            "Os detalhes de uma sessão: custo de cada turno, arquivos alterados, subagentes.",
+            "Um resumo da sessão, escrito sob demanda."
+          ] },
+          { "shot": "stats", "alt": "A página de estatísticas de uma organização." }
+        ]
+      },
+      {
+        "id": "keys",
+        "title": "Atalhos de teclado",
+        "blocks": [
+          { "p": "O deck e esta página mostram as teclas do seu teclado: símbolos no Mac, palavras no Windows e no Linux." },
+          { "oskeys": true },
+          { "table": {
+            "head": ["Atalho", "Ação"],
+            "rows": [
+              ["[[mod+K]]", "Ir para uma sessão, uma organização, um espaço ou uma ação"],
+              ["[[mod+J]]", "Ir para a próxima sessão que está aguardando"],
+              ["[[mod+1]] … [[mod+9]]", "Ir para o painel 1 a 9"],
+              ["[[alt+1]] … [[alt+9]]", "Trocar para a organização 1 a 9"],
+              ["[[mod+B]]", "Mostrar ou ocultar a lista de sessões"],
+              ["[[alt+N]]", "Nova sessão"],
+              ["[[alt+S]]", "Estatísticas e gastos"],
+              ["[[alt+G]]", "Ver as alterações do git da sessão ativa"],
+              ["[[enter]]", "Enviar a mensagem"],
+              ["[[shift+enter]]", "Nova linha na mensagem"],
+              ["[[esc]]", "Parar o Claude no painel ativo"]
+            ]
+          } }
+        ]
+      },
+      {
+        "id": "limits",
+        "title": "Limitações atuais",
+        "blocks": [
+          { "ul": [
+            "O deck ainda não envia imagens nem arquivos nas mensagens.",
+            "As ferramentas próprias do aplicativo de desktop do Claude não estão disponíveis: navegador integrado, controle do computador, artifacts.",
+            "Com Docker, cada pasta de projetos precisa ficar dentro de `PROJECTS_DIR`."
+          ] }
+        ]
+      }
+    ]
+  }
+}

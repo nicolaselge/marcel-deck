@@ -1,0 +1,9 @@
+**/node_modules
+test-ws
+test-data
+.env
+*.md
+web/dev
+site
+.git
+.github

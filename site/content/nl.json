@@ -1,0 +1,405 @@
+{
+  "site": {
+    "tagline": "Een controlekamer voor Claude Code",
+    "description": "Marcel Deck is een lokale open-sourceapp. De app toont meerdere Claude Code-sessies naast elkaar, per project en per organisatie.",
+    "nav": { "home": "Overzicht", "install": "Installatie", "config": "Configuratie", "usage": "Gebruik", "github": "Broncode" },
+    "menu": "Menu",
+    "language": "Taal",
+    "skip": "Naar de inhoud",
+    "copy": "Kopiëren",
+    "copied": "Gekopieerd",
+    "onThisPage": "Op deze pagina",
+    "next": "Volgende pagina",
+    "keyboard": { "label": "Getoond toetsenbord", "mac": "Mac", "pc": "Windows en Linux" },
+    "footer": {
+      "license": "Vrije software onder de MIT-licentie.",
+      "independent": "Marcel Deck is een onafhankelijk project. Het is niet gelieerd aan Anthropic. “Claude” en “Claude Code” zijn merken van Anthropic.",
+      "local": "Deze site gebruikt geen cookies en geen bezoekersstatistieken."
+    },
+    "keys": { "ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "enter": "Enter", "esc": "Esc" }
+  },
+  "home": {
+    "title": "Marcel Deck: een controlekamer voor Claude Code",
+    "hero": {
+      "headline": "Al je Claude Code-sessies op één scherm",
+      "lead": "Marcel Deck start meerdere sessies tegelijk en ordent ze per project en per organisatie. Je ziet meteen welke sessie bezig is, welke op je antwoord wacht en welke klaar is.",
+      "install": "Marcel Deck installeren",
+      "source": "Broncode bekijken",
+      "shotAlt": "Marcel Deck met vier sessies in een indeling van vier panelen. Links staat de lijst met sessies."
+    },
+    "states": {
+      "title": "De rand van elk paneel toont de status van de sessie",
+      "items": [
+        { "state": "run", "name": "Claude is bezig", "text": "Een cyaanblauwe stroom draait rond het paneel. Je kunt gerust ergens anders kijken." },
+        { "state": "wait", "name": "Claude wacht op je", "text": "De rand pulseert in amber. Claude stelt een vraag of vraagt toestemming, met knoppen." },
+        { "state": "done", "name": "Claude is klaar", "text": "Een groene golf trekt over het paneel. De sessie blijft gemarkeerd als “ongelezen” tot je haar opent." }
+      ],
+      "jump": "Met [[mod+J]] ga je naar de volgende wachtende sessie, ook in een andere organisatie."
+    },
+    "play": {
+      "title": "Jouw beurt",
+      "text": "Elke organisatie heeft een eigen thema en eigen geluiden. Probeer ze hier uit: het thema verandert deze hele site.",
+      "note": "Je browser maakt de geluiden zelf. De site downloadt geen audiobestanden."
+    },
+    "features": [
+      {
+        "id": "engine",
+        "title": "Je eigen Claude Code, zonder iets te missen",
+        "text": "Marcel Deck gebruikt de officiële engine van Claude Code (Claude Agent SDK). Je skills, plugins, hooks, MCP-servers en `CLAUDE.md`-bestanden blijven actief. Je kunt ook een sessie hervatten die je in de terminal of in de Claude-app bent begonnen.",
+        "points": ["Toestemmingsmodus, model en denkniveau per sessie", "Opdrachten en skills met de toets `/`", "Subagents live te volgen in elk paneel"]
+      },
+      {
+        "id": "orgs",
+        "title": "Eén organisatie per werkterrein",
+        "text": "Scheid zakelijk werk, privéprojecten en klantopdrachten. Elke organisatie heeft een eigen projectenmap, verbinding, thema en eigen sessies.",
+        "points": ["Claude-account, token van een ander account of API-sleutel", "6 thema's en een eigen accentkleur", "Een ander meldingsgeluid per organisatie"],
+        "shotAlt": "De instellingen van een organisatie, tabblad Thema, met zes thema's en vier achtergronden."
+      },
+      {
+        "id": "git",
+        "title": "Volg wat Claude in git doet",
+        "text": "Elk paneel toont de branch en het aantal gewijzigde bestanden. Tijdens een beurt verschijnt elke branchwissel en elke commit in het gesprek. Een volledige weergave toont de verschillen, bestand per bestand.",
+        "points": ["Niet-gecommit werk, wat de branch toevoegt of het overzicht van de sessie", "Van branch wisselen en een branch maken vanuit het paneel", "Alleen lezen: het deck doet geen commit of push"],
+        "shotAlt": "De weergave van git-wijzigingen: links de lijst met bestanden, rechts de verschillen."
+      },
+      {
+        "id": "stats",
+        "title": "Houd grip op je uitgaven",
+        "text": "Het deck meet de kosten van elke sessie en van elke beurt. Het leest de limieten van je abonnement en waarschuwt je voordat je ze bereikt. Je kunt een budget per organisatie instellen.",
+        "points": ["Kosten per model, per dag en per uur", "Limieten per 5 uur en per week", "Tips als een sessie te snel geld uitgeeft"],
+        "shotAlt": "De statistiekenpagina: uitgaven per dag, abonnementslimieten en de duurste sessies."
+      },
+      {
+        "id": "screens",
+        "title": "Van telefoon tot 32:9-scherm",
+        "text": "De indeling gaat van 1 tot 16 panelen. De brede indelingen zijn bedoeld voor 21:9- en 32:9-schermen. Op een telefoon toont het deck één paneel tegelijk en opent de lijst als lade.",
+        "points": ["Interface in 10 talen", "Taal van Claude apart in te stellen", "Sneltoetsen met de toetsen van je eigen toetsenbord"]
+      }
+    ],
+    "quick": {
+      "title": "Installeren in drie opdrachten",
+      "text": "Je hebt Docker nodig, of Node.js 22 en Claude Code. Het deck draait op je eigen machine en luistert alleen op `localhost`.",
+      "docker": "Met Docker",
+      "native": "Zonder Docker",
+      "then": "Open daarna `http://localhost:3737` in je browser.",
+      "more": "Installatiegids lezen"
+    },
+    "open": {
+      "title": "Vrij, lokaal en zonder tracking",
+      "items": [
+        { "name": "Open source", "text": "De code valt onder de MIT-licentie. Lees hem, wijzig hem, stel wijzigingen voor." },
+        { "name": "Lokaal", "text": "Het deck draait op je eigen machine. Je projecten en tokens blijven daar." },
+        { "name": "Geen telemetrie", "text": "Het deck stuurt geen gebruiksgegevens. Alleen Claude Code communiceert met Anthropic, zoals gewoonlijk." }
+      ]
+    }
+  },
+  "install": {
+    "title": "Installatie",
+    "lead": "Je kunt Marcel Deck op twee manieren installeren: met Docker of direct op je machine. De code is dezelfde. Kies wat bij je tools past.",
+    "sections": [
+      {
+        "id": "choose",
+        "title": "Een modus kiezen",
+        "blocks": [
+          { "table": {
+            "head": ["", "Zonder Docker (native)", "Met Docker"],
+            "rows": [
+              ["Tools van Claude Code", "Alle tools van je machine", "De tools van de Linux-image"],
+              ["Verbinding via Claude-account", "Automatisch: die van `claude`", "Een token van `claude setup-token`"],
+              ["MCP-servers uit `~/.claude.json`", "Ja", "Nee: gebruik `.mcp.json` in het project"],
+              ["Isolatie van je machine", "Nee", "Ja"]
+            ]
+          } },
+          { "p": "De native modus houdt al je tools beschikbaar. De Docker-modus isoleert het deck: Claude ziet alleen je projecten en je map `~/.claude`." }
+        ]
+      },
+      {
+        "id": "docker",
+        "title": "Installeren met Docker",
+        "blocks": [
+          { "p": "Je hebt Docker Desktop of Docker Engine nodig, met Docker Compose. De image is beschikbaar voor Intel/AMD- en ARM-processors." },
+          { "ol": [
+            "Download het project.",
+            "Kopieer `.env.example` naar `.env`.",
+            "Zet in `.env` de map met je projecten in `PROJECTS_DIR`.",
+            "Verwijder in `.env` het `#`-teken vóór de regel `DECK_IMAGE` om de kant-en-klare image te gebruiken.",
+            "Start de container."
+          ] },
+          { "code": "git clone {repo}.git\ncd marcel-deck\ncp .env.example .env" },
+          { "code": "docker compose pull\ndocker compose up -d" },
+          { "p": "Open daarna `http://localhost:3737`." },
+          { "note": "Heb je meerdere organisaties, zet dan in `PROJECTS_DIR` een bovenliggende map van al hun projectenmappen. De container ziet andere mappen niet." },
+          { "p": "Zet op Linux ook je gebruikers-id in `PUID`. De opdracht `id -u` toont dit id. Zo ben jij de eigenaar van de bestanden die Claude schrijft." },
+          { "p": "Wil je de image zelf bouwen, laat `DECK_IMAGE` dan als commentaar staan en voer dit uit:" },
+          { "code": "docker compose up -d --build" }
+        ]
+      },
+      {
+        "id": "native",
+        "title": "Installeren zonder Docker",
+        "blocks": [
+          { "p": "Je hebt Node.js 22 of nieuwer, git en Claude Code nodig. Meld je één keer aan bij Claude Code: voer in een terminal `claude` uit en daarna `/login`." },
+          { "h": "macOS en Linux" },
+          { "code": "git clone {repo}.git\ncd marcel-deck\n./start-native.sh" },
+          { "p": "Standaard zoekt het deck je projecten in `~/Documents`. Voor een andere map:" },
+          { "code": "WORKSPACE=~/code ./start-native.sh" },
+          { "h": "Windows" },
+          { "p": "In PowerShell:" },
+          { "code": "git clone {repo}.git\ncd marcel-deck\n.\\start-native.ps1" },
+          { "p": "Voor een andere projectenmap:" },
+          { "code": "$env:WORKSPACE = \"C:\\code\"\n.\\start-native.ps1" },
+          { "p": "Open daarna `http://localhost:3737`." }
+        ]
+      },
+      {
+        "id": "update",
+        "title": "Bijwerken",
+        "blocks": [
+          { "p": "Met Docker:" },
+          { "code": "docker compose pull\ndocker compose up -d" },
+          { "p": "Haal zonder Docker de code op en start het deck daarna opnieuw:" },
+          { "code": "git pull\ncd server && npm install --omit=dev" },
+          { "p": "Je organisaties, sessies en instellingen blijven bewaard." }
+        ]
+      },
+      {
+        "id": "remove",
+        "title": "Verwijderen",
+        "blocks": [
+          { "p": "Met Docker stopt deze opdracht de container en verwijdert de gegevens ervan:" },
+          { "code": "docker compose down --volumes" },
+          { "p": "Stop zonder Docker het deck en verwijder daarna de projectmap van Marcel Deck en de gegevensmap `~/.marcel-deck`." },
+          { "note": "Het deck verwijdert nooit je projecten of je map `~/.claude`." }
+        ]
+      }
+    ]
+  },
+  "config": {
+    "title": "Configuratie",
+    "lead": "Bijna alles stel je in via de interface, per organisatie. Een paar opstartinstellingen staan in een bestand of in omgevingsvariabelen.",
+    "sections": [
+      {
+        "id": "start",
+        "title": "Opstartinstellingen",
+        "blocks": [
+          { "p": "Met Docker staan deze instellingen in het bestand `.env`, naast `docker-compose.yml`." },
+          { "table": {
+            "head": ["Variabele", "Functie", "Standaardwaarde"],
+            "rows": [
+              ["`PROJECTS_DIR`", "De map met je projecten. Een submap is een project.", "Geen: zelf invullen"],
+              ["`PUID`", "Je gebruikers-id op de machine.", "`1000`"],
+              ["`DECK_PORT`", "De poort van de interface.", "`3737`"],
+              ["`DECK_IMAGE`", "De Docker-image die wordt gebruikt.", "Lokaal gebouwde image"],
+              ["`CLAUDE_CODE_OAUTH_TOKEN`", "Een token van een Claude-account, voor alle organisaties zonder eigen token.", "Leeg"],
+              ["`ANTHROPIC_API_KEY`", "Een API-sleutel, voor alle organisaties zonder eigen sleutel.", "Leeg"]
+            ]
+          } },
+          { "p": "Zonder Docker zijn dit omgevingsvariabelen die je bij het starten meegeeft." },
+          { "table": {
+            "head": ["Variabele", "Functie", "Standaardwaarde"],
+            "rows": [
+              ["`WORKSPACE`", "De map met je projecten.", "`~/Documents`"],
+              ["`PORT`", "De poort van de interface.", "`3737`"],
+              ["`DATA_DIR`", "De map met de gegevens van het deck.", "`~/.marcel-deck`"]
+            ]
+          } }
+        ]
+      },
+      {
+        "id": "orgs",
+        "title": "Organisaties",
+        "blocks": [
+          { "p": "Een organisatie bakent een werkterrein af: werk, privé, een klant. Klik linksboven op de naam van de organisatie om van organisatie te wisselen of een nieuwe te maken." },
+          { "p": "Elke organisatie heeft:" },
+          { "ul": ["een eigen projectenmap;", "een eigen verbinding met Claude;", "een eigen thema en meldingsgeluid;", "eigen werkruimtes, indelingen en sessies."] },
+          { "p": "Klik rechtsboven op het tandwiel om de instellingen van een organisatie te openen." },
+          { "note": "Wil je een volledige scheiding, geef de organisatie dan een eigen Claude-configuratiemap, in het tabblad Algemeen. Ze krijgt dan eigen skills, plugins, instellingen en geschiedenis." }
+        ]
+      },
+      {
+        "id": "auth",
+        "title": "Verbinding met Claude",
+        "blocks": [
+          { "p": "Open de instellingen van de organisatie en dan het tabblad Verbinding. Er zijn twee mogelijkheden." },
+          { "h": "Claude-account (Pro-, Max- of Ultra-abonnement)" },
+          { "p": "Zonder Docker laat je het veld leeg: het deck gebruikt de login van Claude Code. Met Docker maak je een token en plak je het in het veld:" },
+          { "code": "claude setup-token" },
+          { "p": "Is `claude` niet geïnstalleerd op de machine, gebruik dan die van de container:" },
+          { "code": "docker compose run --rm deck claude setup-token" },
+          { "h": "API-sleutel" },
+          { "p": "Plak een sleutel van `console.anthropic.com`. Elk antwoord wordt in rekening gebracht en elk paneel toont de kosten." },
+          { "p": "Klik op “Verbinding testen” om te controleren." }
+        ]
+      },
+      {
+        "id": "lang",
+        "title": "Talen",
+        "blocks": [
+          { "p": "In het tabblad Algemeen staan twee aparte instellingen." },
+          { "ul": [
+            "**Interfacetaal**: Frans, Engels, Spaans, Duits, Italiaans, Portugees, Nederlands, Japans, Chinees of Koreaans. Deze instelling geldt voor het hele deck.",
+            "**Taal van Claude**: de taal van de antwoorden van Claude in deze organisatie. Met “Automatisch” volgt Claude je taal."
+          ] },
+          { "p": "Bij de eerste start neemt het deck de taal van je browser over." }
+        ]
+      },
+      {
+        "id": "theme",
+        "title": "Thema en meldingen",
+        "blocks": [
+          { "p": "In het tabblad Thema past het deck elke keuze meteen toe. Met “Annuleren” ga je terug naar het vorige thema." },
+          { "ul": [
+            "6 thema's: Nevel, Aurora, Synthwave, Magma, Grafiet en Porselein (licht).",
+            "Een eigen accentkleur.",
+            "4 achtergronden: sterren, raster, stippen of effen.",
+            "Volledige of rustige animaties. Het deck volgt ook de systeeminstelling “Verminder beweging”."
+          ] },
+          { "p": "Kies in het tabblad Meldingen het geluid van de organisatie en de systeemmeldingen. Het deck waarschuwt je wanneer een sessie wacht, klaar is of mislukt." }
+        ]
+      },
+      {
+        "id": "budget",
+        "title": "Budget en geoptimaliseerde agents",
+        "blocks": [
+          { "p": "Stel op de statistiekenpagina een budget per organisatie in, in de valuta van je keuze. Het deck waarschuwt je wanneer de uitgaven het budget naderen." },
+          { "p": "De instelling “Geoptimaliseerde agents” in het tabblad Algemeen vraagt Claude om elke deeltaak toe te wijzen aan het goedkoopste model dat volstaat. Zo geef je minder uit bij lange sessies." }
+        ]
+      },
+      {
+        "id": "security",
+        "title": "Beveiliging",
+        "blocks": [
+          { "note": "Maak het deck niet bereikbaar via een netwerk. Het voert opdrachten uit op je bestanden. Standaard luistert het alleen op `127.0.0.1`." },
+          { "ul": [
+            "Het deck slaat tokens en sleutels onversleuteld op, in een bestand in zijn gegevensmap dat alleen jij kunt lezen.",
+            "Gebruik zonder Docker de modus “Alles toestaan” alleen voor een project zonder risico.",
+            "Met Docker ziet Claude alleen `PROJECTS_DIR` en je map `~/.claude`."
+          ] }
+        ]
+      }
+    ]
+  },
+  "usage": {
+    "title": "Gebruik",
+    "lead": "Deze pagina beschrijft het dagelijkse werk: sessies starten en ordenen, Claude antwoorden, git en de uitgaven volgen.",
+    "sections": [
+      {
+        "id": "sessions",
+        "title": "Sessies",
+        "blocks": [
+          { "p": "Een sessie is een gesprek met Claude Code in de map van een project. Klik op “Nieuw” of druk op [[alt+N]]." },
+          { "ol": [
+            "Kies een project of maak een map.",
+            "Geef de sessie een titel.",
+            "Kies de toestemmingsmodus en het model.",
+            "Start de sessie."
+          ] },
+          { "p": "Wil je een sessie hervatten die je in de terminal of in de Claude-app bent begonnen? Kies haar dan in hetzelfde venster." },
+          { "p": "Met een knop onder het berichtveld stel je het model en het denkniveau van de sessie in. Typ `/` voor opdrachten en skills. [[enter]] verzendt het bericht, [[shift+enter]] voegt een regel toe en [[esc]] stopt Claude." }
+        ]
+      },
+      {
+        "id": "modes",
+        "title": "Toestemmingsmodi",
+        "blocks": [
+          { "table": {
+            "head": ["Modus", "Wat Claude doet"],
+            "rows": [
+              ["Vragen", "Claude vraagt eerst toestemming."],
+              ["Auto", "Claude beoordeelt elke actie en vraagt bij twijfel."],
+              ["Wijzigingen accepteren", "Claude wijzigt bestanden zonder te vragen. Voor de rest vraagt hij toestemming."],
+              ["Plan", "Claude maakt een plan en wijzigt niets."],
+              ["Alles toestaan", "Claude handelt zonder ooit te vragen."]
+            ]
+          } },
+          { "p": "Als Claude een vraag stelt of toestemming vraagt, verschijnen er knoppen in het paneel. De rand van het paneel pulseert in amber." }
+        ]
+      },
+      {
+        "id": "panes",
+        "title": "Panelen, indelingen en werkruimtes",
+        "blocks": [
+          { "ul": [
+            "**Panelen**: sleep een sessie uit de lijst naar een paneel.",
+            "**Indelingen**: van 1 tot 16 panelen. De keuzelijst toont alleen de indelingen die op je scherm passen.",
+            "**Werkruimtes**: de tabbladen bovenaan. Elke werkruimte bewaart haar eigen indeling en sessies. Dubbelklik op een tabblad om het te hernoemen.",
+            "**Telefoon**: één paneel tegelijk. Met de balk onderaan wissel je tussen de panelen."
+          ] },
+          { "shot": "main", "alt": "Een indeling met vier panelen. Links staat de lijst met sessies." }
+        ]
+      },
+      {
+        "id": "git",
+        "title": "Git",
+        "blocks": [
+          { "p": "Als de map van een sessie een git-repository is, toont de kop van het paneel de branch en het aantal gewijzigde bestanden." },
+          { "ul": [
+            "**Live volgen**: tijdens een beurt verschijnt elke branchwissel, commit, reset of merge in het gesprek.",
+            "**Van branch wisselen**: klik op de knop met de branchnaam en dan op “Van branch wisselen”. Typ een nieuwe naam om een branch te maken.",
+            "**Wijzigingen bekijken**: druk op [[alt+G]]."
+          ] },
+          { "p": "De weergave van wijzigingen heeft drie modi:" },
+          { "table": {
+            "head": ["Modus", "Wat hij toont"],
+            "rows": [
+              ["Niet gecommit", "Het werk dat nog niet is gecommit."],
+              ["Branch", "Alles wat de branch toevoegt ten opzichte van een basisbranch."],
+              ["Sessie", "Alles wat is gewijzigd sinds het begin van de sessie."]
+            ]
+          } },
+          { "shot": "git", "alt": "De weergave van wijzigingen, in de modus Branch." },
+          { "note": "Het deck leest de repository en wisselt van branch. Het doet geen commit, geen push en verwijdert niets. Het weigert van branch te wisselen zolang Claude in de map werkt." }
+        ]
+      },
+      {
+        "id": "stats",
+        "title": "Statistieken en uitgaven",
+        "blocks": [
+          { "p": "Druk op [[alt+S]] of klik rechtsboven op het grafiekpictogram." },
+          { "ul": [
+            "De uitgaven per dag en per uur, per model.",
+            "De limieten van je abonnement: per 5 uur en per week.",
+            "De details van een sessie: kosten van elke beurt, gewijzigde bestanden, subagents.",
+            "Een verslag van de sessie, op aanvraag geschreven."
+          ] },
+          { "shot": "stats", "alt": "De statistiekenpagina van een organisatie." }
+        ]
+      },
+      {
+        "id": "keys",
+        "title": "Sneltoetsen",
+        "blocks": [
+          { "p": "Het deck en deze pagina tonen de toetsen van je eigen toetsenbord: symbolen op een Mac, woorden op Windows en Linux." },
+          { "oskeys": true },
+          { "table": {
+            "head": ["Sneltoets", "Actie"],
+            "rows": [
+              ["[[mod+K]]", "Naar een sessie, organisatie, werkruimte of actie"],
+              ["[[mod+J]]", "Naar de volgende wachtende sessie"],
+              ["[[mod+1]] … [[mod+9]]", "Naar paneel 1 tot 9"],
+              ["[[alt+1]] … [[alt+9]]", "Naar organisatie 1 tot 9"],
+              ["[[mod+B]]", "De lijst met sessies tonen of verbergen"],
+              ["[[alt+N]]", "Nieuwe sessie"],
+              ["[[alt+S]]", "Statistieken en uitgaven"],
+              ["[[alt+G]]", "De git-wijzigingen van de actieve sessie bekijken"],
+              ["[[enter]]", "Het bericht verzenden"],
+              ["[[shift+enter]]", "Nieuwe regel in het bericht"],
+              ["[[esc]]", "Claude stoppen in het actieve paneel"]
+            ]
+          } }
+        ]
+      },
+      {
+        "id": "limits",
+        "title": "Huidige beperkingen",
+        "blocks": [
+          { "ul": [
+            "Het deck kan nog geen afbeeldingen of bestanden meesturen in berichten.",
+            "Tools die alleen in de desktopapp van Claude zitten, zijn niet beschikbaar: ingebouwde browser, computerbesturing, artifacts.",
+            "Met Docker moet elke projectenmap onder `PROJECTS_DIR` staan."
+          ] }
+        ]
+      }
+    ]
+  }
+}
