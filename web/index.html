@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0f24">
+  <title>Marcel Deck</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%23a68bff' stroke-width='2.5'/%3E%3Ccircle cx='25' cy='9' r='4' fill='%2367e4ff'/%3E%3C/svg%3E">
+  <!-- Fonts and icons are served by the deck itself (no CDN). -->
+  <link rel="stylesheet" href="/vendor/unbounded/index.css">
+  <link rel="stylesheet" href="/vendor/instrument-sans/latin-400.css">
+  <link rel="stylesheet" href="/vendor/instrument-sans/latin-500.css">
+  <link rel="stylesheet" href="/vendor/instrument-sans/latin-600.css">
+  <link rel="stylesheet" href="/vendor/instrument-sans/latin-400-italic.css">
+  <link rel="stylesheet" href="/vendor/jetbrains-mono/latin-400.css">
+  <link rel="stylesheet" href="/vendor/phosphor/regular/style.css">
+  <link rel="stylesheet" href="/vendor/phosphor/fill/style.css">
+  <link rel="stylesheet" href="/vendor/phosphor/duotone/style.css">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="git.css">
+</head>
+<body>
+  <canvas id="bg" aria-hidden="true"></canvas>
+
+  <div class="boot" id="boot" aria-hidden="true">
+    <div class="boot-inner">
+      <svg viewBox="0 0 100 100">
+        <defs><linearGradient id="bootg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent2)"/></linearGradient></defs>
+        <ellipse class="ring" cx="50" cy="50" rx="44" ry="18" fill="none" stroke="url(#bootg)" stroke-width="2" transform="rotate(-28 50 50)"/>
+        <circle class="core" cx="50" cy="50" r="13" fill="url(#bootg)"/>
+        <g class="sat"><circle cx="88" cy="32" r="4" fill="var(--accent2)"/></g>
+      </svg>
+      <div class="boot-title">Marcel Deck</div>
+      <div class="boot-sub" id="bootSub"></div>
+    </div>
+  </div>
+
+  <div class="app" id="app">
+    <header class="topbar">
+      <button class="ibtn" id="toggleRail" data-tip="Afficher ou masquer la liste" data-kbd="mod+B" aria-label="Afficher ou masquer la liste"><i class="ph ph-sidebar-simple"></i></button>
+      <button class="org-switch" id="orgSwitch" aria-haspopup="menu" aria-label="Changer d'organisation"></button>
+      <nav class="boards" id="boards" aria-label="Espaces"></nav>
+      <div class="spacer"></div>
+      <div class="radar" id="radar"></div>
+      <button class="ibtn" id="openStats" data-tip="Statistiques et dépenses" data-kbd="alt+S" aria-label="Statistiques et dépenses" aria-pressed="false"><i class="ph ph-chart-line-up"></i></button>
+      <button class="ibtn" id="openPalette" data-tip="Aller à une session, un espace ou une action" data-kbd="mod+K" aria-label="Rechercher"><i class="ph ph-magnifying-glass"></i></button>
+      <div class="layout-pick" id="layoutPick" role="group" aria-label="Disposition"></div>
+      <button class="ibtn" id="openSettings" data-tip="Réglages de l'organisation" aria-label="Réglages de l'organisation"><i class="ph ph-gear-six"></i></button>
+    </header>
+
+    <aside class="rail" id="rail">
+      <div class="rail-head">
+        <label class="search-wrap"><i class="ph ph-magnifying-glass"></i><input class="field-input" id="railFilter" placeholder="Filtrer" aria-label="Filtrer les sessions" autocomplete="off"></label>
+        <button class="btn accent" id="newSession" data-tip="Nouvelle session" data-kbd="alt+N"><i class="ph ph-plus"></i><span>Nouvelle</span></button>
+      </div>
+      <div class="rail-boards" id="railBoards"></div>
+      <div class="rail-list" id="railList"></div>
+      <div class="rail-foot" id="railFoot"></div>
+    </aside>
+
+    <main class="stage" id="stage"></main>
+  </div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <script src="app.js" type="module"></script>
+</body>
+</html>

@@ -1,0 +1,110 @@
+// Drives every screen, menu and dialog of the deck and audits each one (development only).
+// In the browser console:  (await import('/dev/ui-scenarios.js')).run()
+// Returns { scenario: [issues] } for the scenarios that have issues.
+import { audit, settle } from './ui-audit.js';
+// Typography (punctuation or a word alone on a line) comes from the skill's audit, check 13.
+import { audit as skillAudit } from './skill/ui-audit.js';
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = async () => { document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle(350); };
+const click = async (el, ms = 500) => { if (!el) return false; el.click(); await settle(ms); return true; };
+const closeDialogs = async () => { for (let i = 0; i < 4 && $('.scrim:not(.closing)'); i++) await esc(); await settle(300); };
+
+export async function run({ layouts = true, only } = {}) {
+  const out = {}, ran = [];
+  const check = async (label, fn) => {
+    if (only && !label.includes(only)) return;
+    ran.push(label);
+    try {
+      const ok = await fn();
+      if (ok === false) { out[label] = [{ kind: 'skipped scenario', el: '', detail: 'element not found' }]; return; }
+      const issues = [...audit({ log: false }), ...skillAudit({ log: false, focus: false, checks: [13] })];
+      if (issues.length) out[label] = issues;
+    } catch (e) { out[label] = [{ kind: 'scenario error', el: '', detail: e.message }]; }
+  };
+  await settle();
+  const mobile = innerWidth <= 760;
+
+  await check('main view', async () => true);
+
+  if (layouts && !mobile) {
+    const start = $('#layoutPick button.active')?.dataset.l;
+    for (const id of $$('#layoutPick button').map(b => b.dataset.l)) {
+      await check(`grid ${id}`, () => click($(`#layoutPick button[data-l="${id}"]`), 900));
+      const stage = $('#stage');
+      if (stage.scrollHeight > stage.clientHeight || stage.scrollWidth > stage.clientWidth) {
+        await check(`grid ${id} (scrolled to the end)`, async () => { stage.scrollTo(stage.scrollWidth, stage.scrollHeight); await settle(300); });
+        stage.scrollTo(0, 0);
+      }
+    }
+    if (start) await click($(`#layoutPick button[data-l="${start}"]`), 900);
+  }
+
+  await check('organizations menu', () => click($('#orgSwitch'))); await esc();
+  if (innerWidth <= 1100) { await check('sessions drawer', () => click($('#toggleRail'), 600)); $('.drawer-scrim')?.click(); await settle(400); }
+  const drawer = innerWidth <= 1100;
+  const openRail = async () => { if (drawer && !$('#app').classList.contains('drawer-open')) await click($('#toggleRail'), 600); };
+  const closeRail = async () => { if (drawer) { $('.drawer-scrim')?.click(); await settle(400); } };
+  await openRail();
+  await check('session menu', async () => { const m = $('.srow .more'); if (!m) return false; m.style.display = 'grid'; return click(m); }); await esc();
+  await closeRail();
+  await check('pane mode list', () => click($('.pane.focused .dd.compact') || $('.pane .dd.compact'))); await esc();
+  await check('help tooltip', async () => {
+    const t = $('#openSettings');
+    t.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+    await settle(700);
+  });
+  await check('notification', () => click($('#radar .chip[data-k=waiting]'), 600));
+
+  await check('palette', () => click($('#openPalette'))); await closeDialogs();
+
+  await check('new session', () => click($('#newSession') || $('.dock .add'), 900));
+  await check('new session: project list', () => click($('.dialog .dd.full')));
+  await esc(); await closeDialogs();
+
+  await click($('#openSettings'), 700);
+  for (const t of ['general', 'auth', 'theme', 'alerts']) {
+    await check(`settings: ${t}`, () => click($(`.settings-nav button[data-t=${t}]`), 600));
+    if (t === 'general') await check('settings: folder browser', async () => { const ok = await click($('.folder-field .btn'), 900); return ok; });
+    if (t === 'auth') await check('settings: API key login', () => click($$('.seg button').find(b => b.dataset.v === 'api')));
+  }
+  await check('settings: delete confirmation', () => click($('.dialog [data-a=delete]'), 700));
+  await closeDialogs();
+
+  await check('session delete confirmation', async () => {
+    await openRail();
+    const m = $('.srow .more'); if (!m) return false;
+    m.style.display = 'grid'; await click(m);
+    const del = $$('.popover .mi').find(b => b.classList.contains('danger'));
+    return click(del, 700);
+  });
+  await closeDialogs(); await closeRail();
+  $$('.srow .more').forEach(m => { m.style.display = ''; });
+
+  // Stats view: list, detail of a session, currency menu, budget dialog.
+  await check('statistics', () => click($('#openStats'), 1200));
+  await check('statistics: currency', () => click($('.stats .dd.cur')));
+  await esc();
+  await check('statistics: 30 days', () => click($$('.st-history .seg button').find(b => b.dataset.v === '30d'), 500));
+  await check('statistics: session detail', () => click($('.st-row[data-id]'), 1200));
+  if ($('.st-detail [data-a=back]') && innerWidth < 1280) await click($('.st-detail [data-a=back]'), 400);
+  await check('statistics: budget', async () => { const b = $('[data-budget]'); return b ? click(b, 700) : false; });
+  await closeDialogs();
+  if ($('#statsView')) await click($('#statsView [data-a=close]'), 400);
+
+  // Git: panel under the chip, branch picker, diff view in each scope, one commit.
+  if ($('.pane .git-chip')) {
+    await check('git: panel', () => click($('.pane .git-chip'), 900));
+    await check('git: branch picker', () => click($('.git-pop [data-a=switch]'), 900));
+    await esc();
+    await check('git: working changes', async () => { await click($('.pane .git-chip'), 900); return click($('.git-pop [data-a=diff]'), 1500); });
+    await check('git: branch', () => click($$('#gitView .gv-tools .seg button').find(b => b.dataset.v === 'branch'), 1500));
+    await check('git: base branch', () => click($('#gitView .dd.base')));
+    await esc();
+    await check('git: one commit', () => click($('#gitView .gcm'), 1500));
+    await check('git: session', async () => { await click($('#gitView .gv-back'), 900); return click($$('#gitView .gv-tools .seg button').find(b => b.dataset.v === 'session'), 1500); });
+    if ($('#gitView')) await click($('#gitView [data-a=close]'), 400);
+  }
+  return { ran, issues: out };
+}

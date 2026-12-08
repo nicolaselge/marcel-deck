@@ -1,0 +1,2215 @@
+// Marcel Deck — interface. Vanilla JS, no build step, no native browser widgets.
+
+import { t, lang, locale, LANGS, setLang, many, comma, pct, sep } from './i18n.js';
+import { kbd, keyText, isMac } from './keys.js';
+import { initGit, paintGit, onGit, gitEvent, openGitView, closeGitView, gitOpen, branchPicker } from './git.js';
+import { initStats, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf } from './stats.js';
+
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const h = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+const uid = () => Math.random().toString(36).slice(2, 10);
+const ico = (name, style) => `<i class="${style ? 'ph-' + style : 'ph'} ph-${name}"></i>`;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const debounce = (fn, ms = 120) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+const motionOn = () => document.documentElement.dataset.motion !== 'calm' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sessionsLabel = n => many(n) ? t('{n} sessions', { n }) : t('{n} session', { n });
+const subsLabel = (n, running) => (many(n) ? t('{n} sous-agents', { n }) : t('{n} sous-agent', { n })) + (running ? sep() + t('{n} au travail', { n: running }) : '');
+const pctTxt = pct;
+
+// ---------- Static data ----------
+
+const MODES = [
+  { value: 'default', label: t('Demander'), icon: 'ph ph-hand-palm', sub: t('Claude demande avant d\'agir') },
+  { value: 'auto', label: t('Auto'), icon: 'ph ph-shield-check', sub: t('Claude juge chaque action et demande en cas de doute') },
+  { value: 'acceptEdits', label: t('Accepter les modifs'), icon: 'ph ph-pencil-simple-line', sub: t('Modifie les fichiers sans demander, demande pour le reste') },
+  { value: 'plan', label: t('Plan'), icon: 'ph ph-map-trifold', sub: t('Prépare un plan, sans rien modifier') },
+  { value: 'bypassPermissions', label: t('Tout autoriser'), icon: 'ph ph-lightning', sub: t('Claude agit sans jamais demander') },
+];
+// Models: Claude Code gives the list for each org, with versions (GET /api/orgs/:id/models).
+// FALLBACK_MODELS is used only while the list loads or when the call fails.
+const FAMILY = {
+  fable: { icon: 'ph ph-star-four', sub: t('Le plus capable, pour les tâches longues et difficiles') },
+  opus: { icon: 'ph ph-brain', sub: t('Pour les tâches complexes du quotidien') },
+  sonnet: { icon: 'ph ph-lightning', sub: t('Efficace pour les tâches courantes') },
+  haiku: { icon: 'ph ph-feather', sub: t('Le plus rapide, le moins cher') },
+};
+const FALLBACK_MODELS = ['', 'opus', 'sonnet', 'haiku'].map(v => ({ value: v, name: v ? v[0].toUpperCase() + v.slice(1) : t('Défaut'), resolved: v }));
+const familyOf = name => String(name).split(' ')[0].toLowerCase();
+// Effort: how much Claude thinks before answering. '' = the model's own default.
+const EFFORTS = [
+  { value: '', label: t('Auto'), icon: 'ph ph-gauge', sub: t("L'effort par défaut du modèle") },
+  { value: 'low', label: t('Faible'), icon: 'ph ph-gauge', sub: t('Réponses rapides, peu de réflexion') },
+  { value: 'medium', label: t('Moyen'), icon: 'ph ph-gauge', sub: t('Un bon équilibre') },
+  { value: 'high', label: t('Élevé'), icon: 'ph ph-gauge', sub: t('Réfléchit plus, répond moins vite') },
+  { value: 'xhigh', label: t('Très élevé'), short: t('Très élevé'), icon: 'ph ph-gauge', sub: t('Pour les tâches difficiles') },
+  { value: 'max', label: t('Maximum'), short: t('Max'), icon: 'ph ph-gauge', sub: t('Le plus approfondi, le plus lent et le plus coûteux') },
+];
+const ULTRACODE_SUB = t('Claude découpe le travail et lance plusieurs agents en parallèle. Plus lent et plus coûteux : pour les grosses tâches.');
+
+// Grids: the standard ones, then wide ones for 21:9 and 32:9 screens.
+const LAYOUTS = [
+  { id: '1', cols: 1, rows: 1 }, { id: '2', cols: 2, rows: 1 }, { id: '3', cols: 3, rows: 1 },
+  { id: '4', cols: 2, rows: 2 }, { id: '6', cols: 3, rows: 2 },
+  { id: '4c', cols: 4, rows: 1, wide: true }, { id: '8', cols: 4, rows: 2, wide: true },
+  { id: '5c', cols: 5, rows: 1, wide: true }, { id: '10', cols: 5, rows: 2, wide: true },
+  { id: '6c', cols: 6, rows: 1, wide: true }, { id: '12', cols: 6, rows: 2, wide: true },
+  { id: '8c', cols: 8, rows: 1, wide: true }, { id: '16', cols: 8, rows: 2, wide: true },
+];
+// Language Claude answers in (value = its English name, as the server expects it). '' follows the user's own language.
+const CLAUDE_LANGS = () => [{ value: '', label: t('Automatique (suit votre langue)') }, ...[['French', 'Français'], ['English', 'English'], ['Spanish', 'Español'], ['German', 'Deutsch'], ['Italian', 'Italiano'], ['Portuguese', 'Português'], ['Dutch', 'Nederlands'], ['Japanese', '日本語'], ['Chinese', '中文'], ['Korean', '한국어']].map(([value, label]) => ({ value, label }))];
+const MIN_PANE = 360;      // narrowest usable pane, in px
+const MIN_PANE_H = 300;    // lowest usable pane: header, a few lines, composer
+const ORG_ICONS = ['planet', 'briefcase', 'house', 'rocket', 'code', 'flask', 'game-controller', 'palette', 'buildings', 'coffee', 'heart', 'graduation-cap', 'wrench', 'globe', 'cube', 'atom', 'lightbulb', 'robot', 'shooting-star', 'sparkle'];
+
+const THEMES = {
+  nebula: { name: t('Nébuleuse'), dark: true, ambiance: 'stars', v: { bg: '#0d0f24', glow1: '#2a1f66', glow2: '#0f3f5a', deck: '#151936', deck2: '#1b2045', sunken: '#0e1129', line: '#272c56', line2: '#363c70', text: '#e7e9ff', muted: '#8a90bd', faint: '#5a6091', accent: '#a68bff', accent2: '#67e4ff', 'on-accent': '#140e33', run: '#67e4ff', wait: '#ffc56b', done: '#5ff0b4', err: '#ff6f92' } },
+  aurora: { name: t('Aurore'), dark: true, ambiance: 'stars', v: { bg: '#061619', glow1: '#0c4d45', glow2: '#1a2f6b', deck: '#0c2226', deck2: '#112c31', sunken: '#071a1d', line: '#1b3d41', line2: '#285257', text: '#e3fbf6', muted: '#85b3ab', faint: '#4f7a74', accent: '#3ee6c1', accent2: '#7aa7ff', 'on-accent': '#042019', run: '#7aa7ff', wait: '#ffd166', done: '#9cf27a', err: '#ff6b81' } },
+  synthwave: { name: t('Synthwave'), dark: true, ambiance: 'grid', v: { bg: '#12081f', glow1: '#5a1370', glow2: '#0d2e5c', deck: '#1b0f2e', deck2: '#24143b', sunken: '#0f0719', line: '#36204f', line2: '#4a2d69', text: '#fbeaff', muted: '#b48fc9', faint: '#75568c', accent: '#ff4fd8', accent2: '#4fd1ff', 'on-accent': '#2a0322', run: '#4fd1ff', wait: '#ffd24f', done: '#5cf2b0', err: '#ff5e7e' } },
+  magma: { name: t('Magma'), dark: true, ambiance: 'dots', v: { bg: '#170b0c', glow1: '#5a1a12', glow2: '#3d1640', deck: '#22100f', deck2: '#2c1513', sunken: '#140808', line: '#43211d', line2: '#5a2d27', text: '#ffece6', muted: '#c2948a', faint: '#7f5a53', accent: '#ff7a45', accent2: '#ffcc66', 'on-accent': '#2a0c02', run: '#ffb04a', wait: '#f5e663', done: '#7ee8a2', err: '#ff5c7a' } },
+  graphite: { name: t('Graphite'), dark: true, ambiance: 'none', v: { bg: '#0f1113', glow1: '#2a2f36', glow2: '#1b2a33', deck: '#171a1d', deck2: '#1e2226', sunken: '#0c0e10', line: '#2a2f34', line2: '#3a4046', text: '#eceef0', muted: '#9aa3ab', faint: '#626b73', accent: '#c8d3dd', accent2: '#8fd3ff', 'on-accent': '#111417', run: '#8fd3ff', wait: '#ffcc66', done: '#6fe3a8', err: '#ff6b7a' } },
+  porcelain: { name: t('Porcelaine'), dark: false, ambiance: 'dots', v: { bg: '#eceef6', glow1: '#cfc8ff', glow2: '#bfe7f2', deck: '#ffffff', deck2: '#f6f7fc', sunken: '#f0f1f8', line: '#dcdff0', line2: '#c5c9e0', text: '#191b33', muted: '#5d6283', faint: '#9196b5', accent: '#5b4bff', accent2: '#0ea5c6', 'on-accent': '#ffffff', run: '#0ea5c6', wait: '#d98a00', done: '#12a36b', err: '#e0355d' } },
+};
+const AMBIANCES = [
+  { value: 'stars', label: t('Étoiles'), icon: 'shooting-star' }, { value: 'grid', label: t('Grille'), icon: 'grid-four' },
+  { value: 'dots', label: t('Points'), icon: 'dots-nine' }, { value: 'none', label: t('Sobre'), icon: 'square' },
+];
+
+// ---------- State ----------
+
+const state = {
+  info: null,
+  orgs: [],
+  sessions: new Map(),
+  logs: new Map(),
+  loading: new Map(),
+  prev: new Map(),
+  ui: null,
+  ws: null,
+  draftTheme: null,       // theme being edited, previewed live
+  draftSound: null,       // { orgId, sound } being edited, used live by chime()
+};
+
+const org = id => state.orgs.find(o => o.id === id);
+const activeOrg = () => org(state.ui.activeOrg) || state.orgs[0];
+const status = s => !s ? 'idle' : (s.status === 'idle' && s.unread ? 'unread' : s.status);
+const orgSessions = (id = activeOrg().id) => [...state.sessions.values()].filter(s => s.orgId === id);
+
+function orgUi(id = activeOrg().id) {
+  state.ui.orgs ||= {};
+  const u = state.ui.orgs[id] ||= {};
+  if (!u.boards?.length) { const b = { id: uid(), name: t('Principal'), layout: '2', panes: [null, null] }; u.boards = [b]; u.active = b.id; }
+  u.focus ??= 0; u.closed ||= [];
+  if (!u.boards.some(b => b.id === u.active)) u.active = u.boards[0].id;
+  return u;
+}
+const board = () => { const u = orgUi(); return u.boards.find(b => b.id === u.active); };
+const layoutOf = id => LAYOUTS.find(l => l.id === id) || LAYOUTS[1];
+
+let uiTimer;
+function saveUi() {
+  localStorage.setItem('deck.ui', JSON.stringify(state.ui));
+  clearTimeout(uiTimer);
+  uiTimer = setTimeout(() => api('PUT', '/api/ui', state.ui).catch(() => {}), 400);
+}
+
+const modelLists = new Map(); // orgId -> list, or the Promise that loads it
+function loadModels(orgId) {
+  const have = modelLists.get(orgId);
+  if (Array.isArray(have)) return Promise.resolve(have);
+  if (have) return have;
+  const p = api('GET', `/api/orgs/${orgId}/models`)
+    .then(list => { modelLists.set(orgId, list); $$('.pane[data-sid]').forEach(pane => updatePane(pane, state.sessions.get(pane.dataset.sid))); return list; })
+    .catch(() => { modelLists.set(orgId, FALLBACK_MODELS); setTimeout(() => modelLists.delete(orgId), 60e3); return FALLBACK_MODELS; });
+  modelLists.set(orgId, p);
+  return p;
+}
+const modelsNow = orgId => { const v = modelLists.get(orgId); return Array.isArray(v) ? v : FALLBACK_MODELS; };
+// Name of the model a session uses: 'opus' gives 'Opus 5.5'; '' gives the model behind the default.
+function modelName(orgId, value = '') {
+  const list = modelsNow(orgId), row = list.find(m => m.value === value);
+  if (!row) return value;
+  return value === '' ? (list.find(m => m.value && m.resolved === row.resolved)?.name || t('Défaut')) : row.name;
+}
+// Dropdown options: the default, the newest model of each family, then the older versions.
+function modelOptions(list, current = '') {
+  const def = list.find(m => m.value === '');
+  const defName = def && list.find(m => m.value && m.resolved === def.resolved)?.name;
+  const order = ['fable', 'opus', 'sonnet', 'haiku'], rank = m => (order.indexOf(familyOf(m.name)) + 1) || 9;
+  const latest = [], older = [], fams = new Set(), ids = new Set();
+  for (const m of list) {
+    if (m.value === '' || ids.has(m.resolved)) continue;
+    ids.add(m.resolved);
+    (fams.has(familyOf(m.name)) ? older : latest).push(m);
+    fams.add(familyOf(m.name));
+  }
+  const ver = m => parseFloat(String(m.name).split(' ')[1]) || 0;
+  latest.sort((a, b) => rank(a) - rank(b));
+  older.sort((a, b) => rank(a) - rank(b) || ver(b) - ver(a));
+  const opt = (m, sub = true) => ({ value: m.value, label: m.name, icon: FAMILY[familyOf(m.name)]?.icon || 'ph ph-cpu', sub: sub ? FAMILY[familyOf(m.name)]?.sub : undefined });
+  const out = [{ value: '', label: defName ? t('Par défaut ({name})', { name: defName }) : t('Par défaut'), icon: 'ph ph-cpu', sub: t('Le choix recommandé par Claude Code') }, ...latest.map(m => opt(m))];
+  if (older.length) out.push({ heading: t('Versions précédentes') }, ...older.map(m => opt(m, false)));
+  if (current && !out.some(o => o.value === current)) out.push({ value: current, label: current, icon: 'ph ph-cpu' });
+  return out;
+}
+
+// ---------- Money and tokens ----------
+
+// Claude Code gives costs in US dollars. They are shown in the chosen currency at the day's
+// European Central Bank rate (fetched by the server, refreshed every 6 hours).
+const CURRENCIES = [
+  ['EUR', t('Euro')], ['USD', t('Dollar américain')], ['GBP', t('Livre sterling')], ['CHF', t('Franc suisse')], ['CAD', t('Dollar canadien')],
+  ['AUD', t('Dollar australien')], ['JPY', t('Yen')], ['CNY', t('Yuan')], ['INR', t('Roupie indienne')], ['BRL', t('Réal brésilien')],
+  ['SEK', t('Couronne suédoise')], ['NOK', t('Couronne norvégienne')], ['DKK', t('Couronne danoise')], ['PLN', t('Złoty')], ['MXN', t('Peso mexicain')],
+];
+let fx = { rates: { USD: 1 } };
+const currency = () => state.ui?.currency || 'USD';
+const money = (usd, { digits } = {}) => {
+  const c = fx.rates[currency()] ? currency() : 'USD';
+  const v = (usd || 0) * (fx.rates[c] || 1);
+  const d = digits ?? (c === 'JPY' ? 0 : v !== 0 && Math.abs(v) < 0.1 ? 3 : 2);
+  // « $ » rather than « $US »: shorter, and the chosen currency is shown in the stats view.
+  return new Intl.NumberFormat(locale(), { style: 'currency', currency: c, currencyDisplay: c === 'USD' ? 'narrowSymbol' : 'symbol', minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
+};
+const fmtTok = n => !n ? '0' : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', comma() ? ',' : '.')} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n);
+const effortLabel = v => (EFFORTS.find(e => e.value === (v || '')) || EFFORTS[0]).label;
+/** Name of an exact model id ('claude-opus-5-5' gives 'Opus 5.5'). */
+function modelLabel(orgId, id) {
+  const row = modelsNow(orgId).find(m => m.value && (m.resolved === id || m.value === id));
+  if (row) return row.name;
+  const m = String(id).match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?/);
+  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? '.' + m[3] : ''}` : String(id);
+}
+async function loadRates() {
+  try { fx = await api('GET', '/api/rates'); } catch { /* keep the last rates */ }
+  repaintMoney();
+}
+function setCurrency(c) {
+  state.ui.currency = c; saveUi();
+  if (!fx.rates[c]) toast(t('Taux de change indisponible pour cette monnaie : les montants restent en dollars.'), 'info', 'currency-circle-dollar');
+  repaintMoney();
+}
+function repaintMoney() {
+  if (!state.ui) return;
+  renderRail();
+  for (const pane of $$('.pane[data-sid]')) { paintUsage(pane, state.sessions.get(pane.dataset.sid)); $$('.result-line [data-usd]', pane).forEach(el => { el.textContent = money(+el.dataset.usd); }); }
+  statsMoney();
+}
+setInterval(loadRates, 6 * 3600e3);
+
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.key ? t(data.key, data.vars) : data.error ? t(data.error) : t('Erreur {status}', { status: r.status }));
+  return data;
+}
+
+// ---------- Theme ----------
+
+function resolveTheme(t = {}) {
+  const p = THEMES[t.preset] || THEMES.nebula;
+  const v = { ...p.v };
+  if (Number.isFinite(t.hue)) {
+    v.accent = p.dark ? `hsl(${t.hue} 90% 72%)` : `hsl(${t.hue} 78% 48%)`;
+    v['on-accent'] = p.dark ? `hsl(${t.hue} 70% 9%)` : '#ffffff';
+  }
+  return { v, dark: p.dark, ambiance: t.ambiance || p.ambiance, motion: t.motion || 'full' };
+}
+
+function applyTheme(t) {
+  const r = resolveTheme(t);
+  const root = document.documentElement;
+  for (const [k, val] of Object.entries(r.v)) root.style.setProperty('--' + k, val);
+  root.style.colorScheme = r.dark ? 'dark' : 'light';
+  root.dataset.motion = r.motion;
+  root.dataset.amb = r.ambiance;
+  $('meta[name=theme-color]').content = r.v.bg;
+  bg.set(r);
+}
+
+const tileVars = o => { const r = resolveTheme(o?.theme); return `--t-a:${r.v.accent};--t-b:${r.v.accent2};--t-on:${r.v['on-accent']}`; };
+const miniTile = (o, style = '') => `<span class="mini-tile" style="${tileVars(o)};${style}">${ico(o.icon || 'planet', 'fill')}</span>`;
+
+// ---------- Animated background (stars, perspective grid) ----------
+
+const bg = (() => {
+  const c = $('#bg'), ctx = c.getContext('2d');
+  let mode = 'stars', motion = 'full', col = {}, w = 0, h = 0, stars = [], raf = 0, last = 0, t = 0, shoot = null, nextShoot = 5;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+  function resize() {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    w = innerWidth; h = innerHeight; c.width = w * dpr; c.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    stars = Array.from({ length: Math.round(w * h / 6500) }, () => ({ x: Math.random() * w, y: Math.random() * h, z: Math.random() * .85 + .15, p: Math.random() * 6.28 }));
+    draw(0);
+  }
+  function drawStars(dt, maxY = h) {
+    for (const s of stars) {
+      if (s.y > maxY) continue;
+      s.x -= s.z * dt * 7;
+      if (s.x < -2) { s.x = w + 2; s.y = Math.random() * maxY; }
+      ctx.globalAlpha = col.starA * (.2 + .6 * s.z) * (.55 + .45 * Math.sin(t * 1.3 + s.p));
+      ctx.fillStyle = s.z > .82 ? col.accent2 : col.star;
+      const r = s.z * 1.6; ctx.fillRect(s.x, s.y, r, r);
+    }
+  }
+  function drawShoot(dt) {
+    nextShoot -= dt;
+    if (nextShoot <= 0 && !shoot) { shoot = { x: w * (.35 + Math.random() * .6), y: Math.random() * h * .35, vx: -(520 + Math.random() * 300), vy: 170 + Math.random() * 120, life: 1 }; nextShoot = 7 + Math.random() * 10; }
+    if (!shoot) return;
+    shoot.x += shoot.vx * dt; shoot.y += shoot.vy * dt; shoot.life -= dt * 1.2;
+    const tx = shoot.x - shoot.vx * .14, ty = shoot.y - shoot.vy * .14;
+    const g = ctx.createLinearGradient(shoot.x, shoot.y, tx, ty); g.addColorStop(0, col.accent); g.addColorStop(1, 'transparent');
+    ctx.globalAlpha = Math.max(shoot.life, 0); ctx.strokeStyle = g; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(shoot.x, shoot.y); ctx.lineTo(tx, ty); ctx.stroke();
+    if (shoot.life <= 0) shoot = null;
+  }
+  function drawGrid() {
+    const hz = h * .6, cx = w / 2;
+    const glow = ctx.createRadialGradient(cx, hz, 0, cx, hz, Math.max(w, h) * .5);
+    glow.addColorStop(0, col.accent); glow.addColorStop(1, 'transparent');
+    ctx.globalAlpha = .13; ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = col.accent; ctx.lineWidth = 1;
+    const N = 20, off = (t * .22) % 1;
+    for (let i = 0; i < N; i++) {
+      const z = (i + off) / N, y = hz + (h - hz) * z * z;
+      ctx.globalAlpha = .03 + .22 * z; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    const M = 18;
+    for (let k = -M; k <= M; k++) { ctx.globalAlpha = .1; ctx.beginPath(); ctx.moveTo(cx + k * 10, hz); ctx.lineTo(cx + k * (w / M) * 1.2, h); ctx.stroke(); }
+    const fade = ctx.createLinearGradient(0, hz - 1, 0, hz + (h - hz) * .4);
+    fade.addColorStop(0, col.bg); fade.addColorStop(1, 'transparent');
+    ctx.globalAlpha = 1; ctx.fillStyle = fade; ctx.fillRect(0, hz - 1, w, (h - hz) * .4 + 1);
+  }
+  function draw(dt) {
+    ctx.clearRect(0, 0, w, h);
+    if (mode === 'stars') { drawStars(dt); if (dt) drawShoot(dt); }
+    else if (mode === 'grid') { drawStars(dt, h * .58); drawGrid(); }
+    ctx.globalAlpha = 1;
+  }
+  function loop(now) {
+    raf = requestAnimationFrame(loop);
+    if (now - last < 33) return;
+    const dt = Math.min((now - last) / 1000, .1); last = now; t += dt; draw(dt);
+  }
+  function start() {
+    cancelAnimationFrame(raf); raf = 0;
+    if (mode === 'none' || mode === 'dots') { ctx.clearRect(0, 0, w, h); return; }
+    if (motion === 'calm' || reduce.matches || document.hidden) { draw(0); return; }
+    last = performance.now(); raf = requestAnimationFrame(loop);
+  }
+  function set(r) {
+    mode = r.ambiance; motion = r.motion;
+    col = { accent: r.v.accent, accent2: r.v.accent2, star: r.dark ? r.v.text : r.v.muted, bg: r.v.bg, starA: r.dark ? 1 : .55 };
+    start();
+  }
+  addEventListener('resize', debounce(resize, 150));
+  document.addEventListener('visibilitychange', start);
+  resize();
+  return { set };
+})();
+
+// ---------- Small effects ----------
+
+const GLYPHS = '▖▘▝▗▚▞░▒<>/\\_=+*#';
+function scramble(el, text, dur = 650) {
+  if (!motionOn()) { el.textContent = text; return; }
+  const start = performance.now();
+  const step = now => {
+    const p = Math.min((now - start) / dur, 1);
+    const shown = Math.floor(p * text.length);
+    el.textContent = text.slice(0, shown) + [...text.slice(shown)].map(ch => ch === ' ' ? ' ' : GLYPHS[Math.floor(Math.random() * GLYPHS.length)]).join('');
+    if (p < 1) requestAnimationFrame(step); else el.textContent = text;
+  };
+  requestAnimationFrame(step);
+}
+
+function sparks(el, color = 'var(--done)') {
+  if (!el || !motionOn()) return;
+  const r = el.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + Math.random() * .4, d = 22 + Math.random() * 26;
+    const s = h(`<i class="spark" style="left:${cx}px;top:${cy}px;--c:${color};--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px"></i>`);
+    document.body.append(s); setTimeout(() => s.remove(), 900);
+  }
+}
+
+// ---------- Toasts, sound, notifications ----------
+
+// French typography: a no-break space before ? ! : ; and inside « », so a lone « ? » never wraps
+// to the next line. Applied to the interface itself, never to code, fields or Claude's messages.
+const FR_SKIP = 'code, pre, textarea, input, [contenteditable=true], .pane-body, .result, .arg';
+function frTypo(root) {
+  if (lang() !== 'fr' || !root || root.nodeType !== 1 && root.nodeType !== 3) return;
+  const fix = n => {
+    if (n.parentElement?.closest(FR_SKIP)) return;
+    const v = n.nodeValue.replace(/ ([?!:;»])/g, '\u00A0$1').replace(/« /g, '«\u00A0');
+    if (v !== n.nodeValue) n.nodeValue = v;
+  };
+  if (root.nodeType === 3) return fix(root);
+  if (root.closest?.(FR_SKIP)) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) if (/ [?!:;»]|« /.test(n.nodeValue)) fix(n);
+}
+if (lang() === 'fr') new MutationObserver(list => { for (const m of list) { if (m.type === 'characterData') frTypo(m.target); else m.addedNodes.forEach(frTypo); } })
+  .observe(document.body, { childList: true, subtree: true, characterData: true });
+frTypo(document.body);
+
+function toast(text, level = 'info', icon) {
+  const el = h(`<div class="toast ${level}">${ico(icon || (level === 'error' ? 'warning-circle' : 'check-circle'))}<span>${esc(text)}</span></div>`);
+  $('#toasts').append(el);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, level === 'error' ? 6500 : 3200);
+}
+
+// Sounds are per organization and fully synthesized (WebAudio, no files).
+// A pack is a function (kind, play) that schedules short voices; play.tone / play.noise do the work.
+const SOUND_DEFAULT = { enabled: true, pack: 'cristal', volume: 0.6, events: { waiting: true, done: true, error: true, switch: true } };
+const SOUND_MAX = 0.12;   // peak gain of one voice at volume 1
+const SOUND_LEN = 0.8;    // every node stops within this many seconds
+
+const SOUND_PACKS = {
+  cristal: { name: t('Cristal'), icon: 'diamond', bars: [3, 6, 9, 6, 4, 7, 3], play(kind, p) {
+    const notes = kind === 'waiting' ? [660, 880] : kind === 'error' ? [330, 247] : kind === 'switch' ? [392, 587, 784] : [523, 659, 784];
+    notes.forEach((f, i) => p.tone({ f, at: i * 0.1, d: 0.5, g: kind === 'switch' ? 0.5 : 0.8 }));
+  } },
+  orbite: { name: t('Orbite'), icon: 'planet', bars: [8, 5, 7, 3, 6, 2, 4], play(kind, p) {
+    const bell = (f, at, g = 0.8, d = 0.62) => p.tone({ f, at, d, g, fm: { ratio: 1.4, depth: 2.2 } });
+    if (kind === 'waiting') { bell(659, 0); bell(880, 0.14); }
+    else if (kind === 'done') { bell(523, 0); bell(784, 0.08, 0.7); bell(1047, 0.16, 0.55, 0.55); }
+    else if (kind === 'error') { p.tone({ f: 220, at: 0, d: 0.55, g: 0.9, fm: { ratio: 2, depth: 1.4 } }); p.tone({ f: 165, at: 0.14, d: 0.55, g: 0.8, fm: { ratio: 2, depth: 1.2 } }); }
+    else [1175, 1568, 2093].forEach((f, i) => bell(f, i * 0.06, 0.35, 0.45));
+  } },
+  bulle: { name: t('Bulle'), icon: 'drop', bars: [2, 7, 3, 8, 2, 6, 2], play(kind, p) {
+    const pop = (f, at, up = 1.6, g = 0.9) => p.tone({ f, to: f * up, glide: 0.06, at, a: 0.004, d: 0.14, g });
+    if (kind === 'waiting') { pop(520, 0); pop(700, 0.13); }
+    else if (kind === 'done') { pop(440, 0); pop(587, 0.09); pop(880, 0.18); }
+    else if (kind === 'error') { p.tone({ f: 320, to: 160, glide: 0.22, at: 0, a: 0.005, d: 0.26, g: 0.9 }); p.tone({ f: 240, to: 120, glide: 0.22, at: 0.16, a: 0.005, d: 0.28, g: 0.8 }); }
+    else { p.noise({ at: 0, d: 0.36, from: 600, to: 2600, g: 0.5 }); [523, 698, 932].forEach((f, i) => pop(f, 0.08 + i * 0.06, 1.5, 0.45)); }
+  } },
+  neon: { name: t('Néon'), icon: 'lightning', bars: [5, 9, 6, 9, 5, 8, 4], play(kind, p) {
+    const syn = (f, at, d = 0.4, g = 0.42) => { p.tone({ f, at, d, g, type: 'sawtooth', lp: [3200, 500] }); p.tone({ f: f * 1.006, at, d, g: g * 0.6, type: 'sawtooth', lp: [3200, 500] }); };
+    if (kind === 'waiting') { syn(440, 0); syn(659, 0.14); }
+    else if (kind === 'done') [523, 659, 784, 1047].forEach((f, i) => syn(f, i * 0.07, 0.36, 0.36));
+    else if (kind === 'error') { p.tone({ f: 165, at: 0, d: 0.5, g: 0.55, type: 'sawtooth', lp: [1200, 200] }); p.tone({ f: 131, at: 0.16, d: 0.5, g: 0.5, type: 'sawtooth', lp: [1000, 180] }); }
+    else { p.noise({ at: 0, d: 0.42, from: 400, to: 3200, g: 0.55 }); p.tone({ f: 330, to: 990, glide: 0.25, at: 0.04, d: 0.36, g: 0.28, type: 'sawtooth', lp: [2400, 600] }); }
+  } },
+  pulse: { name: t('Pulse'), icon: 'game-controller', bars: [6, 6, 2, 6, 6, 2, 6], play(kind, p) {
+    const blip = (f, at, d = 0.14, g = 0.38) => p.tone({ f, at, a: 0.003, d, g, type: 'square', lp: [2600, 1800] });
+    if (kind === 'waiting') { blip(784, 0); blip(1175, 0.12); }
+    else if (kind === 'done') [523, 659, 784, 1047].forEach((f, i) => blip(f, i * 0.06, i === 3 ? 0.3 : 0.12));
+    else if (kind === 'error') { blip(392, 0, 0.16, 0.42); p.tone({ f: 294, to: 147, glide: 0.25, at: 0.13, a: 0.003, d: 0.3, g: 0.4, type: 'square', lp: [1600, 900] }); }
+    else p.tone({ f: 400, to: 1200, glide: 0.14, at: 0, a: 0.004, d: 0.2, g: 0.32, type: 'square', lp: [2600, 1800] });
+  } },
+  sourd: { name: t('Sourd'), icon: 'feather', bars: [9, 7, 5, 4, 3, 2, 2], play(kind, p) {
+    // Felt marimba: a warm fundamental plus a quick 4th partial, through a soft lowpass.
+    const mallet = (f, at, g = 1, d = 0.55) => { p.tone({ f, at, a: 0.006, d, g: g * 0.8, lp: [1800, 900] }); p.tone({ f: f * 4, at, a: 0.003, d: 0.08, g: g * 0.2, lp: [1800, 900] }); };
+    if (kind === 'waiting') { mallet(392, 0); mallet(523, 0.15); }
+    else if (kind === 'done') { mallet(262, 0); mallet(392, 0.1); mallet(523, 0.2, 0.9); }
+    else if (kind === 'error') { mallet(147, 0, 1, 0.6); mallet(110, 0.16, 1, 0.6); }
+    else [330, 392, 494].forEach((f, i) => mallet(f, i * 0.07, 0.6, 0.4));
+  } },
+};
+
+/** Sound settings of an org: the draft being edited if any, else its saved settings, else the defaults. */
+function orgSound(o) {
+  const s = state.draftSound && o && state.draftSound.orgId === o.id ? state.draftSound.sound : o?.sound;
+  const base = { ...SOUND_DEFAULT, enabled: state.ui?.sound !== false };   // migration from the old global switch
+  return { ...base, ...(s || {}), events: { ...SOUND_DEFAULT.events, ...(s?.events || {}) } };
+}
+
+let audio, noiseBuf;
+/** Plays one event for an org. preview: ignores the on/off switches (settings buttons). pack/volume: overrides. */
+function chime(kind, o, { preview = false, pack, volume } = {}) {
+  const cfg = orgSound(o);
+  if (!preview && (!cfg.enabled || !cfg.events[kind])) return;
+  const def = SOUND_PACKS[pack || cfg.pack] || SOUND_PACKS.cristal;
+  const vol = Math.max(0, Math.min(1, volume ?? cfg.volume));
+  if (!vol) return;
+  try {
+    audio ||= new AudioContext();
+    if (audio.state === 'suspended') audio.resume();
+    const t0 = audio.currentTime + 0.02, end = t0 + SOUND_LEN, peak = SOUND_MAX * vol;
+    const out = audio.createGain();
+    out.connect(audio.destination);
+    const env = (g, at, a, d, level) => {
+      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(level, at + a);
+      g.gain.exponentialRampToValueAtTime(0.0001, Math.min(at + d, end - 0.01));
+    };
+    const lowpass = (lp, at, d) => {
+      const f = audio.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.7;
+      f.frequency.setValueAtTime(lp[0], at); f.frequency.exponentialRampToValueAtTime(lp[1], Math.min(at + d, end));
+      return f;
+    };
+    const play = {
+      tone({ f, to, glide = 0.1, at = 0, a = 0.012, d = 0.5, g = 1, type = 'sine', fm, lp }) {
+        const t = t0 + at, stop = Math.min(t + d + 0.03, end);
+        const osc = audio.createOscillator(), amp = audio.createGain();
+        osc.type = type; osc.frequency.setValueAtTime(f, t);
+        if (to) osc.frequency.exponentialRampToValueAtTime(to, Math.min(t + glide, stop));
+        env(amp, t, a, d, peak * Math.min(1, g));
+        if (fm) {
+          const mod = audio.createOscillator(), depth = audio.createGain();
+          mod.frequency.value = f * fm.ratio;
+          depth.gain.setValueAtTime(f * fm.depth, t); depth.gain.exponentialRampToValueAtTime(f * 0.05, Math.min(t + d * 0.7, stop));
+          mod.connect(depth).connect(osc.frequency); mod.start(t); mod.stop(stop);
+        }
+        let node = osc;
+        if (lp) { const flt = lowpass(lp, t, d); osc.connect(flt); node = flt; }
+        node.connect(amp).connect(out); osc.start(t); osc.stop(stop);
+      },
+      noise({ at = 0, d = 0.4, from = 500, to = 2500, g = 0.5 }) {
+        if (!noiseBuf) {
+          noiseBuf = audio.createBuffer(1, audio.sampleRate * SOUND_LEN, audio.sampleRate);
+          const ch = noiseBuf.getChannelData(0);
+          for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+        }
+        const t = t0 + at, stop = Math.min(t + d + 0.03, end);
+        const src = audio.createBufferSource(), bp = audio.createBiquadFilter(), amp = audio.createGain();
+        src.buffer = noiseBuf; bp.type = 'bandpass'; bp.Q.value = 1.2;
+        bp.frequency.setValueAtTime(from, t); bp.frequency.exponentialRampToValueAtTime(to, stop);
+        amp.gain.setValueAtTime(0, t); amp.gain.linearRampToValueAtTime(peak * Math.min(1, g), t + d * 0.45);
+        amp.gain.exponentialRampToValueAtTime(0.0001, Math.min(t + d, end - 0.01));
+        src.connect(bp).connect(amp).connect(out); src.start(t); src.stop(stop);
+      },
+    };
+    def.play(kind, play);
+    setTimeout(() => out.disconnect(), (SOUND_LEN + 0.2) * 1000);
+  } catch { /* audio needs a first user gesture */ }
+}
+
+function notify(s, kind) {
+  const text = kind === 'waiting' ? t('attend votre réponse') : kind === 'error' ? t('a rencontré une erreur') : t('a terminé');
+  chime(kind, org(s.orgId));
+  if (state.ui.notify && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+    const o = org(s.orgId);
+    const n = new Notification(`${s.title} ${text}`, { body: `${o?.name || ''} / ${s.project}`, tag: s.id, silent: true });
+    n.onclick = () => { window.focus(); openSession(s.id); n.close(); };
+  }
+}
+
+// ---------- Tooltips (replace the native title attribute) ----------
+
+const tip = h('<div class="tip" role="tooltip"></div>');
+document.body.append(tip);
+let tipTimer, tipFor = null;
+function hideTip() { clearTimeout(tipTimer); tip.classList.remove('on'); tipFor = null; }
+function showTip(el) {
+  if (!el.isConnected) return;
+  // Only for an element that is really on top (not under a dialog, a menu or the drawer).
+  const rr = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(rr.left + rr.width / 2, rr.top + rr.height / 2);
+  if (!hit || !(el === hit || el.contains(hit))) return;
+  tip.innerHTML = esc(el.dataset.tip) + (el.dataset.kbd ? kbd(el.dataset.kbd) : '');
+  const r = el.getBoundingClientRect();
+  tip.style.left = '0px'; tip.style.top = '0px';
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  let top = r.bottom + 8; if (top + th > innerHeight - 8) top = r.top - th - 8;
+  const left = Math.max(8, Math.min(r.left + r.width / 2 - tw / 2, innerWidth - tw - 8));
+  tip.style.left = left + 'px'; tip.style.top = top + 'px';
+  tip.classList.add('on');
+}
+document.addEventListener('pointerover', e => {
+  if (e.pointerType === 'touch') return;
+  const t = e.target.closest?.('[data-tip]');
+  if (t === tipFor) return;
+  hideTip();
+  if (!t) return;
+  tipFor = t; tipTimer = setTimeout(() => showTip(t), 380);
+});
+document.addEventListener('focusin', e => { const t = e.target.closest?.('[data-tip]'); if (t && t.matches(':focus-visible')) { tipFor = t; showTip(t); } });
+document.addEventListener('focusout', hideTip);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); }, true);
+document.addEventListener('pointerdown', hideTip, true);
+document.addEventListener('scroll', hideTip, true);
+
+// ---------- Popovers and menus ----------
+
+let openPop = null;
+function closePopover() { openPop?.close(); }
+
+function popover(anchor, content, { onClose, minWidth } = {}) {
+  closePopover(); hideTip();
+  const pop = h('<div class="popover"></div>');
+  pop.append(content);
+  document.body.append(pop);
+  if (minWidth) pop.style.minWidth = minWidth + 'px';
+  if (innerWidth <= 760) pop.classList.add('sheet');
+  else {
+    const r = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
+    const pw = pop.offsetWidth, ph = pop.offsetHeight;
+    let left = r.left, top = r.bottom + 6, oy = 'top', ox = 'left';
+    if (left + pw > innerWidth - 8) { left = Math.max(8, r.right - pw); ox = 'right'; }
+    if (top + ph > innerHeight - 8 && r.top - ph - 6 > 8) { top = r.top - ph - 6; oy = 'bottom'; }
+    pop.style.left = Math.max(8, Math.min(left, innerWidth - pw - 8)) + 'px';
+    pop.style.top = Math.max(8, Math.min(top, innerHeight - ph - 8)) + 'px';
+    pop.style.setProperty('--ox', `${oy} ${ox}`);
+  }
+  let closed = false;
+  const onDown = e => { if (!pop.contains(e.target) && !(anchor instanceof Element && anchor.contains(e.target))) close(); };
+  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); if (anchor instanceof Element) anchor.focus(); } };
+  const onScroll = e => { if (!pop.contains(e.target)) close(); };
+  setTimeout(() => document.addEventListener('pointerdown', onDown, true));
+  document.addEventListener('keydown', onKey, true);
+  document.addEventListener('scroll', onScroll, true);
+  addEventListener('resize', close, { once: true });
+  function close() {
+    if (closed) return; closed = true;
+    document.removeEventListener('pointerdown', onDown, true);
+    document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('scroll', onScroll, true);
+    pop.classList.add('closing'); setTimeout(() => pop.remove(), 140);
+    if (openPop?.el === pop) openPop = null;
+    onClose?.();
+  }
+  openPop = { el: pop, close };
+  return openPop;
+}
+
+/** items: { label, sub, icon (class string) | iconHtml, hint, hintHtml, run, danger, selected } | { sep } | { heading } */
+function openMenu(anchor, items, opts = {}) {
+  const box = h('<div role="menu"></div>');
+  let pop;
+  for (const it of items) {
+    if (it.sep) { box.append(h('<div class="menu-sep"></div>')); continue; }
+    if (it.heading) { box.append(h(`<div class="menu-label">${esc(it.heading)}</div>`)); continue; }
+    const iconHtml = it.iconHtml || (it.icon ? `<i class="${it.icon}"></i>` : '');
+    const b = h(`<button class="mi ${it.danger ? 'danger' : ''}" role="menuitem">${iconHtml}<span class="lbl">${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${it.hintHtml || (it.keys ? kbd(it.keys) : it.hint ? `<span class="hint">${esc(it.hint)}</span>` : '')}${it.selected ? ico('check') : ''}</button>`);
+    b.onclick = () => { pop.close(); it.run?.(); };
+    box.append(b);
+  }
+  pop = popover(anchor, box, opts);
+  const btns = $$('.mi', box);
+  box.addEventListener('keydown', e => {
+    const i = btns.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); btns[(i + 1) % btns.length]?.focus(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); btns[(i - 1 + btns.length) % btns.length]?.focus(); }
+    if (e.key === 'Home') { e.preventDefault(); btns[0]?.focus(); }
+    if (e.key === 'End') { e.preventDefault(); btns.at(-1)?.focus(); }
+  });
+  if (opts.focus !== false) (btns.find(b => b.querySelector('.ph-check')) || btns[0])?.focus({ preventScroll: true });
+  return pop;
+}
+
+// ---------- Custom controls ----------
+
+/** Replaces <select>. options: [{ value, label, icon, sub }] */
+function dropdown({ value, options, onChange, label = '', className = '' }) {
+  const btn = h(`<button type="button" class="dd ${className}" aria-haspopup="listbox" aria-label="${esc(label)}"><span class="dd-v"></span><i class="ph ph-caret-down dd-c"></i></button>`);
+  const paint = () => {
+    const o = options.find(x => !x.heading && x.value === value) || options.find(x => !x.heading);
+    btn.dataset.v = o.value;
+    $('.dd-v', btn).innerHTML = (o.icon ? `<i class="${o.icon}"></i>` : '') + `<span>${esc(o.label)}</span>`;
+  };
+  const open = () => {
+    btn.classList.add('open');
+    openMenu(btn, options.map(o => o.heading ? { heading: o.heading } : ({ label: o.label, sub: o.sub, icon: o.icon, selected: o.value === value, run: () => { if (o.value !== value) { value = o.value; paint(); onChange?.(value); } } })),
+      { onClose: () => btn.classList.remove('open'), minWidth: btn.offsetWidth });
+  };
+  btn.onclick = () => btn.classList.contains('open') ? closePopover() : open();
+  btn.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); } };
+  btn.setValue = v => { value = v; paint(); };
+  btn.setOptions = list => { options = list; paint(); };
+  btn.getValue = () => value;
+  paint();
+  return btn;
+}
+
+/** Replaces <input type=checkbox>. */
+function toggle({ checked, onChange, label, sub }) {
+  const el = h(`<button type="button" role="switch" class="toggle" aria-checked="${!!checked}"><span class="track"><span class="knob"></span></span><span class="tl">${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`);
+  el.onclick = () => { checked = !checked; el.setAttribute('aria-checked', checked); onChange?.(checked); };
+  el.getValue = () => checked;
+  return el;
+}
+
+/** Segmented control with a sliding thumb. options: [{ value, label, icon }] */
+function segmented({ value, options, onChange, label = '' }) {
+  const el = h(`<div class="seg" role="radiogroup" aria-label="${esc(label)}"><span class="thumb"></span></div>`);
+  const paint = () => {
+    $$('button', el).forEach(b => { const on = b.dataset.v === value; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+    const on = $(`button[data-v="${CSS.escape(value)}"]`, el);
+    if (on && on.offsetWidth) { $('.thumb', el).style.left = on.offsetLeft + 'px'; $('.thumb', el).style.width = on.offsetWidth + 'px'; }
+  };
+  for (const o of options) {
+    const b = h(`<button type="button" role="radio" data-v="${esc(o.value)}">${o.icon ? ico(o.icon) : ''}<span>${esc(o.label)}</span></button>`);
+    b.onclick = () => { value = o.value; paint(); onChange?.(value); };
+    el.append(b);
+  }
+  el.setValue = v => { value = v; paint(); };
+  requestAnimationFrame(paint);
+  new ResizeObserver(paint).observe(el);
+  return el;
+}
+
+/** Effort picker: a notched slider. Auto at the left, then Faible to Maximum. Tap or drag snaps to a notch;
+ *  arrow keys, Home and End move between notches. The caption says what the level does. */
+function effortMeter({ value, onChange }) {
+  const n = EFFORTS.length - 1;
+  const el = h(`<div class="effort" style="--n:${n}">
+    <div class="effort-track" role="slider" tabindex="0" aria-label="${esc(t('Effort'))}" aria-valuemin="0" aria-valuemax="${n}">
+      <span class="effort-rail"><span class="effort-fill"></span></span>
+      ${EFFORTS.map((o, i) => `<span class="effort-stop${i ? '' : ' auto'}" style="--i:${i}"></span>`).join('')}
+      <span class="effort-thumb"></span>
+      ${EFFORTS.map((o, i) => `<span class="effort-lbl${i === 0 || i === n ? ' end' : ''}" style="--i:${i}" aria-hidden="true">${esc(o.short || o.label)}</span>`).join('')}
+    </div>
+    <div class="effort-cap" aria-live="polite"></div></div>`);
+  const track = $('.effort-track', el), cap = $('.effort-cap', el);
+  const at = () => Math.max(0, EFFORTS.findIndex(o => o.value === value));
+  const set = (i, fire = true) => {
+    i = Math.max(0, Math.min(n, i));
+    const changed = EFFORTS[i].value !== value;
+    value = EFFORTS[i].value; paint();
+    if (fire && changed) onChange?.(value);
+  };
+  const paint = () => {
+    const i = at();
+    el.style.setProperty('--at', i);
+    el.toggleAttribute('data-auto', i === 0);
+    $$('.effort-stop', el).forEach((s, k) => s.classList.toggle('lit', i > 0 && k > 0 && k <= i));
+    $$('.effort-lbl', el).forEach((s, k) => s.classList.toggle('on', k === i));
+    track.setAttribute('aria-valuenow', i);
+    track.setAttribute('aria-valuetext', EFFORTS[i].label);
+    cap.textContent = EFFORTS[i].sub;
+  };
+  // The notches sit between the two inner paddings of the rail: read them from the rail itself.
+  const fromX = x => {
+    const r = $('.effort-rail', el).getBoundingClientRect();
+    set(Math.round((x - r.left) / r.width * n));
+  };
+  track.onpointerdown = e => {
+    track.setPointerCapture(e.pointerId); track.classList.add('drag'); fromX(e.clientX);
+    track.onpointermove = ev => fromX(ev.clientX);
+  };
+  track.onpointerup = track.onpointercancel = () => { track.onpointermove = null; track.classList.remove('drag'); };
+  track.onkeydown = e => {
+    const moves = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
+    if (e.key in moves) { e.preventDefault(); set(at() + moves[e.key]); }
+    if (e.key === 'Home') { e.preventDefault(); set(0); }
+    if (e.key === 'End') { e.preventDefault(); set(n); }
+  };
+  el.setValue = v => { value = v; paint(); };
+  paint();
+  return el;
+}
+
+/** Session agent settings: model, effort, ultracode. Opened from the pill under the composer. */
+function agentPanel(anchor, sid) {
+  const s0 = state.sessions.get(sid);
+  if (!s0) return;
+  const patch = body => api('PATCH', `/api/sessions/${sid}`, body).catch(e => toast(e.message, 'error'));
+  const box = h(`<div class="agent-panel">
+    <div class="ap-sec"><span class="ap-h">${ico('cpu')} ${t('Modèle')}</span><div data-slot="model"></div></div>
+    <div class="ap-sec"><span class="ap-h">${ico('gauge')} ${t('Effort')}</span><div data-slot="effort"></div></div>
+    <div class="ap-sec" data-slot="ultra"></div>
+    <p class="ap-note" hidden>${ico('hourglass')} ${t("Claude travaille : le changement s'applique au prochain message.")}</p>
+  </div>`);
+  const modelDd = dropdown({ value: s0.model || '', options: modelOptions(modelsNow(s0.orgId), s0.model), label: t('Modèle'), className: 'full', onChange: v => patch({ model: v }) });
+  $('[data-slot=model]', box).replaceWith(modelDd);
+  loadModels(s0.orgId).then(list => modelDd.setOptions(modelOptions(list, s0.model)));
+  $('[data-slot=effort]', box).replaceWith(effortMeter({ value: s0.effort || '', onChange: v => patch({ effort: v }) }));
+  $('[data-slot=ultra]', box).append(toggle({ checked: !!s0.ultracode, label: t('Ultracode'), sub: ULTRACODE_SUB, onChange: v => patch({ ultracode: v }) }));
+  $('.ap-note', box).hidden = !(s0.status === 'running' || s0.status === 'waiting');
+  popover(anchor, box, { minWidth: 320 });
+}
+
+/** Replaces <input type=range> for the accent hue. */
+function hueSlider({ value, onChange }) {
+  const el = h(`<div class="hue" role="slider" tabindex="0" aria-label="${esc(t("Teinte de la couleur d'accent"))}" aria-valuemin="0" aria-valuemax="360"><span class="hue-thumb"></span></div>`);
+  const thumb = $('.hue-thumb', el);
+  const set = (v, fire = true) => {
+    value = Math.round(Math.max(0, Math.min(360, v)));
+    thumb.style.left = (value / 360 * 100) + '%'; thumb.style.background = `hsl(${value} 90% 65%)`;
+    el.setAttribute('aria-valuenow', value);
+    if (fire) onChange?.(value);
+  };
+  const fromX = x => { const r = el.getBoundingClientRect(); set((x - r.left) / r.width * 360); };
+  el.onpointerdown = e => { el.setPointerCapture(e.pointerId); fromX(e.clientX); el.onpointermove = ev => fromX(ev.clientX); };
+  el.onpointerup = () => { el.onpointermove = null; };
+  el.onkeydown = e => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); set(value + (e.shiftKey ? 20 : 4)); }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); set(value - (e.shiftKey ? 20 : 4)); }
+  };
+  set(value ?? 260, false);
+  el.setValue = v => set(v, false);
+  return el;
+}
+
+/** Replaces <input type=range>. Values from min to max; format() gives the spoken and shown text. */
+function rangeSlider({ value, min = 0, max = 100, step = 1, label = '', format = v => String(v), onChange }) {
+  const el = h(`<div class="range" role="slider" tabindex="0" aria-label="${esc(label)}" aria-valuemin="${min}" aria-valuemax="${max}"><span class="range-fill"></span><span class="range-thumb"></span></div>`);
+  const fill = $('.range-fill', el), thumb = $('.range-thumb', el);
+  const set = (v, fire = true) => {
+    const next = Math.max(min, Math.min(max, Math.round(v / step) * step));
+    const changed = next !== value;
+    value = next;
+    const pct = (value - min) / (max - min) * 100;
+    thumb.style.left = pct + '%'; fill.style.width = pct + '%';
+    el.setAttribute('aria-valuenow', value); el.setAttribute('aria-valuetext', format(value));
+    if (fire && changed) onChange?.(value);
+  };
+  const fromX = x => { const r = el.getBoundingClientRect(); set(min + (x - r.left) / r.width * (max - min)); };
+  el.onpointerdown = e => { el.setPointerCapture(e.pointerId); fromX(e.clientX); el.onpointermove = ev => fromX(ev.clientX); };
+  el.onpointerup = () => { el.onpointermove = null; };
+  el.onkeydown = e => {
+    const big = (max - min) / 10;
+    const moves = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step, PageUp: big, PageDown: -big };
+    if (e.key in moves) { e.preventDefault(); set(value + moves[e.key] * (e.shiftKey && step < big ? big / step : 1)); }
+    if (e.key === 'Home') { e.preventDefault(); set(min); }
+    if (e.key === 'End') { e.preventDefault(); set(max); }
+  };
+  const init = value ?? min; value = null; set(init, false);
+  el.setValue = v => set(v, false);
+  el.getValue = () => value;
+  return el;
+}
+
+// ---------- Dialogs ----------
+
+function dialog(inner, { className = '', onClose, scrimClass = '' } = {}) {
+  hideTip(); closePopover();
+  const scrim = h(`<div class="scrim ${scrimClass}"><div class="dialog ${className}" role="dialog" aria-modal="true"></div></div>`);
+  const el = $('.dialog', scrim);
+  if (typeof inner === 'string') el.innerHTML = inner; else el.append(inner);
+  let closed = false;
+  const close = () => {
+    if (closed) return; closed = true;
+    document.removeEventListener('keydown', onKey, true);
+    scrim.classList.add('closing'); setTimeout(() => scrim.remove(), 200);
+    onClose?.();
+  };
+  const onKey = e => {
+    if (e.key !== 'Escape' || openPop) return;
+    if (scrim !== $$('.scrim:not(.closing)').at(-1)) return;   // only the top dialog
+    e.stopPropagation(); close();
+  };
+  scrim.addEventListener('pointerdown', e => { if (e.target === scrim) close(); });
+  document.addEventListener('keydown', onKey, true);
+  document.body.append(scrim);
+  return { el, close, scrim };
+}
+
+/** Replaces window.confirm(). Resolves to true or false. */
+function confirmBox({ title, text, ok = t('Confirmer'), danger = false, icon = 'warning' }) {
+  return new Promise(resolve => {
+    let answered = false;
+    const { el, close } = dialog(`
+      <header><h2>${ico(icon, 'duotone')} ${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}</header>
+      <footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn ${danger ? 'danger solid' : 'accent'}" data-a="yes">${esc(ok)}</button></footer>`,
+      { className: 'small', onClose: () => { if (!answered) resolve(false); } });
+    $('[data-a=no]', el).onclick = () => close();
+    $('[data-a=yes]', el).onclick = () => { answered = true; resolve(true); close(); };
+    setTimeout(() => $('[data-a=yes]', el).focus(), 30);
+  });
+}
+
+// ---------- WebSocket ----------
+
+function connect() {
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  state.ws = ws;
+  ws.onmessage = e => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'sessions') onSessions(msg.sessions);
+    else if (msg.type === 'event') onEvent(msg.sessionId, msg.event);
+    else if (msg.type === 'orgs') onOrgs(msg.orgs);
+    else if (msg.type === 'toast') toast(msg.key ? t(msg.key, msg.vars) : t(msg.text), msg.level);
+    else if (msg.type === 'stats') onStats(msg.sessionId, msg.sum);
+    else if (msg.type === 'limit') onLimit(msg.orgId, msg.info);
+    else if (msg.type === 'git') onGit(msg.sessionId, msg.git);
+  };
+  ws.onclose = () => setTimeout(connect, 1500);
+}
+const send = msg => state.ws?.readyState === 1 ? state.ws.send(JSON.stringify(msg)) : toast(t('Connexion au serveur perdue. Nouvelle tentative…'), 'error');
+
+function onOrgs(list) {
+  state.orgs = list;
+  if (!org(state.ui.activeOrg)) state.ui.activeOrg = list[0].id;
+  if (!state.draftTheme) applyTheme(activeOrg().theme);
+  renderOrgSwitch(); renderRail();
+}
+
+function onSessions(list) {
+  const visible = visibleIds();
+  const next = new Map(list.map(s => [s.id, s]));
+  for (const s of list) {
+    const before = state.prev.get(s.id), now = status(s);
+    if (before && before !== now) {
+      const seen = visible.has(s.id) && !document.hidden;
+      if (now === 'waiting') notify(s, 'waiting');
+      else if ((now === 'unread' || now === 'idle') && (before === 'running' || before === 'waiting')) { celebrate(s.id); if (!seen) notify(s, 'done'); }
+      else if (now === 'error') notify(s, 'error');
+    }
+    state.prev.set(s.id, now);
+  }
+  for (const u of Object.values(state.ui.orgs || {})) for (const b of u.boards || []) b.panes = b.panes.map(id => id && next.has(id) ? id : null);
+  const hadNone = orgSessions().length === 0;
+  state.sessions = next;
+  renderOrgSwitch(); renderTop(); renderRail();
+  if (hadNone !== (orgSessions().length === 0) || !$('.grid')) renderStage(true); else syncPanes();
+  markVisibleRead();
+  statsSessions();
+}
+
+// Live figures of a session during a turn (cost, tokens, context, agents).
+function onStats(id, sum) {
+  const s = state.sessions.get(id);
+  if (!s) return;
+  s.sum = sum;
+  for (const pane of $$(`.pane[data-sid="${id}"]`)) paintUsage(pane, s);
+  statsLive(id);
+}
+function onLimit(orgId, info) {
+  const o = org(orgId);
+  if (!o || !info) return;
+  const what = { five_hour: t('la limite de 5 heures'), seven_day: t('la limite de la semaine'), seven_day_opus: t('la limite Opus de la semaine'), seven_day_sonnet: t('la limite Sonnet de la semaine') }[info.rateLimitType] || t('une limite du forfait');
+  toast(info.status === 'rejected' ? t('{name} a atteint {what}.', { name: o.name, what }) : t('{name} approche de {what}.', { name: o.name, what }), info.status === 'rejected' ? 'error' : 'info', 'hourglass-medium');
+}
+
+function onEvent(id, ev) {
+  const log = state.logs.get(id);
+  if (!log) return;
+  log.push(ev);
+  for (const pane of $$(`.pane[data-sid="${id}"]`)) appendEvent(pane, ev, true);
+}
+
+function celebrate(id) {
+  for (const el of $$(`.srow[data-id="${id}"], .pane[data-sid="${id}"]`)) {
+    el.classList.remove('ripple'); void el.offsetWidth; el.classList.add('ripple');
+    setTimeout(() => el.classList.remove('ripple'), 1300);
+  }
+  sparks($(`.pane[data-sid="${id}"] .pane-head .orb`) || $(`.srow[data-id="${id}"] .orb`));
+}
+
+// ---------- Organizations ----------
+
+function orgCounts(id) {
+  const c = { waiting: 0, running: 0, unread: 0, total: 0 };
+  for (const s of orgSessions(id)) { c.total++; const st = status(s); if (st in c) c[st]++; }
+  return c;
+}
+
+const shortPath = p => (state.info?.home && p?.startsWith(state.info.home)) ? '~' + p.slice(state.info.home.length) : (p || '');
+
+function renderOrgSwitch() {
+  const o = activeOrg();
+  const btn = $('#orgSwitch');
+  const others = state.orgs.filter(x => x.id !== o.id).reduce((n, x) => n + orgCounts(x.id).waiting, 0);
+  const c = orgCounts(o.id);
+  btn.innerHTML = `<span class="org-tile">${ico(o.icon || 'planet', 'fill')}</span>
+    <span class="org-meta"><span class="org-name">${esc(o.name)}</span><span class="org-sub">${sessionsLabel(c.total)}${o.auth === 'api' ? sep() + t('clé API') : ''}</span></span>
+    ${ico('caret-up-down')}${others ? `<span class="badge">${others}</span>` : ''}`;
+  btn.dataset.tip = others ? (many(others) ? t("{n} sessions en attente dans d'autres organisations", { n: others }) : t("{n} session en attente dans d'autres organisations", { n: others })) : t("Changer d'organisation");
+  btn.dataset.kbd = 'alt+1…9';
+}
+
+function openOrgMenu() {
+  const btn = $('#orgSwitch');
+  btn.classList.add('open');
+  const items = [{ heading: t('Organisations') }];
+  state.orgs.forEach((o, i) => {
+    const c = orgCounts(o.id);
+    const pills = (c.waiting ? `<span class="badge">${c.waiting}</span>` : '') + (i < 9 ? kbd(`alt+${i + 1}`) : '');
+    items.push({ iconHtml: miniTile(o), label: o.name, sub: `${o.root.split(/[\\/]/).filter(Boolean).pop() || o.root}, ${o.auth === 'api' ? t('clé API') : t('compte Claude')}`, hintHtml: `<span style="display:flex;gap:6px;align-items:center">${pills}</span>`, selected: o.id === activeOrg().id, run: () => switchOrg(o.id) });
+  });
+  items.push({ sep: true },
+    { icon: 'ph ph-plus-circle', label: t('Nouvelle organisation'), run: createOrg },
+    { icon: 'ph ph-gear-six', label: t('Réglages de « {name} »', { name: activeOrg().name }), run: () => settingsDialog() });
+  openMenu(btn, items, { onClose: () => btn.classList.remove('open'), minWidth: 320 });
+}
+
+async function switchOrg(id) {
+  if (id === activeOrg().id) return;
+  const target = org(id);
+  if (!target) return;
+  closePopover(); closeDrawer();
+  const run = () => {
+    state.ui.activeOrg = id; saveUi();
+    applyTheme(target.theme);
+    $('#railFilter').value = '';
+    renderAll(true);
+  };
+  const r = $('#orgSwitch').getBoundingClientRect();
+  document.documentElement.style.setProperty('--vt-x', `${r.left + 20}px`);
+  document.documentElement.style.setProperty('--vt-y', `${r.top + 20}px`);
+  if (document.startViewTransition && motionOn()) {
+    document.documentElement.classList.add('vt-org');
+    const vt = document.startViewTransition(run);
+    await vt.updateCallbackDone;
+    vt.finished.finally(() => document.documentElement.classList.remove('vt-org'));
+  } else run();
+  chime('switch', target);
+  flashOrg(target);
+}
+
+function flashOrg(o) {
+  if (!motionOn()) return;
+  $('.org-flash')?.remove();
+  const c = orgCounts(o.id);
+  const el = h(`<div class="org-flash"><div class="n"></div><div class="s">${sessionsLabel(c.total)}${c.waiting ? sep() + t('{n} en attente', { n: c.waiting }) : ''}</div></div>`);
+  document.body.append(el);
+  scramble($('.n', el), o.name, 700);
+  setTimeout(() => el.remove(), 1700);
+}
+
+async function createOrg() {
+  const used = new Set(state.orgs.map(o => o.theme?.preset));
+  const preset = Object.keys(THEMES).find(k => !used.has(k)) || 'aurora';
+  try {
+    const o = await api('POST', '/api/orgs', { name: t('Nouvelle organisation'), icon: ORG_ICONS[state.orgs.length % ORG_ICONS.length], root: state.info.defaultRoot, theme: { preset } });
+    upsertOrg(o);
+    await switchOrg(o.id);
+    settingsDialog({ isNew: true });
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+function upsertOrg(o) {
+  const i = state.orgs.findIndex(x => x.id === o.id);
+  if (i >= 0) state.orgs[i] = o; else state.orgs.push(o);
+}
+
+// ---------- Topbar ----------
+
+function renderAll(enter) { renderOrgSwitch(); renderTop(); renderRail(); renderStage(enter); }
+
+function renderTop() {
+  const u = orgUi();
+  const nav = $('#boards');
+  nav.innerHTML = '';
+  for (const b of u.boards) {
+    const dots = b.panes.filter(Boolean).map(id => `<i data-s="${status(state.sessions.get(id))}"></i>`).join('');
+    const el = h(`<button class="board-tab ${b.id === u.active ? 'active' : ''}" data-id="${b.id}" data-tip="${t("Double-clic pour renommer, clic droit pour plus d'options")}"><span class="nm">${esc(b.name)}</span><span class="dots">${dots}</span></button>`);
+    // Touch: no reliable right-click or double-click, so a tap on the active tab opens its menu.
+    el.onclick = e => (b.id === orgUi().active && (e.pointerType === 'touch' || matchMedia('(hover: none)').matches)) ? boardMenu(el, b, el) : selectBoard(b.id);
+    el.ondblclick = () => renameBoard(el, b);
+    el.oncontextmenu = e => { e.preventDefault(); boardMenu({ x: e.clientX, y: e.clientY }, b, el); };
+    nav.append(el);
+  }
+  const add = h(`<button class="ibtn sm" data-tip="${t('Nouvel espace')}" aria-label="${t('Nouvel espace')}">${ico('plus')}</button>`);
+  add.onclick = newBoard;
+  nav.append(add);
+  fitBoards();
+
+  const c = orgCounts(activeOrg().id);
+  const radar = $('#radar');
+  radar.innerHTML = '';
+  for (const [k, label, tipText] of [['waiting', t('attendent'), t('Aller à la prochaine session qui attend')], ['running', t('travaillent'), t('Aller à une session au travail')], ['unread', t('à lire'), t('Aller à la prochaine réponse non lue')]]) {
+    const b = h(`<button class="chip ${c[k] ? 'on' : 'zero'}" data-k="${k}" data-tip="${tipText}" ${k === 'waiting' ? 'data-kbd="mod+J"' : ''}><span class="orb" data-s="${c[k] ? k : 'idle'}"></span>${c[k]}<span class="lbl"> ${label}</span></button>`);
+    b.onclick = () => jumpTo(k);
+    radar.append(b);
+  }
+  renderLayoutPick();
+}
+
+// When the tabs do not fit, they fold into one button that names the current space and opens a menu.
+// A tab is never cut in half.
+function fitBoards() {
+  const nav = $('#boards'), u = orgUi();
+  nav.classList.remove('folded');
+  if (nav.scrollWidth <= nav.clientWidth + 1 || u.boards.length < 2) return;
+  const b = board();
+  const waiting = u.boards.filter(x => x.panes.some(id => status(state.sessions.get(id)) === 'waiting')).length;
+  nav.classList.add('folded');
+  nav.innerHTML = '';
+  const btn = h(`<button class="board-tab active board-fold" aria-haspopup="menu" data-tip="${t("Changer d'espace")}">${ico('squares-four')}<span class="nm">${esc(b.name)}</span>${waiting ? `<span class="badge">${waiting}</span>` : ''}${ico('caret-down')}</button>`);
+  btn.onclick = () => openMenu(btn, [
+    { heading: t('Espaces') },
+    ...u.boards.map(x => ({ icon: 'ph ph-squares-four', label: x.name, sub: (n => many(n) ? t('{n} sessions affichées', { n }) : t('{n} session affichée', { n }))(x.panes.filter(Boolean).length), selected: x.id === b.id, run: () => selectBoard(x.id) })),
+    { sep: true },
+    { icon: 'ph ph-plus', label: t('Nouvel espace'), run: newBoard },
+    { icon: 'ph ph-pencil-simple', label: t('Renommer « {name} »', { name: b.name }), run: () => renameBoard(null, b) },
+  ], { minWidth: 240 });
+  nav.append(btn);
+}
+
+function maxCols() {
+  const stage = $('#stage');
+  const w = (stage?.clientWidth || innerWidth) - 24;
+  return Math.max(1, Math.floor((w + 12) / (MIN_PANE + 12)));
+}
+
+function layoutIcon(l) {
+  const gw = 18, gh = 12, g = 1.2;
+  const cw = (gw - g * (l.cols - 1)) / l.cols, ch = (gh - g * (l.rows - 1)) / l.rows;
+  let r = '';
+  for (let y = 0; y < l.rows; y++) for (let x = 0; x < l.cols; x++) r += `<rect x="${(x * (cw + g)).toFixed(2)}" y="${(y * (ch + g)).toFixed(2)}" width="${cw.toFixed(2)}" height="${ch.toFixed(2)}" rx="1.2"/>`;
+  return `<svg viewBox="0 0 18 12" width="18" height="12" fill="currentColor">${r}</svg>`;
+}
+
+function renderLayoutPick() {
+  const lp = $('#layoutPick');
+  const cur = board().layout, mc = maxCols();
+  lp.innerHTML = '';
+  let sep = false;
+  for (const l of LAYOUTS) {
+    if (l.cols > mc && l.id !== cur) continue;
+    if (l.wide && !sep) { lp.append(h('<span class="sep"></span>')); sep = true; }
+    const n = l.cols * l.rows;
+    const b = h(`<button class="${cur === l.id ? 'active' : ''}" data-l="${l.id}" data-tip="${many(n) ? t('{n} panneaux', { n }) : t('{n} panneau', { n })} (${l.cols} × ${l.rows})" aria-label="${many(n) ? t('{n} panneaux', { n }) : t('{n} panneau', { n })}">${layoutIcon(l)}</button>`);
+    b.onclick = () => setLayout(l.id);
+    lp.append(b);
+  }
+}
+
+function selectBoard(id) {
+  const u = orgUi();
+  if (u.active === id) return;
+  u.active = id; u.focus = 0; saveUi();
+  renderTop(); renderRail(); renderStage(true);
+}
+
+function boardMenu(anchor, b, el) {
+  openMenu(anchor, [
+    { icon: 'ph ph-pencil-simple', label: t('Renommer'), run: () => renameBoard(el || $(`.board-tab[data-id="${b.id}"]`), b) },
+    { sep: true },
+    { icon: 'ph ph-trash', label: t("Supprimer l'espace"), danger: true, run: async () => {
+      const u = orgUi();
+      if (u.boards.length === 1) return toast(t('Gardez au moins un espace.'), 'info', 'info');
+      if (await confirmBox({ title: t('Supprimer « {name} » ?', { name: b.name }), text: t('Les sessions restent dans la liste.'), ok: t('Supprimer'), danger: true, icon: 'trash' })) {
+        u.boards = u.boards.filter(x => x !== b); u.active = u.boards[0].id; saveUi(); renderTop(); renderRail(); renderStage(true);
+      }
+    } },
+  ]);
+}
+
+function renameBoard(el, b) {
+  if (!el || innerWidth <= 760) {
+    const { el: d, close } = dialog(`<header><h2>${ico('pencil-simple', 'duotone')} ${t("Renommer l'espace")}</h2></header><div class="body"><input class="field-input" value="${esc(b.name)}" aria-label="${t("Nom de l'espace")}"></div><footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="ok">${t('Renommer')}</button></footer>`, { className: 'small' });
+    const input = $('input', d); setTimeout(() => { input.focus(); input.select(); }, 30);
+    const ok = () => { b.name = input.value.trim() || b.name; saveUi(); renderTop(); renderRail(); close(); };
+    $('[data-a=ok]', d).onclick = ok; $('[data-a=no]', d).onclick = close;
+    input.onkeydown = e => { if (e.key === 'Enter') ok(); };
+    return;
+  }
+  el.innerHTML = '';
+  const input = h(`<input value="${esc(b.name)}" aria-label="${t("Nom de l'espace")}">`);
+  el.append(input); input.focus(); input.select();
+  const done = () => { b.name = input.value.trim() || b.name; saveUi(); renderTop(); };
+  input.onblur = done;
+  input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') { input.value = b.name; input.blur(); } };
+}
+
+function newBoard() {
+  const u = orgUi();
+  const b = { id: uid(), name: t('Espace {n}', { n: u.boards.length + 1 }), layout: '2', panes: [null, null] };
+  u.boards.push(b); u.active = b.id; u.focus = 0;
+  saveUi(); renderTop(); renderRail(); renderStage(true);
+  setTimeout(() => renameBoard(innerWidth <= 760 ? null : $(`.board-tab[data-id="${b.id}"]`), b), 50);
+}
+
+function setLayout(id) {
+  const b = board(), l = layoutOf(id), n = l.cols * l.rows;
+  const kept = b.panes.filter(Boolean);
+  b.panes = Array.from({ length: n }, (_, i) => b.panes[i] ?? null);
+  for (const sid of kept) if (!b.panes.includes(sid)) { const free = b.panes.indexOf(null); if (free >= 0) b.panes[free] = sid; }
+  b.layout = id; orgUi().focus = Math.min(orgUi().focus, n - 1);
+  saveUi(); renderTop(); renderRail(); renderStage(true);
+}
+
+function jumpTo(kind) {
+  const visible = visibleIds();
+  const here = orgSessions().filter(s => status(s) === kind);
+  const list = here.length ? here : [...state.sessions.values()].filter(s => status(s) === kind);
+  if (!list.length) return toast(kind === 'waiting' ? t("Aucune session n'attend.") : kind === 'unread' ? t('Tout est lu.') : t('Aucune session ne travaille.'), 'info', 'check-circle');
+  openSession((list.find(s => !visible.has(s.id)) || list[0]).id);
+}
+
+// ---------- Rail ----------
+
+function renderRail() {
+  const o = activeOrg();
+  const filter = $('#railFilter').value.trim().toLowerCase();
+  const visible = visibleIds();
+  const list = orgSessions().filter(s => !filter || (s.title + ' ' + s.project).toLowerCase().includes(filter)).sort((a, b) => b.createdAt - a.createdAt);
+  const groups = new Map();
+  const pinned = list.filter(s => s.pinned);
+  if (pinned.length) groups.set('__pinned', pinned);
+  for (const s of list) { if (!groups.has(s.project)) groups.set(s.project, []); groups.get(s.project).push(s); }
+  const keys = [...groups.keys()].sort((a, b) => a === '__pinned' ? -1 : b === '__pinned' ? 1 : a.localeCompare(b));
+  const u = orgUi();
+
+  const root = $('#railList');
+  root.innerHTML = '';
+  if (!list.length) root.append(h(`<p class="rail-empty">${filter ? t('Aucune session ne correspond.') : t('Aucune session dans {name}. Créez-en une avec « Nouvelle ».', { name: esc(o.name) })}</p>`));
+  for (const key of keys) {
+    const items = groups.get(key);
+    const closed = u.closed.includes(key) && !filter;
+    const label = key === '__pinned' ? t('Épinglées') : key;
+    const g = h(`<section class="group ${closed ? 'closed' : ''}">
+      <div class="group-head"><button class="fold" aria-expanded="${!closed}">${ico('caret-down')}<span class="name">${esc(label)}</span><span class="count">${items.length}</span></button>
+      ${key === '__pinned' ? '' : `<button class="ibtn sm add" data-tip="${esc(t('Nouvelle session dans {name}', { name: key }))}" aria-label="${esc(t('Nouvelle session dans {name}', { name: key }))}">${ico('plus')}</button>`}</div>
+      <div class="group-body"><div></div></div></section>`);
+    $('.fold', g).onclick = () => { u.closed = closed ? u.closed.filter(x => x !== key) : [...u.closed, key]; saveUi(); renderRail(); };
+    const add = $('.add', g); if (add) add.onclick = () => newSessionDialog(key);
+    const body = $('.group-body > div', g);
+    for (const s of items) body.append(sessionRow(s, visible.has(s.id)));
+    root.append(g);
+  }
+
+  const rb = $('#railBoards');
+  rb.innerHTML = '';
+  for (const b of u.boards) {
+    const on = b.id === u.active;
+    const c = h(`<button class="chip ${on ? 'on' : ''}" ${on ? 'aria-haspopup="menu"' : ''}>${ico('squares-four')}${esc(b.name)}${on ? ico('caret-down') : ''}</button>`);
+    // The active space opens its menu (rename, delete): it is the only way in on touch.
+    c.onclick = () => on ? boardMenu(c, b) : (selectBoard(b.id), closeDrawer());
+    c.oncontextmenu = e => { e.preventDefault(); boardMenu(c, b); };
+    rb.append(c);
+  }
+  const addB = h(`<button class="chip" aria-label="${t('Nouvel espace')}">${ico('plus')}</button>`);
+  addB.onclick = newBoard; rb.append(addB);
+
+  $('#railFoot').innerHTML = `${ico(o.rootOk === false ? 'warning' : 'folder-simple')}<span class="path" data-tip="${esc(o.root)}"><bdi dir="ltr">${esc(shortPath(o.root))}</bdi></span><span class="tag">${state.info?.runtime === 'docker' ? 'Docker' : t('Natif')}</span>`;
+}
+
+function sessionRow(s, isVisible) {
+  const st = status(s);
+  const p = s.pending?.[0];
+  const sub = st === 'waiting' ? (p?.kind === 'question' ? t('Vous pose une question') : t('Demande : {tool}', { tool: p?.toolName || t('autorisation') }))
+    : st === 'running' ? t('Travaille…') : st === 'error' ? t('Erreur') : (s.lastPrompt || t('Pas encore de message'));
+  const el = h(`<div class="srow ${isVisible ? 'visible' : ''}" data-s="${st}" data-id="${s.id}" draggable="true" tabindex="0" role="button">
+    <span class="orb" data-s="${st}"></span>
+    <div class="t"><div class="title">${esc(s.title)}</div><div class="sub">${esc(sub)}</div></div>
+    <div class="end">${s.pinned ? ico('push-pin', 'fill') : ((s.sum?.cost ?? s.cost) ? `<span class="meta">${money(s.sum?.cost ?? s.cost)}</span>` : '')}<button class="ibtn sm more" aria-label="${t('Options de la session')}">${ico('dots-three')}</button></div>
+  </div>`);
+  el.onclick = e => { if (!e.target.closest('.more, input')) { openSession(s.id); closeDrawer(); } };
+  el.onkeydown = e => { if (e.key === 'Enter' && e.target === el) openSession(s.id); };
+  $('.more', el).onclick = e => { e.stopPropagation(); sessionMenu($('.more', el), s); };
+  el.oncontextmenu = e => { e.preventDefault(); sessionMenu({ x: e.clientX, y: e.clientY }, s); };
+  el.ondragstart = e => { e.dataTransfer.setData('text/deck-session', s.id); e.dataTransfer.effectAllowed = 'move'; el.classList.add('dragging'); };
+  el.ondragend = () => el.classList.remove('dragging');
+  return el;
+}
+
+function sessionMenu(anchor, s) {
+  const visible = visibleIds().has(s.id);
+  openMenu(anchor, [
+    { icon: 'ph ph-arrow-square-out', label: visible ? t('Aller au panneau') : t('Ouvrir dans un panneau'), run: () => openSession(s.id) },
+    { icon: 'ph ph-pencil-simple', label: t('Renommer'), run: () => renameSession(s) },
+    ...(s.git ? [{ icon: 'ph ph-git-diff', label: t('Voir les modifications'), keys: 'alt+G', run: () => openGitView(s.id, { scope: s.git.changed ? 'work' : 'branch' }) }, { icon: 'ph ph-swap', label: t('Changer de branche'), run: () => branchPicker(anchor, s.id) }] : []),
+    { icon: s.pinned ? 'ph ph-push-pin-slash' : 'ph ph-push-pin', label: s.pinned ? t('Désépingler') : t('Épingler'), run: () => api('PATCH', `/api/sessions/${s.id}`, { pinned: !s.pinned }) },
+    ...(visible ? [{ icon: 'ph ph-x', label: t('Libérer le panneau'), run: () => { const b = board(); b.panes = b.panes.map(x => x === s.id ? null : x); saveUi(); syncPanes(); renderRail(); renderTop(); } }] : []),
+    { sep: true },
+    { icon: 'ph ph-trash', label: t('Supprimer la session'), danger: true, run: () => deleteSession(s) },
+  ]);
+}
+
+function renameSession(s) {
+  const row = $(`.srow[data-id="${s.id}"] .title`);
+  if (!row || innerWidth <= 1100) {
+    const { el: d, close } = dialog(`<header><h2>${ico('pencil-simple', 'duotone')} ${t('Renommer la session')}</h2></header><div class="body"><input class="field-input" value="${esc(s.title)}" aria-label="${t('Titre de la session')}"></div><footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="ok">${t('Renommer')}</button></footer>`, { className: 'small' });
+    const input = $('input', d); setTimeout(() => { input.focus(); input.select(); }, 30);
+    const ok = () => { const t = input.value.trim(); if (t) api('PATCH', `/api/sessions/${s.id}`, { title: t }); close(); };
+    $('[data-a=ok]', d).onclick = ok; $('[data-a=no]', d).onclick = close;
+    input.onkeydown = e => { if (e.key === 'Enter') ok(); };
+    return;
+  }
+  row.innerHTML = '';
+  const input = h(`<input value="${esc(s.title)}" aria-label="${t('Titre de la session')}">`);
+  row.append(input); input.focus(); input.select();
+  let done = false;
+  const save = () => { if (done) return; done = true; const t = input.value.trim(); if (t && t !== s.title) api('PATCH', `/api/sessions/${s.id}`, { title: t }); else renderRail(); };
+  input.onblur = save;
+  input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') { input.value = s.title; input.blur(); } };
+}
+
+async function deleteSession(s) {
+  if (await confirmBox({ title: t('Supprimer « {name} » ?', { name: s.title }), text: t('La session quitte le deck. Son historique Claude Code reste sur le disque.'), ok: t('Supprimer'), danger: true, icon: 'trash' })) {
+    api('DELETE', `/api/sessions/${s.id}`).then(() => toast(t('Session supprimée.'), 'info', 'trash')).catch(e => toast(e.message, 'error'));
+  }
+}
+
+// ---------- Drawer (small screens) ----------
+
+const isDrawerMode = () => innerWidth <= 1100;
+function toggleRail() {
+  const app = $('#app');
+  if (isDrawerMode()) { app.classList.contains('drawer-open') ? closeDrawer() : openDrawer(); return; }
+  state.ui.railHidden = !state.ui.railHidden;
+  app.classList.toggle('rail-collapsed', state.ui.railHidden);
+  saveUi();
+}
+function openDrawer() {
+  if ($('#app').classList.contains('drawer-open')) return;
+  $('#app').classList.add('drawer-open');
+  const scrim = h('<div class="drawer-scrim"></div>');
+  scrim.onclick = closeDrawer;
+  $('#app').append(scrim);
+}
+function closeDrawer() { $('#app').classList.remove('drawer-open'); $('.drawer-scrim')?.remove(); }
+
+// ---------- Stage & panes ----------
+
+const visibleIds = () => new Set(board().panes.filter(Boolean));
+
+function applyGrid() {
+  const grid = $('.grid');
+  if (!grid) return;
+  const l = layoutOf(board().layout);
+  const n = board().panes.length;
+  // The grid keeps its shape. Panes never get smaller than MIN_PANE × MIN_PANE_H:
+  // when the grid does not fit, the stage scrolls (sideways, down, or both).
+  const cols = Math.max(1, Math.min(l.cols, n)), rows = Math.ceil(n / cols);
+  const stage = $('#stage'), cs = getComputedStyle(stage);
+  const availH = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  grid.classList.toggle('scroll-x', cols > maxCols());
+  grid.classList.toggle('scroll-y', rows * MIN_PANE_H + (rows - 1) * 12 > availH);
+  grid.style.setProperty('--cols', cols);
+  grid.style.setProperty('--rows', rows);
+  grid.style.setProperty('--pane-min', MIN_PANE + 'px');
+  grid.style.setProperty('--pane-min-h', MIN_PANE_H + 'px');
+}
+
+function renderStage(enter) {
+  const stage = $('#stage');
+  stage.innerHTML = '';
+  const o = activeOrg();
+  if (!orgSessions().length) {
+    stage.append(h(`<div class="welcome"><div>
+      <svg class="big-orbit" viewBox="0 0 150 150" aria-hidden="true">
+        <defs><linearGradient id="wo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent2)"/></linearGradient></defs>
+        <g class="r1"><ellipse cx="75" cy="75" rx="66" ry="26" fill="none" stroke="var(--line2)" stroke-width="1.2" transform="rotate(-24 75 75)"/><circle cx="134" cy="48" r="5" fill="var(--accent2)"/></g>
+        <g class="r2"><circle cx="75" cy="75" r="46" fill="none" stroke="var(--line)" stroke-dasharray="2 6"/><circle cx="29" cy="75" r="3.5" fill="var(--wait)"/></g>
+        <circle cx="75" cy="75" r="17" fill="url(#wo)"/>
+      </svg>
+      <h1>${t('{name},<br>prête au décollage.', { name: esc(o.name) })}</h1>
+      <p>${o.rootOk === false ? t('Le dossier de projets est introuvable : {path}. Choisissez-en un dans les réglages.', { path: esc(o.root) }) : t('Lancez une session Claude Code par tâche. Chaque panneau montre ce que fait son agent, et vous prévient quand il a besoin de vous.')}</p>
+      <div class="acts"><button class="btn accent" data-a="new">${ico('rocket-launch')} ${t('Lancer une session')}</button><button class="btn ghost" data-a="set">${ico('gear-six')} ${t("Réglages de l'organisation")}</button></div>
+    </div></div>`));
+    $('[data-a=new]', stage).onclick = () => newSessionDialog();
+    $('[data-a=set]', stage).onclick = () => settingsDialog();
+    return;
+  }
+  const b = board();
+  const grid = h(`<div class="grid"></div>`);
+  b.panes.forEach((sid, idx) => { const p = buildPane(sid, idx); if (enter && motionOn()) { p.classList.add('enter'); p.style.setProperty('--i', idx); } grid.append(p); });
+  stage.append(grid);
+  applyGrid();
+  // Only the pane list scrolls; the "+" button always stays visible beside it.
+  const dock = h(`<nav class="dock" aria-label="${t('Panneaux')}"><div class="dock-list"></div></nav>`);
+  const list = $('.dock-list', dock);
+  b.panes.forEach((sid, idx) => {
+    const s = sid && state.sessions.get(sid);
+    const c = h(`<button class="${idx === orgUi().focus ? 'on' : ''}" data-idx="${idx}"><span class="orb" data-s="${status(s)}"></span><span class="t">${esc(s ? s.title : t('Libre'))}</span></button>`);
+    c.onclick = () => focusPane(idx);
+    list.append(c);
+  });
+  const add = h(`<button class="add" aria-label="${t('Nouvelle session')}">${ico('plus')}</button>`);
+  add.onclick = () => newSessionDialog(null, orgUi().focus);
+  dock.append(add);
+  stage.append(dock);
+}
+
+function syncPanes() {
+  const b = board();
+  const panes = $$('.grid > .pane');
+  if (!$('.grid') || panes.length !== b.panes.length) return renderStage();
+  b.panes.forEach((sid, idx) => {
+    const pane = panes[idx];
+    if ((pane.dataset.sid || null) !== (sid || null)) pane.replaceWith(buildPane(sid, idx));
+    else if (sid) updatePane(pane, state.sessions.get(sid));
+  });
+  $$('.dock button[data-idx]').forEach(c => {
+    const s = state.sessions.get(b.panes[+c.dataset.idx]);
+    $('.orb', c).dataset.s = status(s); $('.t', c).textContent = s ? s.title : t('Libre');
+  });
+}
+
+function buildPane(sid, idx) {
+  const s = sid && state.sessions.get(sid);
+  const focused = idx === orgUi().focus;
+  const pane = h(`<section class="pane ${focused ? 'focused' : ''}" data-idx="${idx}" ${s ? `data-sid="${s.id}"` : ''} data-s="${status(s)}"></section>`);
+  pane.addEventListener('pointerdown', () => focusPane(idx), true);
+  pane.ondragover = e => { if (e.dataTransfer.types.includes('text/deck-session')) { e.preventDefault(); pane.classList.add('drop-target'); } };
+  pane.ondragleave = () => pane.classList.remove('drop-target');
+  pane.ondrop = e => { e.preventDefault(); pane.classList.remove('drop-target'); const id = e.dataTransfer.getData('text/deck-session'); if (id) placeSession(id, idx); };
+
+  if (!s) {
+    pane.append(h(`<div class="pane-empty"><div>
+      <svg class="ghost-orbit" viewBox="0 0 70 70" aria-hidden="true"><circle cx="35" cy="35" r="26" fill="none" stroke="var(--line2)" stroke-dasharray="3 5"/><circle class="sat" cx="61" cy="35" r="3" fill="var(--accent)"/><circle cx="35" cy="35" r="7" fill="var(--line)"/></svg>
+      <h3>${t('Panneau libre')}</h3><p class="lead">${t('Glissez une session ici, ou cliquez sur une session dans la liste.')}</p>
+      <div class="acts"><button class="btn ghost sm" data-a="new">${ico('plus')} ${t('Nouvelle session')}</button></div>
+    </div></div>`));
+    $('[data-a=new]', pane).onclick = () => newSessionDialog(null, idx);
+    return pane;
+  }
+
+  const head = h(`<header class="pane-head">
+      <span class="orb" data-s="${status(s)}"></span>
+      <div class="pane-title"><div class="t" data-tip="${t('Double-clic pour renommer')}">${esc(s.title)}</div><div class="p"></div></div>
+    </header>`);
+  const mode = dropdown({ value: s.permissionMode, options: MODES, label: t('Mode de permission'), className: 'compact', onChange: async v => {
+    if (v === 'bypassPermissions' && !(await confirmBox({ title: t('Tout autoriser ?'), text: state.info?.runtime === 'docker' ? t('Claude pourra lancer toute commande dans le conteneur et modifier vos projets sans vous demander.') : t('Claude pourra lancer toute commande sur cette machine sans vous demander.'), ok: t('Tout autoriser'), danger: true, icon: 'lightning' }))) {
+      mode.setValue(state.sessions.get(s.id).permissionMode); return;
+    }
+    api('PATCH', `/api/sessions/${s.id}`, { permissionMode: v }).catch(e => toast(e.message, 'error'));
+  } });
+  mode.dataset.tip = t('Ce que Claude peut faire sans vous demander');
+  const more = h(`<button class="ibtn sm" aria-label="${t('Options de la session')}" data-tip="${t('Options')}">${ico('dots-three-vertical')}</button>`);
+  more.onclick = () => sessionMenu(more, state.sessions.get(s.id));
+  const close = h(`<button class="ibtn sm" aria-label="${t('Libérer le panneau')}" data-tip="${t('Libérer le panneau')}">${ico('x')}</button>`);
+  close.onclick = () => { board().panes[idx] = null; saveUi(); syncPanes(); renderRail(); renderTop(); };
+  head.append(mode, more, close);
+  pane.append(head);
+  pane._mode = mode;
+
+  const body = h(`<div class="pane-body" role="log" aria-live="polite"></div>`);
+  pane.append(body);
+  pane.append(buildComposer(s));
+
+  const title = $('.pane-title .t', pane);
+  title.ondblclick = () => {
+    title.contentEditable = 'true'; title.focus();
+    document.getSelection().selectAllChildren(title);
+    const done = () => { title.contentEditable = 'false'; const t = title.textContent.trim(); if (t && t !== s.title) api('PATCH', `/api/sessions/${s.id}`, { title: t }); };
+    title.onblur = done;
+    title.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); title.blur(); } if (e.key === 'Escape') { title.textContent = s.title; title.blur(); } };
+  };
+
+  updatePane(pane, s);
+  loadLog(s.id).then(events => {
+    if (!pane.isConnected) return;
+    body.innerHTML = '';
+    pane._tools = new Map();
+    for (const ev of events) appendEvent(pane, ev, false);
+    if (!events.length) body.append(h(`<div class="pane-hint">${t('<b>Prêt.</b> Claude travaillera dans <code>{project}</code>. Écrivez votre premier message, ou tapez <code>/</code> pour voir les commandes et skills.', { project: esc(s.project) })}</div>`));
+    updatePane(pane, state.sessions.get(s.id));
+    body.scrollTop = body.scrollHeight;
+  });
+  return pane;
+}
+
+function updatePane(pane, s) {
+  if (!s) return;
+  if (!modelLists.has(s.orgId)) loadModels(s.orgId);
+  const st = status(s);
+  pane.dataset.s = st;
+  $('.pane-head .orb', pane).dataset.s = st;
+  const ttl = $('.pane-title .t', pane);
+  if (ttl.contentEditable !== 'true' && ttl.textContent !== s.title) scramble(ttl, s.title, 450);
+  $('.pane-title .p', pane).textContent = [s.project, s.activeModel || s.model].filter(Boolean).join('  /  ');
+  pane._mode?.setValue(s.permissionMode);
+  const busy = s.status === 'running' || s.status === 'waiting';
+  $('.send', pane).hidden = busy;
+  $('.stop', pane).hidden = !busy;
+  paintUsage(pane, s);
+  paintGit(pane, s);
+  const lv = Math.max(0, EFFORTS.findIndex(o => o.value === (s.effort || '')));
+  $('.composer-meta .agent-pill', pane).innerHTML = `${ico('cpu')}<span class="m">${esc(modelName(s.orgId, s.model || ''))}</span><span class="lv" role="img" aria-label="${esc(t('Effort {level}', { level: EFFORTS[lv].label }))}" style="--at:${lv}"><i></i></span>${s.ultracode ? `<span class="u">${ico('tree-structure')}Ultracode</span>` : ''}`;
+  const body = $('.pane-body', pane);
+  let typing = $('.typing', body);
+  if (s.status === 'running') {
+    if (!typing) { typing = h(`<div class="typing" aria-label="${t('Claude travaille')}"><span class="dots"><i></i><i></i><i></i></span><span class="what"></span></div>`); body.append(typing); stickBottom(body); }
+    else body.append(typing);
+    $('.what', typing).textContent = pane._activity || t('Claude réfléchit…');
+  } else typing?.remove();
+  const live = new Set((s.pending || []).map(p => p.id));
+  for (const card of $$('.ask:not(.done)', body)) if (card.dataset.id && !live.has(card.dataset.id)) closeCard(card, null);
+}
+
+/** Cost, tokens, context and sub-agents under the composer. */
+function paintUsage(pane, s) {
+  const u = pane && s && $('.composer-meta .usage', pane);
+  if (!u) return;
+  const sm = s.sum || { cost: s.cost || 0 };
+  const ctx = sm.context;
+  u.hidden = !sm.cost && !sm.tokens && !ctx;
+  u.innerHTML = `${ctx ? `<span class="ctx ${ctx.pct >= 85 ? 'hot' : ctx.pct >= 70 ? 'warm' : ''}">${ctxRing(ctx.pct, 14)}${pctTxt(Math.round(ctx.pct))}</span>` : ''}${sm.tokens ? `<span class="tk">${fmtTok(sm.tokens)}</span>` : ''}<span class="cost">${money(sm.cost || 0)}</span>`;
+  u.setAttribute('aria-label', t('Consommation : {cost}{tokens}{ctx}. Ouvrir le détail.', { cost: money(sm.cost || 0), tokens: sm.tokens ? sep() + t('{n} tokens', { n: fmtTok(sm.tokens) }) : '', ctx: ctx ? sep() + t('contexte à {pct}', { pct: pctTxt(Math.round(ctx.pct)) }) : '' }));
+  const sp = $('.composer-meta .subs-pill', pane);
+  sp.hidden = !sm.subs;
+  if (sm.subs) {
+    sp.innerHTML = `${ico('users-three')}<span>${sm.subs}</span>${sm.subsRunning ? `<i class="live" aria-hidden="true"></i>` : ''}`;
+    sp.setAttribute('aria-label', `${subsLabel(sm.subs, sm.subsRunning)}. ${t('Voir leurs modèles et leurs coûts.')}`);
+    sp.dataset.tip = subsLabel(sm.subs, sm.subsRunning);
+  }
+}
+
+function focusPane(idx) {
+  const u = orgUi();
+  if (u.focus === idx) return;
+  u.focus = idx; saveUi();
+  paintFocus(idx);
+}
+function paintFocus(idx) {
+  $$('.grid > .pane').forEach((p, i) => { p.classList.toggle('focused', i === idx); if (i === idx && p.parentElement.classList.contains('scroll-x')) p.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: motionOn() ? 'smooth' : 'auto' }); });
+  $$('.dock button[data-idx]').forEach(c => { const on = +c.dataset.idx === idx; c.classList.toggle('on', on); if (on) c.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); });
+}
+
+function placeSession(id, idx) {
+  const b = board();
+  const at = b.panes.indexOf(id);
+  if (at >= 0 && at !== idx) b.panes[at] = b.panes[idx];
+  b.panes[idx] = id;
+  orgUi().focus = idx;
+  saveUi(); syncPanes(); paintFocus(idx); renderRail(); renderTop(); markVisibleRead();
+  setTimeout(() => { if (innerWidth > 760) $('.pane.focused textarea')?.focus(); }, 60);
+}
+
+async function openSession(id) {
+  const s = state.sessions.get(id);
+  if (!s) return;
+  if (statsOpen()) closeStats();
+  if (gitOpen()) closeGitView();
+  if (s.orgId !== activeOrg().id) await switchOrg(s.orgId);
+  const u = orgUi();
+  const b = board();
+  let idx = b.panes.indexOf(id);
+  if (idx < 0) {
+    const other = u.boards.find(x => x.panes.includes(id));
+    if (other) { u.active = other.id; u.focus = other.panes.indexOf(id); saveUi(); renderTop(); renderRail(); renderStage(true); markVisibleRead(); return; }
+    idx = b.panes.indexOf(null);
+    if (idx < 0) idx = u.focus;
+  }
+  placeSession(id, idx);
+}
+
+function markVisibleRead() {
+  if (document.hidden) return;
+  for (const id of visibleIds()) {
+    const s = state.sessions.get(id);
+    if (s?.unread && s.status === 'idle') { s.unread = false; api('PATCH', `/api/sessions/${id}`, { unread: false }).catch(() => {}); }
+  }
+}
+document.addEventListener('visibilitychange', markVisibleRead);
+
+async function loadLog(id) {
+  if (state.logs.has(id)) return state.logs.get(id);
+  if (!state.loading.has(id)) state.loading.set(id, api('GET', `/api/sessions/${id}/log`).then(ev => { state.logs.set(id, ev); state.loading.delete(id); return ev; }));
+  return state.loading.get(id);
+}
+
+// Spotlight: the pane under the pointer lights up.
+let spotRaf = 0;
+document.addEventListener('pointermove', e => {
+  if (spotRaf || e.pointerType === 'touch') return;
+  spotRaf = requestAnimationFrame(() => {
+    spotRaf = 0;
+    const pane = e.target.closest?.('.pane');
+    $$('.pane.lit').forEach(p => { if (p !== pane) { p.classList.remove('lit'); p.style.setProperty('--mx', '-999px'); p.style.setProperty('--my', '-999px'); } });
+    if (!pane) return;
+    const r = pane.getBoundingClientRect();
+    pane.classList.add('lit');
+    pane.style.setProperty('--mx', `${e.clientX - r.left}px`);
+    pane.style.setProperty('--my', `${e.clientY - r.top}px`);
+  });
+});
+
+// ---------- Messages ----------
+
+function stickBottom(body, force) {
+  const near = body.scrollHeight - body.scrollTop - body.clientHeight < 160;
+  if (near || force) requestAnimationFrame(() => { body.scrollTop = body.scrollHeight; });
+}
+function parseInput(input) { try { return typeof input === 'string' ? JSON.parse(input) : input; } catch { return null; } }
+function toolArg(input) {
+  const i = parseInput(input);
+  if (!i) return String(input).slice(0, 120);
+  const v = i.command ?? i.file_path ?? i.notebook_path ?? i.pattern ?? i.url ?? i.query ?? i.description ?? i.skill ?? i.prompt ?? Object.values(i).find(x => typeof x === 'string');
+  return String(v ?? '').split('\n')[0].slice(0, 160);
+}
+const TOOL_ICONS = { Bash: 'terminal-window', Read: 'file-text', Edit: 'pencil-simple-line', MultiEdit: 'pencil-simple-line', Write: 'file-plus', Grep: 'magnifying-glass', Glob: 'files', WebFetch: 'globe', WebSearch: 'globe-hemisphere-west', Task: 'robot', Agent: 'robot', Skill: 'sparkle', TodoWrite: 'list-checks', AskUserQuestion: 'question' };
+
+function appendEvent(pane, ev, live) {
+  const body = $('.pane-body', pane);
+  if (!body) return;
+  pane._tools ||= new Map();
+  $('.pane-hint', body)?.remove();
+  const typing = $('.typing', body);
+  const add = el => { if (live) el.classList.add('live'); typing ? body.insertBefore(el, typing) : body.append(el); stickBottom(body, ev.kind === 'user' || ev.kind === 'approval' || ev.kind === 'question'); };
+
+  switch (ev.kind) {
+    case 'user': add(h(`<div class="msg user">${esc(ev.text)}</div>`)); break;
+    case 'git': add(gitEvent(ev, pane.dataset.sid)); break;
+    case 'assistant': add(h(`<div class="msg assistant ${ev.sub ? 'sub' : ''}">${md(ev.text)}</div>`)); pane._activity = t('Claude écrit…'); break;
+    case 'thinking': add(h(`<details class="fold-block thinking"><summary>${ico('caret-right')}${ico('brain')}<span>${t('Réflexion')}</span></summary><pre>${esc(ev.text)}</pre></details>`)); pane._activity = t('Claude réfléchit…'); break;
+    case 'tool': {
+      const arg = toolArg(ev.input);
+      const el = h(`<details class="fold-block tool ${ev.imported ? '' : 'pending'} ${ev.sub ? 'sub' : ''}"><summary>${ico('caret-right')}<span class="st"></span>${ico(TOOL_ICONS[ev.name] || (ev.name.startsWith('mcp__') ? 'plugs-connected' : 'wrench'))}<span class="name">${esc(ev.name.replace(/^mcp__/, '').replace(/__/g, ' / '))}</span><span class="arg">${esc(arg)}</span></summary><pre>${esc(ev.input)}</pre></details>`);
+      pane._tools.set(ev.id, el);
+      pane._activity = `${ev.name.replace(/^mcp__/, '')}  ${arg}`;
+      add(el);
+      break;
+    }
+    case 'tool_result': {
+      const el = pane._tools.get(ev.id);
+      if (!el) break;
+      el.classList.remove('pending'); el.classList.add(ev.error ? 'err' : 'ok');
+      if (ev.text) el.append(h(`<pre class="result">${esc(ev.text)}</pre>`));
+      break;
+    }
+    case 'approval': add(approvalCard(pane, ev, live)); break;
+    case 'question': add(questionCard(pane, ev, live)); break;
+    case 'answered': { const card = $(`.ask[data-id="${ev.id}"]`, body); if (card) closeCard(card, ev); break; }
+    case 'result': {
+      const parts = [[ev.ok ? 'check-circle' : 'x-circle', ev.ok ? t('Terminé') : t('Échec : {reason}', { reason: ev.subtype })]];
+      if (ev.ms) parts.push(['timer', `${(ev.ms / 1000).toFixed(1)} s`]);
+      if (ev.cost) parts.push(['coins', money(ev.cost), ev.cost]);
+      add(h(`<div class="result-line ${ev.ok ? '' : 'bad'}">${parts.map(([i, p, usd]) => `<span>${ico(i)}<span ${usd != null ? `data-usd="${usd}"` : ''}>${esc(p)}</span></span>`).join('')}</div>`));
+      if (live) refreshLedger();
+      if (!ev.ok && ev.text) add(h(`<div class="msg error">${esc(ev.text)}</div>`));
+      pane._activity = null;
+      break;
+    }
+    case 'error': add(h(`<div class="msg error">${esc(t(ev.text))}</div>`)); break;
+    case 'info': add(h(`<div class="msg info">${esc(t(ev.text))}</div>`)); break;
+  }
+  if (live && pane._activity) { const w = $('.typing .what', body); if (w) w.textContent = pane._activity; }
+}
+
+function isPending(pane, id) { return !!state.sessions.get(pane.dataset.sid)?.pending?.some(p => p.id === id); }
+
+function approvalCard(pane, ev, live) {
+  const i = parseInput(ev.input) || {};
+  let detail = ev.input;
+  if (ev.toolName === 'Bash' && i.command) detail = (i.description ? `# ${i.description}\n` : '') + i.command;
+  else if ((ev.toolName === 'Edit' || ev.toolName === 'MultiEdit') && i.file_path) detail = `${i.file_path}\n\n− ${String(i.old_string ?? '').slice(0, 600)}\n+ ${String(i.new_string ?? '').slice(0, 600)}`;
+  else if (ev.toolName === 'Write' && i.file_path) detail = `${i.file_path}\n\n${String(i.content ?? '').slice(0, 900)}`;
+  const card = h(`<div class="ask" data-id="${ev.id}">
+    <h4>${ico('shield-warning', 'duotone')} ${t('Claude veut utiliser {tool}', { tool: esc(ev.toolName) })}</h4>
+    <pre>${esc(detail)}</pre>
+    <div class="actions">
+      <button class="btn warn sm" data-d="allow">${ico('check')} ${t('Autoriser')}</button>
+      ${ev.canAlways ? `<button class="btn sm" data-d="always">${ico('checks')} ${t('Toujours pour cette session')}</button>` : ''}
+      <button class="btn danger sm" data-d="deny">${ico('x')} ${t('Refuser')}</button>
+    </div></div>`);
+  $$('[data-d]', card).forEach(b => b.onclick = () => send({ type: 'answer', id: ev.id, decision: b.dataset.d }));
+  if (!live && !isPending(pane, ev.id)) closeCard(card, null);
+  return card;
+}
+
+function questionCard(pane, ev, live) {
+  const card = h(`<div class="ask" data-id="${ev.id}"><h4>${ico('chat-circle-dots', 'duotone')} ${ev.questions.length > 1 ? t('Claude vous pose des questions') : t('Claude vous pose une question')}</h4></div>`);
+  const picks = ev.questions.map(() => new Set());
+  ev.questions.forEach((q, qi) => {
+    const block = h(`<div class="q"><div class="q-title">${esc(q.question)}</div><div class="opts"></div></div>`);
+    const opts = $('.opts', block);
+    q.options.forEach(o => {
+      const b = h(`<button class="opt ${q.multiSelect ? 'multi' : ''}" role="${q.multiSelect ? 'checkbox' : 'radio'}" aria-checked="false"><span class="mark">${ico('check', 'bold')}</span><span><b>${esc(o.label)}</b>${o.description ? `<span class="d">${esc(o.description)}</span>` : ''}</span></button>`);
+      b.onclick = () => {
+        if (!q.multiSelect) { picks[qi].clear(); $$('.opt', opts).forEach(x => { x.classList.remove('sel'); x.setAttribute('aria-checked', 'false'); }); }
+        const on = !picks[qi].has(o.label);
+        on ? picks[qi].add(o.label) : picks[qi].delete(o.label);
+        b.classList.toggle('sel', on); b.setAttribute('aria-checked', on);
+      };
+      opts.append(b);
+    });
+    const other = h(`<input class="field-input" placeholder="${t('Autre réponse…')}" aria-label="${t('Autre réponse')}">`);
+    other.oninput = () => { if (other.value && !q.multiSelect) { picks[qi].clear(); $$('.opt', opts).forEach(x => x.classList.remove('sel')); } };
+    opts.append(other);
+    block._other = other;
+    card.append(block);
+  });
+  const actions = h(`<div class="actions"><button class="btn warn sm">${ico('paper-plane-tilt')} ${t('Répondre')}</button><button class="btn ghost sm">${t('Ignorer')}</button></div>`);
+  card.append(actions);
+  const [ok, skip] = $$('button', actions);
+  ok.onclick = () => {
+    const answers = {};
+    $$('.q', card).forEach((block, qi) => {
+      const vals = [...picks[qi]];
+      if (block._other.value.trim()) vals.push(block._other.value.trim());
+      if (vals.length) answers[ev.questions[qi].question] = vals.join(', ');
+    });
+    if (!Object.keys(answers).length) return toast(t('Choisissez au moins une réponse.'), 'info', 'hand-pointing');
+    send({ type: 'answer', id: ev.id, answers });
+  };
+  skip.onclick = () => send({ type: 'answer', id: ev.id, decision: 'deny' });
+  if (!live && !isPending(pane, ev.id)) closeCard(card, null);
+  return card;
+}
+
+function closeCard(card, ev) {
+  if (card.classList.contains('done') && !ev) return;
+  card.classList.add('done');
+  $$('button, input', card).forEach(b => { b.disabled = true; });
+  $('.actions', card)?.remove();
+  $('.verdict', card)?.remove();
+  let text = t('Plus en attente'), icon = 'clock';
+  if (ev?.answers && Object.keys(ev.answers).length) { text = t('Réponse : {answers}', { answers: Object.values(ev.answers).join(' / ') }); icon = 'chat-circle-text'; }
+  else if (ev?.decision === 'deny') { text = t('Refusé'); icon = 'x-circle'; }
+  else if (ev?.decision === 'always') { text = t('Autorisé pour la session'); icon = 'checks'; }
+  else if (ev?.decision === 'allow') { text = t('Autorisé'); icon = 'check-circle'; }
+  card.append(h(`<div class="verdict">${ico(icon)}${esc(text)}</div>`));
+}
+
+// Small Markdown renderer: code blocks, headings, lists, tables, inline code, bold, italic, links.
+function md(src) {
+  const blocks = [];
+  src = src.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => { blocks.push(`<pre><code>${esc(code.replace(/\n$/, ''))}</code></pre>`); return `\u0000${blocks.length - 1}\u0000`; });
+  const inline = t => esc(t)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  const out = [];
+  let list = null, para = [], table = null;
+  const flush = () => {
+    if (para.length) { out.push(`<p>${para.map(inline).join('<br>')}</p>`); para = []; }
+    if (list) { out.push(`<${list.tag}>${list.items.map(i => `<li>${inline(i)}</li>`).join('')}</${list.tag}>`); list = null; }
+    if (table) { out.push(`<table>${table.map((r, i) => `<tr>${r.map((c, j) => i === 0 ? `<th>${inline(c)}</th>` : `<td data-h="${esc((table[0][j] || '').replace(/[*_`]/g, ''))}">${inline(c)}</td>`).join('')}</tr>`).join('')}</table>`); table = null; }
+  };
+  for (const line of src.split('\n')) {
+    const code = line.match(/^\u0000(\d+)\u0000$/);
+    if (code) { flush(); out.push(blocks[+code[1]]); continue; }
+    const hd = line.match(/^(#{1,6})\s+(.*)/);
+    if (hd) { flush(); const n = Math.min(hd[1].length, 3); out.push(`<h${n}>${inline(hd[2])}</h${n}>`); continue; }
+    const li = line.match(/^\s*(?:([-*+])|(\d+)[.)])\s+(.*)/);
+    if (li) { const tag = li[2] ? 'ol' : 'ul'; if (para.length || table) { const l = list; list = null; flush(); list = l; } if (list && list.tag !== tag) flush(); list ||= { tag, items: [] }; list.items.push(li[3]); continue; }
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      if (/^\s*\|[\s:|-]+\|\s*$/.test(line)) continue;
+      if (!table) { flush(); table = []; }
+      table.push(line.trim().slice(1, -1).split('|').map(c => c.trim())); continue;
+    }
+    if (!line.trim()) { flush(); continue; }
+    if (list || table) flush();
+    para.push(line);
+  }
+  flush();
+  return out.join('').replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[+i]);
+}
+
+// ---------- Composer ----------
+
+function buildComposer(s) {
+  const c = h(`<div class="composer">
+    <div class="composer-box">
+      <textarea rows="1" placeholder="${t('Écrivez à Claude…')}" aria-label="${t('Message pour Claude')}"></textarea>
+      <button class="send" aria-label="${t('Envoyer')}" data-tip="${t('Envoyer')}" data-kbd="enter" disabled>${ico('paper-plane-tilt', 'fill')}</button>
+      <button class="stop" aria-label="${t('Arrêter')}" data-tip="${t('Arrêter Claude')}" data-kbd="esc" hidden>${ico('stop', 'fill')}</button>
+    </div>
+    <div class="composer-meta"><button type="button" class="agent-pill" aria-haspopup="dialog" data-tip="${t('Modèle, effort et ultracode de cette session')}"></button><span class="hint">${t('{slash} commandes et skills, {keys} nouvelle ligne', { slash: kbd('/'), keys: kbd('shift+enter') })}</span><span class="grow"></span><button type="button" class="subs-pill" hidden></button><button type="button" class="usage" aria-label="${t('Consommation de la session')}" data-tip="${t('Coût, tokens et contexte. Ouvre le détail dans les statistiques.')}"></button></div>
+  </div>`);
+  const ta = $('textarea', c), sendBtn = $('.send', c), stopBtn = $('.stop', c);
+  $('.agent-pill', c).onclick = e => agentPanel(e.currentTarget, s.id);
+  $('.usage', c).onclick = () => { closeGitView(); openStats(s.id); };
+  $('.subs-pill', c).onclick = () => { closeGitView(); openStats(s.id); };
+  let menu = null, sel = 0, matches = [];
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 200) + 'px'; sendBtn.disabled = !ta.value.trim(); };
+  const closeMenu = () => { menu?.remove(); menu = null; };
+  const showMenu = () => {
+    const m = ta.value.match(/^\/(\S*)$/);
+    const cur = state.sessions.get(s.id);
+    if (!m || !cur?.commands?.length) return closeMenu();
+    matches = cur.commands.filter(x => x.toLowerCase().includes(m[1].toLowerCase())).slice(0, 40);
+    if (!matches.length) return closeMenu();
+    sel = Math.min(sel, matches.length - 1);
+    if (!menu) { menu = h('<div class="slash-menu" role="listbox"></div>'); c.prepend(menu); }
+    menu.innerHTML = matches.map((x, i) => `<div role="option" class="${i === sel ? 'sel' : ''}" data-i="${i}">/${esc(x)}</div>`).join('');
+    $$('div', menu).forEach(d => d.onmousedown = e => { e.preventDefault(); pick(+d.dataset.i); });
+    $('.sel', menu)?.scrollIntoView({ block: 'nearest' });
+  };
+  const pick = i => { ta.value = `/${matches[i]} `; closeMenu(); grow(); ta.focus(); };
+  const submit = () => {
+    const text = ta.value.trim();
+    if (!text) return;
+    const cur = state.sessions.get(s.id);
+    if (cur && (cur.status === 'running' || cur.status === 'waiting')) return toast(t('Claude travaille encore. Attendez la fin ou arrêtez-le avec {key}.', { key: keyText('esc') }), 'info', 'hourglass');
+    send({ type: 'send', sessionId: s.id, text });
+    sendBtn.classList.remove('burst'); void sendBtn.offsetWidth; sendBtn.classList.add('burst');
+    ta.value = ''; grow(); closeMenu();
+  };
+  ta.oninput = () => { grow(); sel = 0; showMenu(); };
+  ta.onkeydown = e => {
+    if (menu) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); sel = (sel + 1) % matches.length; showMenu(); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); sel = (sel - 1 + matches.length) % matches.length; showMenu(); return; }
+      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); pick(sel); return; }
+      if (e.key === 'Escape') { closeMenu(); return; }
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && innerWidth > 760) { e.preventDefault(); submit(); }
+    if (e.key === 'Escape') { const cur = state.sessions.get(s.id); if (cur?.status === 'running' || cur?.status === 'waiting') send({ type: 'stop', sessionId: s.id }); }
+  };
+  ta.onblur = () => setTimeout(closeMenu, 100);
+  sendBtn.onclick = submit;
+  stopBtn.onclick = () => send({ type: 'stop', sessionId: s.id });
+  return c;
+}
+
+// ---------- New session ----------
+
+async function newSessionDialog(project, paneIdx) {
+  const o = activeOrg();
+  let projects = await api('GET', `/api/orgs/${o.id}/projects`).catch(() => []);
+  const last = JSON.parse(localStorage.getItem('deck.last.' + o.id) || '{}');
+  let proj = project || last.project || projects[0] || '__new';
+  if (proj !== '__new' && !projects.includes(proj)) proj = projects[0] || '__new';
+  const { el, close } = dialog(`
+    <header><h2>${miniTile(o)} ${t('Nouvelle session')}</h2><p>${t('Un agent Claude Code dans un dossier de projet de {name}.', { name: esc(o.name) })}</p></header>
+    <div class="body">
+      <div class="field"><span class="field-label">${t('Projet')}</span><div data-slot="project"></div><input class="field-input" id="ns-newproj" placeholder="${t('Nom du nouveau dossier')}" hidden></div>
+      <div class="field"><span class="field-label">${t('Titre')}</span><input class="field-input" id="ns-title" placeholder="${t('Par exemple : corriger la page de connexion')}"></div>
+      <div class="row2">
+        <div class="field"><span class="field-label">${t('Permissions')}</span><div data-slot="mode"></div></div>
+        <div class="field"><span class="field-label">${t('Modèle')}</span><div data-slot="model"></div></div>
+      </div>
+      <div class="field"><span class="field-label">${t('Effort')}</span><div data-slot="effort"></div></div>
+      <div class="field" data-slot="ultra"></div>
+      <div class="field" id="ns-resume-f" hidden><span class="field-label">${t('Reprendre une conversation')}</span><div id="ns-resume"></div></div>
+    </div>
+    <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="create">${ico('rocket-launch')} ${t('Lancer la session')}</button></footer>`);
+  const newProj = $('#ns-newproj', el), title = $('#ns-title', el);
+  const projOptions = () => [...projects.map(p => ({ value: p, label: p, icon: 'ph ph-folder-simple' })), { value: '__new', label: t('Créer un dossier…'), icon: 'ph ph-folder-plus' }];
+  let resumeId = null;
+  const loadResume = async () => {
+    resumeId = null;
+    // The field shows only when Claude Code has conversations for this folder (from any tool): nothing to read otherwise.
+    const box = $('#ns-resume', el), field = $('#ns-resume-f', el), asked = proj;
+    field.hidden = true; box.innerHTML = '';
+    if (proj === '__new') return;
+    const list = await api('GET', `/api/orgs/${o.id}/projects/${encodeURIComponent(proj)}/claude-sessions`).catch(() => []);
+    if (asked !== proj || !list.length) return;
+    field.hidden = false;
+    box.className = 'resume-list';
+    box.setAttribute('role', 'radiogroup');
+    box.setAttribute('aria-label', t('Session à reprendre'));
+    // The first choice is "nothing to resume": one tap undoes a wrong pick, no need to cancel the dialog.
+    let autoTitle = '';
+    const choose = (b, x) => {
+      $$('.opt', box).forEach(i => { i.classList.remove('sel'); i.setAttribute('aria-checked', 'false'); });
+      b.classList.add('sel'); b.setAttribute('aria-checked', 'true');
+      resumeId = x ? x.sessionId : null;
+      if (x && (!title.value || title.value === autoTitle)) title.value = autoTitle = x.title.slice(0, 80);
+      if (!x && autoTitle && title.value === autoTitle) { title.value = ''; autoTitle = ''; }
+    };
+    const none = h(`<button type="button" class="opt pick sel" role="radio" aria-checked="true"><span class="mark">${ico('check', 'bold')}</span><span style="min-width:0;flex:1"><b>${t('Nouvelle conversation')}</b><span class="d">${t('Ne rien reprendre')}</span></span></button>`);
+    none.onclick = () => choose(none, null);
+    box.append(none);
+    for (const x of list) {
+      const b = h(`<button type="button" class="opt pick" role="radio" aria-checked="false" ${x.imported ? 'disabled' : ''}><span class="mark">${ico('check', 'bold')}</span><span style="min-width:0;flex:1"><b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.title)}</b><span class="d">${x.imported ? t('Déjà dans le deck') : new Date(x.lastModified).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${x.gitBranch ? `  /  ${esc(x.gitBranch)}` : ''}</span></span></button>`);
+      // A second tap on the chosen session also goes back to "nothing to resume".
+      b.onclick = () => resumeId === x.sessionId ? choose(none, null) : choose(b, x);
+      box.append(b);
+    }
+  };
+  const projDd = dropdown({ value: proj, options: projOptions(), label: t('Projet'), className: 'full', onChange: v => { proj = v; newProj.hidden = v !== '__new'; if (!newProj.hidden) newProj.focus(); loadResume(); } });
+  const modeDd = dropdown({ value: last.mode || 'default', options: MODES, label: t('Permissions'), className: 'full' });
+  const modelDd = dropdown({ value: last.model ?? '', options: modelOptions(modelsNow(o.id), last.model), label: t('Modèle'), className: 'full' });
+  loadModels(o.id).then(list => modelDd.setOptions(modelOptions(list, modelDd.getValue())));
+  $('[data-slot=project]', el).replaceWith(projDd);
+  $('[data-slot=mode]', el).replaceWith(modeDd);
+  $('[data-slot=model]', el).replaceWith(modelDd);
+  let effort = last.effort ?? '', ultracode = !!last.ultracode;
+  $('[data-slot=effort]', el).replaceWith(effortMeter({ value: effort, onChange: v => effort = v }));
+  $('[data-slot=ultra]', el).append(toggle({ checked: ultracode, label: t('Ultracode'), sub: ULTRACODE_SUB, onChange: v => ultracode = v }));
+  newProj.hidden = proj !== '__new';
+  loadResume();
+  setTimeout(() => (newProj.hidden ? title : newProj).focus(), 60);
+  $('[data-a=cancel]', el).onclick = close;
+  const create = async () => {
+    try {
+      let p = proj;
+      if (p === '__new') {
+        p = newProj.value.trim();
+        if (!p) return toast(t('Donnez un nom au dossier.'), 'info', 'folder-plus');
+        projects = await api('POST', `/api/orgs/${o.id}/projects`, { name: p });
+      }
+      const mode = modeDd.getValue(), model = modelDd.getValue();
+      const s = await api('POST', '/api/sessions', { orgId: o.id, project: p, title: title.value, permissionMode: mode, model, effort, ultracode, resumeId });
+      localStorage.setItem('deck.last.' + o.id, JSON.stringify({ project: p, mode, model, effort, ultracode }));
+      close();
+      state.sessions.set(s.id, s);
+      if (!$('.grid')) renderStage(true);
+      const b = board();
+      const idx = paneIdx ?? (b.panes.indexOf(null) >= 0 ? b.panes.indexOf(null) : orgUi().focus);
+      placeSession(s.id, idx);
+    } catch (e) { toast(e.message, 'error'); }
+  };
+  $('[data-a=create]', el).onclick = create;
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') create(); });
+}
+
+// ---------- Organization settings ----------
+
+function folderField(initial, onPick) {
+  const wrap = h(`<div><div class="folder-field"><div class="path">${ico('folder-simple', 'fill')}<span></span></div><button class="btn" type="button">${ico('folder-open')} ${t('Parcourir')}</button></div><div class="browser-slot"></div></div>`);
+  let value = initial;
+  const paint = ok => { $('.path span', wrap).innerHTML = `<bdi dir="ltr">${esc(shortPath(value))}</bdi>`; $('.path', wrap).classList.toggle('bad', ok === false); };
+  paint();
+  const slot = $('.browser-slot', wrap);
+  $('.folder-field .btn', wrap).onclick = () => {
+    if (slot.firstChild) { slot.innerHTML = ''; return; }
+    const br = h(`<div class="browser"><div class="browser-head"><button class="ibtn sm" type="button" aria-label="${t('Dossier parent')}" data-tip="${t('Dossier parent')}">${ico('arrow-up')}</button><span></span></div><div class="browser-list"></div><div class="browser-foot"><button class="btn ghost sm" type="button" data-a="no">${t('Annuler')}</button><button class="btn accent sm" type="button" data-a="ok">${ico('check')} ${t('Choisir ce dossier')}</button></div></div>`);
+    slot.append(br);
+    let cur = value, parent = null;
+    const go = async p => {
+      try {
+        const d = await api('GET', '/api/fs/dirs?path=' + encodeURIComponent(p));
+        cur = d.path; parent = d.parent;
+        $('.browser-head span', br).innerHTML = `<bdi dir="ltr">${esc(shortPath(cur))}</bdi>`;
+        const list = $('.browser-list', br);
+        list.innerHTML = d.dirs.length ? '' : `<p class="help" style="padding:8px;margin:0">${t('Aucun sous-dossier.')}</p>`;
+        for (const name of d.dirs) { const b = h(`<button type="button">${ico('folder-simple', 'fill')}<span>${esc(name)}</span></button>`); b.onclick = () => go(cur.replace(/[\\/]$/, '') + (d.sep || '/') + name); list.append(b); }
+      } catch (e) { toast(e.message, 'error'); }
+    };
+    $('.browser-head .ibtn', br).onclick = () => parent && go(parent);
+    $('[data-a=no]', br).onclick = () => { slot.innerHTML = ''; };
+    $('[data-a=ok]', br).onclick = () => { value = cur; paint(true); onPick(cur); slot.innerHTML = ''; };
+    go(value || state.info.home).then(() => br.scrollIntoView({ block: 'nearest', behavior: motionOn() ? 'smooth' : 'auto' }));
+  };
+  wrap.paint = paint;
+  return wrap;
+}
+
+function secretField({ label, placeholder, isSet, onInput, onClear }) {
+  const f = h(`<div class="field"><span class="field-label">${esc(label)}</span>
+    <div class="secret"><input class="field-input" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(placeholder)}" aria-label="${esc(label)}"><button class="ibtn sm" type="button" aria-label="${t('Afficher ou masquer')}" data-tip="${t('Afficher ou masquer')}">${ico('eye')}</button></div>
+    <div class="row-set" style="display:flex;align-items:center;gap:10px">${isSet ? `<span class="set-pill">${ico('check-circle', 'fill')} ${t('Enregistré')}</span><button class="btn danger sm" type="button" data-a="clear">${ico('trash')} ${t('Effacer')}</button>` : ''}</div></div>`);
+  const input = $('input', f);
+  input.oninput = () => onInput(input.value);
+  const eye = $('.secret .ibtn', f);
+  eye.onclick = () => { const show = input.type === 'password'; input.type = show ? 'text' : 'password'; eye.innerHTML = ico(show ? 'eye-slash' : 'eye'); };
+  const clr = $('[data-a=clear]', f);
+  if (clr) clr.onclick = () => { onClear(); $('.row-set', f).innerHTML = `<span class="help">${t("Sera effacé à l'enregistrement.")}</span>`; };
+  return f;
+}
+
+function settingsDialog({ tab = 'general', isNew = false } = {}) {
+  const o = activeOrg();
+  const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', smartAgents: o.smartAgents !== false, claudeLang: o.claudeLang || '', theme: { ...(o.theme || { preset: 'nebula' }) } };
+  { const cur = orgSound(o); draft.sound = { ...cur, events: { ...cur.events } }; }
+  const secrets = {};
+  let saved = false;
+  state.draftTheme = draft.theme;
+  state.draftSound = { orgId: o.id, sound: draft.sound };
+
+  const shell = h(`<div style="display:contents">
+    <header><h2><span class="org-tile" style="width:30px;height:30px;font-size:15px">${ico(draft.icon, 'fill')}</span><span class="dn"></span></h2><p>${t('Chaque organisation a ses projets, sa connexion, son thème, ses espaces et ses sessions.')}</p></header>
+    <div class="settings"><nav class="settings-nav" aria-label="${t('Rubriques')}"></nav><div class="body"></div></div>
+    <footer>${state.orgs.length > 1 ? `<button class="btn danger sm iconable" data-a="delete" aria-label="${t("Supprimer l'organisation")}">${ico('trash')}<span class="lbl">${t("Supprimer l'organisation")}</span></button>` : ''}<span class="grow"></span><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent iconable" data-a="save" aria-label="${t('Enregistrer')}">${ico('floppy-disk')}<span class="lbl">${t('Enregistrer')}</span></button></footer>
+  </div>`);
+  $('.dn', shell).textContent = draft.name;
+  const { el, close } = dialog(shell, { className: 'wide', onClose: () => { state.draftTheme = null; state.draftSound = null; if (!saved) applyTheme(activeOrg().theme); } });
+  const body = $('.settings .body', el), nav = $('.settings-nav', el);
+  const tabs = [['general', t('Général'), 'buildings'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing']];
+  for (const [id, label, icon] of tabs) {
+    const b = h(`<button type="button" data-t="${id}">${ico(icon)}<span>${label}</span></button>`);
+    b.onclick = () => show(id);
+    nav.append(b);
+  }
+
+  const panes = {
+    general() {
+      const p = h(`<div class="tab-pane">
+        <div class="field"><span class="field-label">${t('Nom')}</span><input class="field-input" id="og-name" value="${esc(draft.name)}" placeholder="${t('Par exemple : Pro, Perso, Freelance')}"></div>
+        <div class="field"><span class="field-label">${t('Icône')}</span><div class="icon-grid"></div></div>
+        <div class="field"><span class="field-label">${t('Dossier des projets')}</span><div data-slot="folder"></div><span class="help">${t('Chaque sous-dossier est un projet.')}${state.info.runtime === 'docker' ? ' ' + t('Dans Docker, ce dossier doit être monté dans le conteneur.') : ''}</span></div>
+        <div class="field"><span class="field-label">${t('Dossier de configuration Claude (facultatif)')}</span><input class="field-input" id="og-cfg" value="${esc(draft.configDir)}" placeholder="${t("Vide : ~/.claude, comme d'habitude")}">
+          <span class="help">${t('Pour séparer complètement cette organisation : ses propres skills, plugins, réglages et historique (variable <code>CLAUDE_CONFIG_DIR</code>).')}</span></div>
+        <div class="field" data-slot="smart"></div>
+        <div class="field"><span class="field-label">${t("Langue de l'interface")}</span><div data-slot="uilang"></div><span class="help">${t("S'applique à tout le deck, pas seulement à cette organisation.")}</span></div>
+        <div class="field"><span class="field-label">${t('Langue de Claude')}</span><div data-slot="claudelang"></div><span class="help">${t("Claude répond dans cette langue dans les sessions de cette organisation. Indépendant de la langue de l'interface.")}</span></div>
+      </div>`);
+      $('[data-slot=smart]', p).append(toggle({ checked: draft.smartAgents, label: t('Agents optimisés'), sub: t('Claude confie chaque sous-tâche au modèle le moins cher qui la fait bien : Haiku pour chercher et vérifier, Sonnet pour coder, Opus pour concevoir. La qualité ne baisse pas : si un agent échoue, Claude reprend avec un modèle plus fort.'), onChange: v => { draft.smartAgents = v; } }));
+      // The interface language is global to the deck: picking one reloads the page.
+      $('[data-slot=uilang]', p).replaceWith(dropdown({ value: lang(), options: LANGS.map(l => ({ value: l.id, label: l.name })), label: t("Langue de l'interface"), className: 'full', onChange: v => setLang(v) }));
+      $('[data-slot=claudelang]', p).replaceWith(dropdown({ value: draft.claudeLang, options: CLAUDE_LANGS(), label: t('Langue de Claude'), className: 'full', onChange: v => { draft.claudeLang = v; } }));
+      const name = $('#og-name', p);
+      name.oninput = () => { draft.name = name.value; $('.dn', el).textContent = name.value || o.name; };
+      $('#og-cfg', p).oninput = e => { draft.configDir = e.target.value; };
+      const grid = $('.icon-grid', p);
+      for (const ic of ORG_ICONS) {
+        const b = h(`<button type="button" class="${ic === draft.icon ? 'on' : ''}" aria-label="${esc(t('Icône {name}', { name: ic }))}">${ico(ic, 'fill')}</button>`);
+        b.onclick = () => { draft.icon = ic; $$('button', grid).forEach(x => x.classList.toggle('on', x === b)); $('header .org-tile', el).innerHTML = ico(ic, 'fill'); };
+        grid.append(b);
+      }
+      const ff = folderField(draft.root, v => { draft.root = v; });
+      $('[data-slot=folder]', p).replaceWith(ff);
+      if (o.rootOk === false) ff.paint(false);
+      if (isNew) setTimeout(() => { name.focus(); name.select(); }, 80);
+      return p;
+    },
+    auth() {
+      const p = h(`<div class="tab-pane">
+        <div class="field"><span class="field-label">${t('Mode de connexion')}</span><div data-slot="seg"></div></div>
+        <div data-slot="fields"></div>
+        <div class="field"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button class="btn" type="button" data-a="test">${ico('plugs-connected')} ${t('Tester la connexion')}</button><div class="check-line" id="og-check"></div></div></div>
+      </div>`);
+      const renderFields = () => {
+        const slot = $('[data-slot=fields]', p);
+        slot.innerHTML = '';
+        if (draft.auth === 'account') {
+          slot.append(secretField({ label: t('Jeton du compte Claude (facultatif)'), isSet: o.oauthTokenSet,
+            placeholder: state.info.runtime === 'docker' ? t('Collez le jeton ici') : t('Vide : la connexion actuelle de Claude Code'),
+            onInput: v => { secrets.oauthToken = v; }, onClear: () => { secrets.oauthToken = null; } }));
+          slot.append(h(`<p class="help" style="margin:-8px 0 16px">${state.info.runtime === 'docker'
+            ? t('Créez un jeton avec <code>claude setup-token</code> (dans un terminal où Claude Code est installé, ou avec <code>docker compose run --rm deck claude setup-token</code>). Il utilise votre abonnement Pro, Max ou Ultra.')
+            : t('Sans jeton, le deck utilise la connexion de Claude Code de cette machine. Pour un autre compte Claude, collez un jeton créé avec <code>claude setup-token</code> depuis ce compte.')}</p>`));
+        } else {
+          slot.append(secretField({ label: t('Clé API Anthropic'), isSet: o.apiKeySet, placeholder: 'sk-ant-…',
+            onInput: v => { secrets.apiKey = v; }, onClear: () => { secrets.apiKey = null; } }));
+          slot.append(h(`<p class="help" style="margin:-8px 0 16px">${t("Facturation à l'usage, sur console.anthropic.com. Chaque panneau affiche le coût des réponses.")}</p>`));
+        }
+      };
+      $('[data-slot=seg]', p).replaceWith(segmented({ value: draft.auth, label: t('Mode de connexion'), options: [{ value: 'account', label: t('Compte Claude'), icon: 'user-circle' }, { value: 'api', label: t('Clé API'), icon: 'key' }], onChange: v => { draft.auth = v; renderFields(); } }));
+      renderFields();
+      const line = $('#og-check', p);
+      const paintCheck = c => { line.className = 'check-line' + (c ? (c.ok ? ' ok' : ' bad') : ''); line.innerHTML = c ? `${ico(c.ok ? 'check-circle' : 'x-circle', 'fill')}<span>${esc(t(c.message))}</span>` : ''; };
+      paintCheck(activeOrg().lastAuthCheck);
+      $('[data-a=test]', p).onclick = async e => {
+        const b = e.currentTarget; b.disabled = true;
+        line.className = 'check-line'; line.innerHTML = `${ico('circle-notch')}<span>${t('Test en cours…')}</span>`;
+        try { await save(false); const r = await api('POST', `/api/orgs/${o.id}/check`); upsertOrg(r); paintCheck(r.lastAuthCheck); renderOrgSwitch(); }
+        catch (err) { paintCheck({ ok: false, message: err.message }); }
+        b.disabled = false;
+      };
+      return p;
+    },
+    theme() {
+      const p = h(`<div class="tab-pane">
+        <div class="field"><span class="field-label">${t('Thème')}</span><div class="theme-grid"></div></div>
+        <div class="field"><div data-slot="hue-toggle"></div><div data-slot="hue"></div></div>
+        <div class="field"><span class="field-label">${t('Ambiance du fond')}</span><div data-slot="amb"></div></div>
+        <div class="field"><span class="field-label">${t('Animations')}</span><div data-slot="motion"></div></div>
+      </div>`);
+      const preview = () => applyTheme(draft.theme);
+      const grid = $('.theme-grid', p);
+      const paintCards = () => $$('.theme-card', grid).forEach(c => { const on = c.dataset.k === draft.theme.preset; c.classList.toggle('on', on); $('.nm i', c).className = on ? 'ph-fill ph-check-circle' : 'ph'; });
+      for (const [k, th] of Object.entries(THEMES)) {
+        const v = th.v;
+        const card = h(`<button type="button" class="theme-card" data-k="${k}" aria-label="${esc(t('Thème {name}', { name: th.name }))}">
+          <div class="pv" style="background:radial-gradient(120px 80px at 90% 0%, ${v.glow1}, transparent), ${v.bg}">
+            <i style="background:${v.deck};box-shadow:inset 0 0 0 1px ${v.accent}"></i><i style="background:${v.deck};box-shadow:inset 0 0 0 1px ${v.line}"></i>
+            <span class="sw"><b style="background:${v.accent}"></b><b style="background:${v.accent2}"></b><b style="background:${v.wait}"></b><b style="background:${v.done}"></b></span>
+          </div><div class="nm"><span>${th.name}</span><i class="ph"></i></div></button>`);
+        card.onclick = () => { draft.theme.preset = k; delete draft.theme.ambiance; paintCards(); ambSeg.setValue(resolveTheme(draft.theme).ambiance); preview(); };
+        grid.append(card);
+      }
+      paintCards();
+      const hasHue = Number.isFinite(draft.theme.hue);
+      const hue = hueSlider({ value: draft.theme.hue ?? 260, onChange: v => { draft.theme.hue = v; preview(); } });
+      if (!hasHue) { hue.classList.add('off'); hue.inert = true; }
+      $('[data-slot=hue-toggle]', p).replaceWith(toggle({ checked: hasHue, label: t("Couleur d'accent personnalisée"), sub: t('Remplace la couleur principale du thème'), onChange: on => {
+        hue.classList.toggle('off', !on); hue.inert = !on;
+        if (on) { draft.theme.hue = 260; hue.setValue(260); } else delete draft.theme.hue;
+        preview();
+      } }));
+      $('[data-slot=hue]', p).replaceWith(hue);
+      const ambSeg = segmented({ value: resolveTheme(draft.theme).ambiance, label: t('Ambiance'), options: AMBIANCES, onChange: v => { draft.theme.ambiance = v; preview(); } });
+      $('[data-slot=amb]', p).replaceWith(ambSeg);
+      $('[data-slot=motion]', p).replaceWith(segmented({ value: draft.theme.motion || 'full', label: t('Animations'), options: [{ value: 'full', label: t('Complètes'), icon: 'sparkle' }, { value: 'calm', label: t('Calmes'), icon: 'feather' }], onChange: v => { draft.theme.motion = v; preview(); } }));
+      return p;
+    },
+    alerts() {
+      const p = h(`<div class="tab-pane">
+        <div class="field" data-slot="master"></div>
+        <div class="sound-sub">
+          <div class="field"><span class="field-label">${t('Style de son')}</span><div class="sound-grid"></div></div>
+          <div class="field"><span class="field-label sound-vol-label">${t('Volume')} <b></b></span><div data-slot="vol"></div></div>
+          <div class="field"><span class="field-label">${t('Quand jouer un son')}</span><div class="sound-events"></div></div>
+        </div>
+        <div class="field sound-notify"><div data-slot="notify"></div><span class="help">${t('Ce réglage vaut pour toutes les organisations.')}</span></div>
+      </div>`);
+      const snd = draft.sound;
+      const sub = $('.sound-sub', p);
+      const paintSub = () => { sub.classList.toggle('off', !snd.enabled); sub.inert = !snd.enabled; };
+      $('[data-slot=master]', p).replaceWith(toggle({ checked: snd.enabled, label: t('Sons de cette organisation'), sub: t('Quand une session attend, termine ou échoue'), onChange: v => {
+        snd.enabled = v; paintSub();
+        if (v) chime('done', o, { preview: true });
+      } }));
+      const grid = $('.sound-grid', p);
+      const paintCards = () => $$('.sound-card', grid).forEach(c => { const on = c.dataset.k === snd.pack; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); $('.nm i', c).className = on ? 'ph-fill ph-check-circle' : 'ph'; });
+      for (const [k, pk] of Object.entries(SOUND_PACKS)) {
+        const card = h(`<button type="button" class="sound-card" data-k="${k}" aria-label="${esc(t('Son {name}', { name: pk.name }))}">
+          <div class="pv">${ico(pk.icon)}<span class="bars">${pk.bars.map((v, i) => `<b style="--h:${v};--i:${i}"></b>`).join('')}</span></div>
+          <div class="nm"><span>${esc(pk.name)}</span><i class="ph"></i></div></button>`);
+        card.onclick = () => {
+          snd.pack = k; paintCards();
+          chime('done', o, { preview: true });
+          card.classList.remove('playing'); void card.offsetWidth; card.classList.add('playing');
+          setTimeout(() => card.classList.remove('playing'), 700);
+        };
+        grid.append(card);
+      }
+      paintCards();
+      const volText = v => pctTxt(v);
+      const volLabel = $('.sound-vol-label b', p);
+      volLabel.textContent = volText(Math.round(snd.volume * 100));
+      const previewVol = debounce(() => chime('done', o, { preview: true }), 260);
+      $('[data-slot=vol]', p).replaceWith(rangeSlider({ value: Math.round(snd.volume * 100), min: 0, max: 100, step: 5, label: t('Volume'), format: volText, onChange: v => {
+        snd.volume = v / 100; volLabel.textContent = volText(v); previewVol();
+      } }));
+      const events = [
+        ['waiting', t('Session en attente'), t('Elle attend votre réponse')],
+        ['done', t('Session terminée'), t('Elle a fini sa réponse')],
+        ['error', t('Erreur'), t('Une session a échoué')],
+        ['switch', t("Arrivée dans l'organisation"), t('Quand vous passez à celle-ci')],
+      ];
+      const list = $('.sound-events', p);
+      for (const [k, label, hint] of events) {
+        const row = h(`<div class="sound-event"><button type="button" class="ibtn sm" data-tip="${t('Écouter')}" aria-label="${esc(t('Écouter : {name}', { name: label }))}">${ico('play', 'fill')}</button></div>`);
+        row.prepend(toggle({ checked: snd.events[k], label, sub: hint, onChange: v => { snd.events[k] = v; } }));
+        $('.ibtn', row).onclick = () => chime(k, o, { preview: true });
+        list.append(row);
+      }
+      paintSub();
+      $('[data-slot=notify]', p).replaceWith(toggle({ checked: state.ui.notify, label: t('Notifications du système'), sub: t("Quand l'onglet du deck est en arrière-plan"), onChange: async v => {
+        if (v && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+        state.ui.notify = v && 'Notification' in window && Notification.permission === 'granted';
+        if (v && !state.ui.notify) toast(t('Le navigateur refuse les notifications pour ce site.'), 'error');
+        saveUi();
+      } }));
+      return p;
+    },
+  };
+  function show(id) {
+    $$('button', nav).forEach(b => b.classList.toggle('on', b.dataset.t === id));
+    body.innerHTML = '';
+    body.append(panes[id]());
+  }
+  show(tab);
+
+  async function save(closeAfter = true) {
+    const patch = { name: draft.name.trim() || o.name, icon: draft.icon, root: draft.root, auth: draft.auth, configDir: draft.configDir.trim(), smartAgents: draft.smartAgents, claudeLang: draft.claudeLang, theme: draft.theme, sound: draft.sound, ...secrets };
+    const r = await api('PATCH', `/api/orgs/${o.id}`, patch);
+    modelLists.delete(o.id);
+    upsertOrg(r);
+    for (const k of Object.keys(secrets)) delete secrets[k];
+    if (closeAfter) { saved = true; close(); applyTheme(r.theme); renderAll(); toast(t('{name} est enregistrée.', { name: r.name }), 'info', 'check-circle'); }
+  }
+  $('[data-a=save]', el).onclick = () => save().catch(e => toast(e.message, 'error'));
+  $('[data-a=cancel]', el).onclick = close;
+  const del = $('[data-a=delete]', el);
+  if (del) del.onclick = async () => {
+    if (!(await confirmBox({ title: t('Supprimer « {name} » ?', { name: o.name }), text: t("Les espaces de cette organisation disparaissent. Supprimez d'abord ses sessions."), ok: t('Supprimer'), danger: true, icon: 'trash' }))) return;
+    try {
+      await api('DELETE', `/api/orgs/${o.id}`);
+      state.orgs = state.orgs.filter(x => x.id !== o.id);
+      delete state.ui.orgs[o.id];
+      saved = true; close();
+      state.ui.activeOrg = state.orgs[0].id; saveUi();
+      applyTheme(activeOrg().theme); renderAll(true);
+    } catch (e) { toast(e.message, 'error'); }
+  };
+}
+
+// ---------- Palette ----------
+
+function palette() {
+  if ($('.scrim.palette:not(.closing)')) return $('.scrim.palette input')?.focus();
+  const inner = h(`<div style="display:contents"><div class="palette-input">${ico('magnifying-glass')}<input placeholder="${t('Rechercher')}…" aria-label="${t('Session, organisation, espace ou action…')}" autocomplete="off"></div><div class="items" role="listbox"></div></div>`);
+  const { el, close } = dialog(inner, { scrimClass: 'palette' });
+  const input = $('input', el), box = $('.items', el);
+  let sel = 0, items = [];
+  const actions = [
+    { t: t('Nouvelle session'), keys: 'alt+N', ic: ico('plus'), run: () => newSessionDialog() },
+    { t: t('Nouvel espace'), ic: ico('squares-four'), run: newBoard },
+    { t: t('Statistiques et dépenses'), keys: 'alt+S', ic: ico('chart-line-up'), run: () => { closeGitView(); openStats(); } },
+    { t: t('Nouvelle organisation'), ic: ico('plus-circle'), run: createOrg },
+    { t: t('Aller à la prochaine session qui attend'), keys: 'mod+J', ic: ico('bell-ringing'), run: () => jumpTo('waiting') },
+    { t: t('Réglages de « {name} »', { name: activeOrg().name }), ic: ico('gear-six'), run: () => settingsDialog() },
+    { t: t('Changer le thème'), ic: ico('palette'), run: () => settingsDialog({ tab: 'theme' }) },
+    { t: t("Langue de l'interface"), ic: ico('translate'), run: () => settingsDialog() },
+    ...LAYOUTS.filter(l => l.cols <= maxCols()).map(l => ({ t: t('Disposition : {n} panneaux ({cols} × {rows})', { n: l.cols * l.rows, cols: l.cols, rows: l.rows }), ic: layoutIcon(l), run: () => setLayout(l.id) })),
+  ];
+  const render = () => {
+    const q = input.value.trim().toLowerCase();
+    const a = activeOrg().id;
+    const sessions = [...state.sessions.values()].sort((x, y) => (x.orgId === a ? 0 : 1) - (y.orgId === a ? 0 : 1) || y.updatedAt - x.updatedAt)
+      .map(s => ({ g: t('Sessions'), t: s.title, k: s.orgId === a ? s.project : `${org(s.orgId)?.name} / ${s.project}`, ic: `<span class="orb" data-s="${status(s)}"></span>`, run: () => openSession(s.id) }));
+    const orgs = state.orgs.map(o => ({ g: t('Organisations'), t: o.name, k: o.id === a ? t('actuelle') : '', ic: miniTile(o, 'width:22px;height:22px;font-size:12px;border-radius:7px'), run: () => switchOrg(o.id) }));
+    const boards = orgUi().boards.map(b => ({ g: t('Espaces'), t: b.name, ic: ico('squares-four'), run: () => selectBoard(b.id) }));
+    items = [...sessions, ...orgs, ...boards, ...actions.map(x => ({ ...x, g: t('Actions') }))].filter(i => !q || (i.t + ' ' + (i.k || keyText(i.keys))).toLowerCase().includes(q)).slice(0, 40);
+    sel = Math.min(sel, Math.max(items.length - 1, 0));
+    box.innerHTML = items.length ? '' : `<p class="empty">${t('Aucun résultat.')}</p>`;
+    let g = null;
+    items.forEach((it, i) => {
+      if (it.g !== g) { g = it.g; box.append(h(`<div class="section">${esc(g)}</div>`)); }
+      const row = h(`<div class="item ${i === sel ? 'sel' : ''}" role="option"><span class="ic">${it.ic}</span><span class="t">${esc(it.t)}</span><span class="k">${it.keys ? kbd(it.keys) : esc(it.k || '')}</span></div>`);
+      row.onmousemove = () => { if (sel !== i) { $('.item.sel', box)?.classList.remove('sel'); row.classList.add('sel'); sel = i; } };
+      row.onclick = () => { close(); it.run(); };
+      box.append(row);
+    });
+    $('.item.sel', box)?.scrollIntoView({ block: 'nearest' });
+  };
+  input.oninput = () => { sel = 0; render(); };
+  input.onkeydown = e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(sel + 1, items.length - 1); render(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(sel - 1, 0); render(); }
+    if (e.key === 'Enter' && items[sel]) { close(); items[sel].run(); }
+  };
+  render();
+  setTimeout(() => input.focus(), 30);
+}
+
+// ---------- Shortcuts ----------
+
+document.addEventListener('keydown', e => {
+  if (!state.ui) return;
+  const mod = isMac ? e.metaKey : e.ctrlKey;
+  const k = e.key.toLowerCase();
+  if (mod && k === 'k') { e.preventDefault(); palette(); }
+  else if (mod && k === 'j') { e.preventDefault(); jumpTo([...state.sessions.values()].some(s => status(s) === 'waiting') ? 'waiting' : 'unread'); }
+  else if (mod && k === 'b') { e.preventDefault(); toggleRail(); }
+  else if (e.altKey && e.code === 'KeyN') { e.preventDefault(); newSessionDialog(); }
+  else if (e.altKey && e.code === 'KeyS') { e.preventDefault(); closeGitView(); statsOpen() ? closeStats() : openStats(); }
+  else if (e.altKey && e.code === 'KeyG') { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id)?.git) { e.preventDefault(); gitOpen() ? closeGitView() : openGitView(id); } }
+  else if (e.altKey && /^Digit[1-9]$/.test(e.code)) { const o = state.orgs[+e.code.slice(5) - 1]; if (o) { e.preventDefault(); switchOrg(o.id); } }
+  else if (mod && /^[1-9]$/.test(e.key)) {
+    const idx = +e.key - 1;
+    if (idx < board().panes.length) { e.preventDefault(); focusPane(idx); $(`.pane[data-idx="${idx}"] textarea`)?.focus(); }
+  }
+});
+
+addEventListener('resize', debounce(() => { if (state.ui && !isDrawerMode()) closeDrawer(); if (state.ui) renderTop(); }, 120));
+// The stage changes size with the window and with the rail: refit the grid each time.
+new ResizeObserver(debounce(() => { if (state.ui) { renderLayoutPick(); applyGrid(); } }, 60)).observe($('#stage'));
+
+// ---------- Boot ----------
+
+// The static markup of index.html is French. Its attributes and the one label are translated here;
+// the French text doubles as the key, so an attribute is looked up as it is written.
+function localizeStatic() {
+  if (lang() === 'fr') return;
+  for (const attr of ['aria-label', 'data-tip', 'placeholder']) for (const el of $$(`[${attr}]`)) el.setAttribute(attr, t(el.getAttribute(attr)));
+  const nw = $('#newSession span'); if (nw) nw.textContent = t('Nouvelle');
+}
+
+async function boot() {
+  localizeStatic();
+  const sub = $('#bootSub');
+  const started = performance.now();
+  scramble(sub, t('Connexion au moteur Claude Code'), 700);
+  const [info, ui] = await Promise.all([api('GET', '/api/info'), api('GET', '/api/ui').catch(() => ({}))]);
+  state.info = info;
+  state.orgs = info.orgs;
+  const local = JSON.parse(localStorage.getItem('deck.ui') || 'null');
+  let u = ui && Object.keys(ui).length ? ui : (local || {});
+  if (u.boards && !u.orgs) u = { sound: u.sound, notify: u.notify, railHidden: u.railHidden, orgs: { [info.orgs[0].id]: { boards: u.boards, active: u.active, focus: u.focus, closed: u.closed } } };  // old format
+  state.ui = { sound: true, notify: false, railHidden: false, ...u, orgs: u.orgs || {} };
+  if (!org(state.ui.activeOrg)) state.ui.activeOrg = info.orgs[0].id;
+  applyTheme(activeOrg().theme);
+  setTimeout(() => scramble(sub, activeOrg().name, 450), 450);
+
+  $('#app').classList.toggle('rail-collapsed', !!state.ui.railHidden);
+  $('#toggleRail').onclick = toggleRail;
+  $('#railFilter').oninput = renderRail;
+  $('#newSession').onclick = () => newSessionDialog();
+  $('#openPalette').onclick = palette;
+  $('#openSettings').onclick = () => settingsDialog();
+  $('#orgSwitch').onclick = () => $('#orgSwitch').classList.contains('open') ? closePopover() : openOrgMenu();
+  $('#openStats').onclick = () => { closeGitView(); statsOpen() ? closeStats() : openStats(); };
+  initGit({ h, esc, ico, api, state, status, toast, popover, segmented, dropdown, visibleSessions: () => [...visibleIds()], beforeView: () => { if (statsOpen()) closeStats(); closePopover(); } });
+  initStats({
+    h, esc, ico, api, state, org, activeOrg, status, saveUi, toast, dialog, dropdown, segmented, md, shortPath, miniTile,
+    money, fmtTok, currency, setCurrency, CURRENCIES, modelName, modelLabel, effortLabel,
+    openSession: id => openSession(id),
+    markStatsButton: on => { $('#openStats').classList.toggle('on', on); $('#openStats').setAttribute('aria-pressed', on); },
+  });
+  loadRates();
+
+  // Sessions arrive by WebSocket; wait for the first list before the first render.
+  await new Promise(resolve => {
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws.onmessage = e => { const m = JSON.parse(e.data); if (m.type === 'sessions') { state.sessions = new Map(m.sessions.map(s => [s.id, s])); for (const s of m.sessions) state.prev.set(s.id, status(s)); ws.close(); resolve(); } };
+    ws.onerror = () => resolve();
+    setTimeout(resolve, 3000);
+  });
+  await wait(Math.max(0, 1000 - (performance.now() - started)));
+  renderOrgSwitch(); renderTop(); renderRail();
+  $('#boot').classList.add('gone');
+  setTimeout(() => $('#boot')?.remove(), 700);
+  renderStage(true);
+  connect();
+}
+boot().catch(e => { $('#bootSub').textContent = t('Impossible de joindre le serveur : {message}', { message: e.message }); });

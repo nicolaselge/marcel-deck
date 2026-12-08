@@ -1,0 +1,299 @@
+// Builds the static site of Marcel Deck: one folder per language, no dependency.
+//   node site/build.mjs            writes site/dist
+// The texts are in site/content/<lang>.json. French (fr.json) is the source; a text missing in a
+// language falls back to English, then to French.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const OUT = path.join(ROOT, 'dist');
+const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'site.config.json'), 'utf8'));
+
+// Same languages as the app (web/i18n.js).
+const LANGS = [
+  { id: 'en', name: 'English', tag: 'en' }, { id: 'fr', name: 'Français', tag: 'fr' },
+  { id: 'es', name: 'Español', tag: 'es' }, { id: 'de', name: 'Deutsch', tag: 'de' },
+  { id: 'it', name: 'Italiano', tag: 'it' }, { id: 'pt', name: 'Português', tag: 'pt-BR' },
+  { id: 'nl', name: 'Nederlands', tag: 'nl' }, { id: 'ja', name: '日本語', tag: 'ja' },
+  { id: 'zh', name: '中文', tag: 'zh-CN' }, { id: 'ko', name: '한국어', tag: 'ko' },
+];
+const PAGES = [
+  { id: 'home', file: 'index.html' }, { id: 'install', file: 'install.html' },
+  { id: 'config', file: 'configuration.html' }, { id: 'usage', file: 'usage.html' },
+];
+const SHOT = { w: 2880, h: 1800 };
+
+// The six themes of the app (web/app.js, THEMES) and its six sound styles (SOUND_PACKS). The home
+// page lets the visitor try them. `name` is the French label: the key of the app's own translations.
+const THEMES = {
+  nebula: { name: 'Nébuleuse', dark: true, amb: 'stars', v: { bg: '#0d0f24', deck: '#151936', deck2: '#1b2045', sunken: '#0a0c1f', line: '#272c56', line2: '#363c70', text: '#e7e9ff', muted: '#a3a8d1', accent: '#a68bff', accent2: '#67e4ff', 'on-accent': '#140e33', run: '#67e4ff', wait: '#ffc56b', done: '#5ff0b4', err: '#ff6f92' } },
+  aurora: { name: 'Aurore', dark: true, amb: 'stars', v: { bg: '#061619', deck: '#0c2226', deck2: '#112c31', sunken: '#071a1d', line: '#1b3d41', line2: '#285257', text: '#e3fbf6', muted: '#93c0b8', accent: '#3ee6c1', accent2: '#7aa7ff', 'on-accent': '#042019', run: '#7aa7ff', wait: '#ffd166', done: '#9cf27a', err: '#ff6b81' } },
+  synthwave: { name: 'Synthwave', dark: true, amb: 'grid', v: { bg: '#12081f', deck: '#1b0f2e', deck2: '#24143b', sunken: '#0f0719', line: '#36204f', line2: '#4a2d69', text: '#fbeaff', muted: '#c09bd4', accent: '#ff4fd8', accent2: '#4fd1ff', 'on-accent': '#2a0322', run: '#4fd1ff', wait: '#ffd24f', done: '#5cf2b0', err: '#ff5e7e' } },
+  magma: { name: 'Magma', dark: true, amb: 'dots', v: { bg: '#170b0c', deck: '#22100f', deck2: '#2c1513', sunken: '#140808', line: '#43211d', line2: '#5a2d27', text: '#ffece6', muted: '#c9a096', accent: '#ff7a45', accent2: '#ffcc66', 'on-accent': '#2a0c02', run: '#ffb04a', wait: '#f5e663', done: '#7ee8a2', err: '#ff5c7a' } },
+  graphite: { name: 'Graphite', dark: true, amb: 'none', v: { bg: '#0f1113', deck: '#171a1d', deck2: '#1e2226', sunken: '#0c0e10', line: '#2a2f34', line2: '#3a4046', text: '#eceef0', muted: '#a3acb4', accent: '#c8d3dd', accent2: '#8fd3ff', 'on-accent': '#111417', run: '#8fd3ff', wait: '#ffcc66', done: '#6fe3a8', err: '#ff6b7a' } },
+  porcelain: { name: 'Porcelaine', dark: false, amb: 'dots', v: { bg: '#eceef6', deck: '#ffffff', deck2: '#f6f7fc', sunken: '#f0f1f8', line: '#dcdff0', line2: '#c5c9e0', text: '#191b33', muted: '#555a7a', accent: '#5b4bff', accent2: '#087f99', 'on-accent': '#ffffff', run: '#087f99', wait: '#a86a00', done: '#0b7d51', err: '#c9254c' } },
+};
+const PACKS = { cristal: ['Cristal', [3, 6, 9, 6, 4, 7, 3]], orbite: ['Orbite', [8, 5, 7, 3, 6, 2, 4]], bulle: ['Bulle', [2, 7, 3, 8, 2, 6, 2]], neon: ['Néon', [5, 9, 6, 9, 5, 8, 4]], pulse: ['Pulse', [6, 6, 2, 6, 6, 2, 6]], sourd: ['Sourd', [9, 7, 5, 4, 3, 2, 2]] };
+const EVENTS = { waiting: 'Session en attente', done: 'Session terminée', error: 'Une session a échoué', switch: "Arrivée dans l'organisation" };
+
+// A label of the app, in a language: read from web/lang/<lang>.js, so the site uses the same words.
+const glossFiles = {};
+function gloss(lang, fr) {
+  if (lang === 'fr') return fr;
+  glossFiles[lang] ??= fs.readFileSync(path.join(ROOT, '..', 'web', 'lang', `${lang}.js`), 'utf8');
+  const m = glossFiles[lang].match(new RegExp('^\\s*' + JSON.stringify(fr).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':\\s*("(?:[^"\\\\]|\\\\.)*")', 'm'));
+  return m ? JSON.parse(m[1]) : lang === 'en' ? fr : gloss('en', fr);
+}
+
+const readContent = id => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'content', `${id}.json`), 'utf8')); } catch { return null; } };
+// Deep merge: `over` wins, `base` fills what is missing. Lists are taken whole.
+const merge = (base, over) => {
+  if (over === undefined || over === null) return base;
+  if (Array.isArray(base) || typeof base !== 'object' || base === null) return over;
+  const out = { ...base };
+  for (const k of Object.keys(over)) out[k] = merge(base[k], over[k]);
+  return out;
+};
+const FR = readContent('fr');
+const EN = merge(FR, readContent('en'));
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------- Keys ----------
+// A shortcut is written [[mod+K]] in the texts. Both keyboards are in the page; the style sheet
+// shows the one of the visitor's system (see the script in <head>).
+const MAC = { mod: ['⌘', 'Command'], ctrl: ['⌃', 'Control'], alt: ['⌥', 'Option'], shift: ['⇧', 'Shift'], enter: ['↩', 'Return'], esc: ['esc', 'Escape'] };
+function keys(combo, names) {
+  const parts = combo.split('+');
+  const pc = parts.map(k => { const id = k.toLowerCase(); const cap = id === 'mod' ? names.ctrl : names[id] || (k.length === 1 ? k.toUpperCase() : k); return [cap, cap]; });
+  const mac = parts.map(k => MAC[k.toLowerCase()] || [k.length === 1 ? k.toUpperCase() : k, k]);
+  const caps = (list, cls) => `<span class="keys ${cls}" role="img" aria-label="${esc(list.map(k => k[1]).join(' + '))}">${list.map(k => `<kbd aria-hidden="true">${esc(k[0])}</kbd>`).join('')}</span>`;
+  return caps(pc, 'k-pc') + caps(mac, 'k-mac');
+}
+
+// Inline text: `code`, **bold**, [[keys]] and {repo}-style values from site.config.json.
+function inline(text, c) {
+  return esc(String(text).replace(/\{(repo|image)\}/g, (m, k) => cfg[k]))
+    .replace(/`([^`]+)`/g, (m, x) => `<code>${x}</code>`)
+    .replace(/\*\*([^*]+)\*\*/g, (m, x) => `<strong>${x}</strong>`)
+    .replace(/\[\[([^\]]+)\]\]/g, (m, x) => keys(x, c.site.keys));
+}
+
+// ---------- Blocks of a documentation page ----------
+function codeBlock(code, c) {
+  const text = String(code).replace(/\{(repo|image)\}/g, (m, k) => cfg[k]);
+  return `<div class="code"><pre tabindex="0"><code>${esc(text)}</code></pre><button type="button" class="copy" data-copy="${esc(text)}" data-done="${esc(c.site.copied)}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg><span>${esc(c.site.copy)}</span></button></div>`;
+}
+const shot = (name, alt, lang, eager = false) =>
+  `<figure class="shot"><div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i></div><img src="../assets/img/${lang}/${name}.webp" width="${SHOT.w}" height="${SHOT.h}" alt="${esc(alt)}"${eager ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}></figure>`;
+
+function block(b, c, lang) {
+  if (b.p) return `<p>${inline(b.p, c)}</p>`;
+  if (b.h) return `<h3>${inline(b.h, c)}</h3>`;
+  if (b.ul) return `<ul>${b.ul.map(x => `<li>${inline(x, c)}</li>`).join('')}</ul>`;
+  if (b.ol) return `<ol>${b.ol.map(x => `<li>${inline(x, c)}</li>`).join('')}</ol>`;
+  if (b.code) return codeBlock(b.code, c);
+  if (b.note) return `<p class="note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.2"/></svg><span>${inline(b.note, c)}</span></p>`;
+  if (b.shot) return shot(b.shot, b.alt, lang);
+  if (b.oskeys) return osToggle(c);
+  if (b.table) return `<div class="table"><table><thead><tr>${b.table.head.map(x => `<th scope="col">${inline(x, c)}</th>`).join('')}</tr></thead><tbody>${b.table.rows.map(r => `<tr>${r.map((x, i) => i ? `<td>${inline(x, c)}</td>` : `<th scope="row">${inline(x, c)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return '';
+}
+const osToggle = c => `<div class="os" role="group" aria-label="${esc(c.site.keyboard.label)}"><span class="os-l">${esc(c.site.keyboard.label)}</span><div class="seg"><button type="button" data-os="mac" aria-pressed="false">${esc(c.site.keyboard.mac)}</button><button type="button" data-os="pc" aria-pressed="false">${esc(c.site.keyboard.pc)}</button></div></div>`;
+
+// ---------- Page parts ----------
+const LOGO = `<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a68bff"/><stop offset="1" stop-color="#67e4ff"/></linearGradient></defs><ellipse cx="16" cy="16" rx="14" ry="5.6" fill="none" stroke="url(#lg)" stroke-width="1.6" transform="rotate(-28 16 16)"/><circle cx="16" cy="16" r="4.6" fill="url(#lg)"/></svg>`;
+const ICON = {
+  globe: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9S14.600 18.400 12 21c-2.600-2.600-3.800-5.600-3.800-9S9.400 5.600 12 3z"/></svg>',
+  caret: '<svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>',
+  menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  code: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg>',
+};
+
+function head(c, lang, page, title, description) {
+  const L = LANGS.find(l => l.id === lang);
+  const url = (l, p) => `${cfg.url}/${l}/${p.file === 'index.html' ? '' : p.file}`;
+  return `<!DOCTYPE html>
+<html lang="${L.tag}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f24">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(description)}">
+<link rel="canonical" href="${url(lang, page)}">
+${LANGS.map(l => `<link rel="alternate" hreflang="${l.tag}" href="${url(l.id, page)}">`).join('\n')}
+<link rel="alternate" hreflang="x-default" href="${url('en', page)}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(description)}">
+<meta property="og:image" content="${cfg.url}/assets/img/${lang}/main.webp">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/instrument-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<script>(function(){var d=document.documentElement,o=null;try{o=localStorage.getItem('marcel.os')}catch(e){}if(o!=='mac'&&o!=='pc'){var p=String((navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||navigator.userAgent||'').toLowerCase();o=/mac|iphone|ipad|ipod/.test(p)?'mac':'pc'}d.setAttribute('data-os',o);d.className='js';var T=window.MARCEL_THEMES=${JSON.stringify(Object.fromEntries(Object.entries(THEMES).map(([k, t]) => [k, { dark: t.dark, amb: t.amb, v: t.v }])))},h=null;try{h=localStorage.getItem('marcel.theme')}catch(e){}if(!T[h])h='nebula';d.setAttribute('data-theme',h);d.setAttribute('data-amb',T[h].amb);if(h!=='nebula'){for(var k in T[h].v)d.style.setProperty('--'+k,T[h].v[k]);d.style.colorScheme=T[h].dark?'dark':'light'}})()</script>
+</head>`;
+}
+
+function header(c, lang, page) {
+  const nav = PAGES.map(p => `<a href="${p.file === 'index.html' ? './' : p.file}"${p.id === page.id ? ' aria-current="page"' : ''}>${esc(c.site.nav[p.id])}</a>`).join('');
+  const langs = LANGS.map(l => `<a href="../${l.id}/${page.file === 'index.html' ? '' : page.file}" lang="${l.tag}" hreflang="${l.tag}" data-lang="${l.id}"${l.id === lang ? ' aria-current="true"' : ''}><span>${l.name}</span>${l.id === lang ? ICON.check : ''}</a>`).join('');
+  return `<body class="page-${page.id}">
+<canvas id="sky" aria-hidden="true"></canvas>
+<a class="skip" href="#main">${esc(c.site.skip)}</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="./">${LOGO}<span>Marcel Deck</span></a>
+    <nav class="nav" aria-label="${esc(c.site.menu)}">${nav}</nav>
+    <div class="top-end">
+      <details class="menu lang">
+        <summary aria-label="${esc(c.site.language)}">${ICON.globe}<span>${LANGS.find(l => l.id === lang).name}</span>${ICON.caret}</summary>
+        <div class="menu-list">${langs}</div>
+      </details>
+      <a class="btn ghost src" href="${cfg.repo}">${ICON.code}<span>${esc(c.site.nav.github)}</span></a>
+      <details class="menu burger">
+        <summary aria-label="${esc(c.site.menu)}">${ICON.menu}</summary>
+        <div class="menu-list">${nav}<a href="${cfg.repo}">${esc(c.site.nav.github)}</a></div>
+      </details>
+    </div>
+  </div>
+</header>`;
+}
+
+const footer = c => `<footer class="foot">
+  <div class="foot-in">
+    <div class="foot-brand">${LOGO}<span>Marcel Deck</span></div>
+    <p>${esc(c.site.footer.license)} ${esc(c.site.footer.local)}</p>
+    <p class="small">${esc(c.site.footer.independent)}</p>
+  </div>
+</footer>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>
+`;
+
+// ---------- Home ----------
+function home(c, lang) {
+  const h = c.home;
+  const shots = { orgs: 'theme', git: 'git', stats: 'stats' };
+  const states = h.states.items.map(s => `<li class="state" data-s="${s.state}"><div class="pane" aria-hidden="true"><span class="orb"></span><i></i><i></i><i></i></div><h3>${inline(s.name, c)}</h3><p>${inline(s.text, c)}</p></li>`).join('');
+  let withShot = 0;
+  const feats = h.features.map(f => `<section class="feat${shots[f.id] ? ' has-shot' + (withShot++ % 2 ? ' flip' : '') : ''}" id="${f.id}">
+    <div class="feat-text"><h2>${inline(f.title, c)}</h2><p>${inline(f.text, c)}</p><ul class="ticks">${f.points.map(p => `<li>${ICON.check}<span>${inline(p, c)}</span></li>`).join('')}</ul></div>
+    ${shots[f.id] ? shot(shots[f.id], f.shotAlt, lang) : ''}
+  </section>`).join('\n');
+  return `<main id="main">
+<section class="hero">
+  <div class="hero-text">
+    <h1>${inline(h.hero.headline, c)}</h1>
+    <p class="lead">${inline(h.hero.lead, c)}</p>
+    <div class="cta"><a class="btn accent" href="install.html">${esc(h.hero.install)}</a><a class="btn ghost" href="${cfg.repo}">${ICON.code}<span>${esc(h.hero.source)}</span></a></div>
+  </div>
+  ${shot('main', h.hero.shotAlt, lang, true)}
+</section>
+<section class="states">
+  <h2>${inline(h.states.title, c)}</h2>
+  <ul class="state-list">${states}</ul>
+  <p class="jump">${inline(h.states.jump, c)}</p>
+</section>
+${play(c, lang)}
+${feats}
+<section class="quick" id="quick">
+  <h2>${inline(h.quick.title, c)}</h2>
+  <p>${inline(h.quick.text, c)}</p>
+  <div class="quick-grid">
+    <div><h3>${esc(h.quick.docker)}</h3>${codeBlock('git clone {repo}.git\ncd marcel-deck && cp .env.example .env\ndocker compose up -d', c)}</div>
+    <div><h3>${esc(h.quick.native)}</h3>${codeBlock('git clone {repo}.git\ncd marcel-deck\n./start-native.sh', c)}</div>
+  </div>
+  <p>${inline(h.quick.then, c)}</p>
+  <a class="more" href="install.html"><span>${esc(h.quick.more)}</span>${ICON.arrow}</a>
+</section>
+<section class="open">
+  <h2>${inline(h.open.title, c)}</h2>
+  <ul class="open-list">${h.open.items.map(i => `<li><h3>${inline(i.name, c)}</h3><p>${inline(i.text, c)}</p></li>`).join('')}</ul>
+</section>
+</main>`;
+}
+
+// The visitor tries the themes and the sounds of the app.
+function play(c, lang) {
+  const g = fr => esc(gloss(lang, fr)), st = c.home.states.items, listen = name => esc(gloss(lang, 'Écouter : {name}').replace('{name}', name));
+  const speaker = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500H4zM15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/></svg>';
+  const themes = Object.entries(THEMES).map(([k, t]) => `<button type="button" class="chip" data-theme-pick="${k}" aria-pressed="false" style="--sw-bg:${t.v.bg};--sw-a:${t.v.accent};--sw-b:${t.v.accent2}"><i class="sw"></i><span>${g(t.name)}</span></button>`).join('');
+  const packs = Object.entries(PACKS).map(([k, [name, bars]]) => `<button type="button" class="chip" data-pack="${k}" aria-pressed="false" aria-label="${listen(gloss(lang, name))}"><span class="bars" aria-hidden="true">${bars.map(b => `<i style="--h:${b}"></i>`).join('')}</span><span>${g(name)}</span></button>`).join('');
+  const events = Object.entries(EVENTS).map(([k, fr]) => `<button type="button" class="ev" data-ev="${k}">${speaker}<span>${g(fr)}</span></button>`).join('');
+  return `<section class="play" id="play">
+  <div class="play-text">
+    <h2>${inline(c.home.play.title, c)}</h2>
+    <p>${inline(c.home.play.text, c)}</p>
+    <div class="pick" role="group" aria-labelledby="pick-theme"><h3 id="pick-theme">${g('Thème')}</h3><div class="chips">${themes}</div></div>
+    <div class="pick" role="group" aria-labelledby="pick-sound"><h3 id="pick-sound">${g('Style de son')}</h3><div class="chips">${packs}</div></div>
+    <p class="play-note">${inline(c.home.play.note, c)}</p>
+  </div>
+  <div class="demo" data-s="run" data-run="${esc(st[0].name)}" data-wait="${esc(st[1].name)}" data-done="${esc(st[2].name)}" data-err="${g('Une session a échoué')}">
+    <div class="demo-pane">
+      <div class="demo-h"><span class="orb"></span><b>api-service</b><span class="demo-st" role="status">${esc(st[0].name)}</span></div>
+      <div class="demo-b" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="events">${events}</div>
+  </div>
+</section>`;
+}
+
+// ---------- Documentation page ----------
+function doc(c, lang, page) {
+  const d = c[page.id];
+  const i = PAGES.findIndex(p => p.id === page.id);
+  const next = PAGES[i + 1];
+  return `<div class="doc">
+<nav class="toc" aria-label="${esc(c.site.onThisPage)}"><h2>${esc(c.site.onThisPage)}</h2><ul>${d.sections.map(s => `<li><a href="#${s.id}">${inline(s.title, c)}</a></li>`).join('')}</ul></nav>
+<main id="main" class="doc-body">
+  <h1>${inline(d.title, c)}</h1>
+  <p class="lead">${inline(d.lead, c)}</p>
+  ${d.sections.map(s => `<section id="${s.id}"><h2><a href="#${s.id}">${inline(s.title, c)}</a></h2>${s.blocks.map(b => block(b, c, lang)).join('\n')}</section>`).join('\n')}
+  ${next ? `<a class="next" href="${next.file}"><small>${esc(c.site.next)}</small><span>${esc(c.site.nav[next.id])}${ICON.arrow}</span></a>` : ''}
+</main>
+</div>`;
+}
+
+// ---------- Write ----------
+fs.rmSync(OUT, { recursive: true, force: true });
+fs.mkdirSync(OUT, { recursive: true });
+fs.cpSync(path.join(ROOT, 'assets'), path.join(OUT, 'assets'), { recursive: true });
+fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
+
+let count = 0;
+for (const L of LANGS) {
+  const c = L.id === 'fr' ? FR : merge(EN, readContent(L.id));
+  fs.mkdirSync(path.join(OUT, L.id), { recursive: true });
+  for (const page of PAGES) {
+    const title = page.id === 'home' ? c.home.title : `${c[page.id].title} | Marcel Deck`;
+    const description = page.id === 'home' ? c.site.description : c[page.id].lead;
+    const body = page.id === 'home' ? home(c, L.id) : doc(c, L.id, page);
+    fs.writeFileSync(path.join(OUT, L.id, page.file), head(c, L.id, page, title, description) + '\n' + header(c, L.id, page) + '\n' + body + '\n' + footer(c));
+    count++;
+  }
+}
+
+// The root page sends the visitor to their language: the one they chose before, else the browser's.
+fs.writeFileSync(path.join(OUT, 'index.html'), `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marcel Deck</title>
+<meta name="description" content="${esc(EN.site.description)}">
+<link rel="canonical" href="${cfg.url}/en/">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>(function(){var ok=${JSON.stringify(LANGS.map(l => l.id))},l=null;try{l=localStorage.getItem('marcel.lang')}catch(e){}if(ok.indexOf(l)<0){l=null;var n=navigator.languages||[navigator.language||''];for(var i=0;i<n.length&&!l;i++){var s=String(n[i]).toLowerCase().slice(0,2);if(ok.indexOf(s)>=0)l=s}}location.replace((l||'en')+'/')})()</script>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0f24;color:#e7e9ff;font:16px/1.6 system-ui,sans-serif}a{color:#a68bff}ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;max-width:420px}</style>
+</head>
+<body>
+<noscript><ul>${LANGS.map(l => `<li><a href="${l.id}/" lang="${l.tag}">${l.name}</a></li>`).join('')}</ul></noscript>
+</body>
+</html>
+`);
+console.log(`${count} pages in ${LANGS.length} languages -> ${path.relative(process.cwd(), OUT) || OUT}`);
