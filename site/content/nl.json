@@ -95,22 +95,23 @@
   },
   "install": {
     "title": "Installatie",
-    "lead": "Je kunt Marcel Deck op twee manieren installeren: met Docker of direct op je machine. De code is dezelfde. Kies wat bij je tools past.",
+    "lead": "Je kunt Marcel Deck op drie manieren installeren: met Docker, direct op je machine of als desktop-app. De code is dezelfde. Kies wat bij je tools past.",
     "sections": [
       {
         "id": "choose",
         "title": "Een modus kiezen",
         "blocks": [
           { "table": {
-            "head": ["", "Zonder Docker (native)", "Met Docker"],
+            "head": ["", "Zonder Docker (native)", "Met Docker", "Desktop-app"],
             "rows": [
-              ["Tools van Claude Code", "Alle tools van je machine", "De tools van de Linux-image"],
-              ["Verbinding via Claude-account", "Automatisch: die van `claude`", "Een token van `claude setup-token`"],
-              ["MCP-servers uit `~/.claude.json`", "Ja", "Nee: gebruik `.mcp.json` in het project"],
-              ["Isolatie van je machine", "Nee", "Ja"]
+              ["Tools van Claude Code", "Alle tools van je machine", "De tools van de Linux-image", "Alle tools van je machine"],
+              ["Verbinding via Claude-account", "Automatisch: die van `claude`", "Een token van `claude setup-token`", "Automatisch: die van `claude`"],
+              ["MCP-servers uit `~/.claude.json`", "Ja", "Nee: gebruik `.mcp.json` in het project", "Ja"],
+              ["Isolatie van je machine", "Nee", "Ja", "Nee"],
+              ["Eerst installeren", "Node.js 22, git en Claude Code", "Docker", "Git"]
             ]
           } },
-          { "p": "De native modus houdt al je tools beschikbaar. De Docker-modus isoleert het deck: Claude ziet alleen je projecten en je map `~/.claude`." }
+          { "p": "De native modus houdt al je tools beschikbaar. De Docker-modus isoleert het deck: Claude ziet alleen je projecten en je map `~/.claude`. De desktop-app is de native modus in een eigen venster: de app bevat Node.js en Claude Code." }
         ]
       },
       {
@@ -149,6 +150,24 @@
           { "p": "Voor een andere projectenmap:" },
           { "code": "$env:WORKSPACE = \"C:\\code\"\n.\\start-native.ps1" },
           { "p": "Open daarna `http://localhost:3737`." }
+        ]
+      },
+      {
+        "id": "desktop",
+        "title": "De desktop-app installeren",
+        "blocks": [
+          { "p": "De desktop-app is er voor macOS, Windows en Linux. De app bevat Node.js, de server en Claude Code: hij is ongeveer 700 MB groot." },
+          { "note": "De app is een previewversie. Hij is nog niet ondertekend en werkt zichzelf niet bij. Voorlopig bouw je hem zelf vanuit de code." },
+          { "p": "Je hebt Node.js 22 of nieuwer, Rust en de systeemafhankelijkheden van Tauri nodig." },
+          { "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build" },
+          { "p": "De installatieprogramma's staan in `desktop/src-tauri/target/release/bundle/`." },
+          { "ul": [
+            "**Het venster sluiten**: de app blijft actief achter zijn pictogram, in de menubalk of in het systeemvak. De sessies lopen door.",
+            "**Afsluiten**: de app stopt de server en alle sessies.",
+            "**Gegevens**: de app gebruikt de map `~/.marcel-deck`, net als de native modus. Er draait er maar één van de twee tegelijk.",
+            "**Logboek**: `~/.marcel-deck/logs/desktop.log`."
+          ] },
+          { "p": "Bij de eerste start blokkeert macOS een app die niet is ondertekend. Klik met de rechtermuisknop op de app en kies “Open”. Windows toont een SmartScreen-waarschuwing." }
         ]
       },
       {
@@ -213,7 +232,8 @@
           { "p": "Elke organisatie heeft:" },
           { "ul": ["een eigen projectenmap;", "een eigen verbinding met Claude;", "een eigen thema en meldingsgeluid;", "eigen werkruimtes, indelingen en sessies."] },
           { "p": "Klik rechtsboven op het tandwiel om de instellingen van een organisatie te openen." },
-          { "note": "Wil je een volledige scheiding, geef de organisatie dan een eigen Claude-configuratiemap, in het tabblad Algemeen. Ze krijgt dan eigen skills, plugins, instellingen en geschiedenis." }
+          { "note": "Wil je een volledige scheiding, geef de organisatie dan een eigen Claude-configuratiemap, in het tabblad Algemeen. Ze krijgt dan eigen skills, plugins, instellingen en geschiedenis." },
+          { "p": "De instelling “Code-editor” bepaalt welke app de knoppen “Openen in code-editor” openen: VS Code, Cursor of een andere editor. Typ voor een andere editor de link ervan, bijvoorbeeld `zed://file/{path}:{line}`." }
         ]
       },
       {
@@ -273,7 +293,8 @@
           { "ul": [
             "Het deck slaat tokens en sleutels onversleuteld op, in een bestand in zijn gegevensmap dat alleen jij kunt lezen.",
             "Gebruik zonder Docker de modus “Alles toestaan” alleen voor een project zonder risico.",
-            "Met Docker ziet Claude alleen `PROJECTS_DIR` en je map `~/.claude`."
+            "Met Docker ziet Claude alleen `PROJECTS_DIR` en je map `~/.claude`.",
+            "Het deck reageert alleen op de adressen `localhost`, `127.0.0.1` en `[::1]`. Staat het deck achter een reverse proxy met een eigen naam, zet die naam dan in de variabele `ALLOWED_HOSTS`."
           ] }
         ]
       }
@@ -352,6 +373,33 @@
         ]
       },
       {
+        "id": "files",
+        "title": "Bestanden en editor",
+        "blocks": [
+          { "p": "Elke sessie heeft een lichte bestandseditor. Druk op [[alt+E]] of klik op het codepictogram in de kop van het paneel." },
+          { "ul": [
+            "**Bestandenlijst**: de lijst toont de map van de sessie. De mappen `.git` en `node_modules` zijn verborgen. Een letter markeert elk gewijzigd bestand.",
+            "**Opslaan**: [[mod+S]] slaat het geopende bestand op.",
+            "**Bestand gewijzigd op de schijf**: de editor laadt het bestand opnieuw. Heb je niet-opgeslagen wijzigingen, dan kies je tussen jouw versie en de versie op de schijf.",
+            "**Beperkingen**: de editor opent tekstbestanden van hoogstens 1 MB. Hij opent geen bestanden buiten de map van de sessie."
+          ] },
+          { "p": "De knop “Openen in code-editor” opent de map of het bestand in VS Code, Cursor of een andere editor. De knop staat in de kop van het paneel, in de editor van het deck en bij elk bestand in de weergave van wijzigingen." }
+        ]
+      },
+      {
+        "id": "terminal",
+        "title": "Terminal",
+        "blocks": [
+          { "p": "Elke sessie heeft een terminal, geopend in de map van de sessie. Druk op [[alt+T]] of klik op het terminalpictogram in de kop van het paneel." },
+          { "ul": [
+            "**Hoogte**: sleep de greep boven de terminal. Een knop vergroot de terminal tot het hele paneel.",
+            "**Levensduur**: de terminal blijft draaien als je hem verbergt of de pagina opnieuw laadt. Hij stopt samen met de sessie of het deck.",
+            "**Kleuren**: de terminal neemt het thema van de organisatie over."
+          ] },
+          { "note": "Deze terminal is van jou: Claude houdt zijn eigen tool om opdrachten uit te voeren. Met Docker opent de terminal in de container, niet op je machine." }
+        ]
+      },
+      {
         "id": "stats",
         "title": "Statistieken en uitgaven",
         "blocks": [
@@ -382,6 +430,9 @@
               ["[[alt+N]]", "Nieuwe sessie"],
               ["[[alt+S]]", "Statistieken en uitgaven"],
               ["[[alt+G]]", "De git-wijzigingen van de actieve sessie bekijken"],
+              ["[[alt+E]]", "De bestandseditor van de actieve sessie openen of sluiten"],
+              ["[[alt+T]]", "De terminal van de actieve sessie openen of verbergen"],
+              ["[[mod+S]]", "Het geopende bestand in de editor opslaan"],
               ["[[enter]]", "Het bericht verzenden"],
               ["[[shift+enter]]", "Nieuwe regel in het bericht"],
               ["[[esc]]", "Claude stoppen in het actieve paneel"]
@@ -396,7 +447,8 @@
           { "ul": [
             "Het deck kan nog geen afbeeldingen of bestanden meesturen in berichten.",
             "Tools die alleen in de desktopapp van Claude zitten, zijn niet beschikbaar: ingebouwde browser, computerbesturing, artifacts.",
-            "Met Docker moet elke projectenmap onder `PROJECTS_DIR` staan."
+            "Met Docker moet elke projectenmap onder `PROJECTS_DIR` staan.",
+            "De desktop-app is een previewversie: hij is niet ondertekend en werkt zichzelf niet bij."
           ] }
         ]
       }

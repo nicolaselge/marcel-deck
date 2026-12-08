@@ -1,0 +1,575 @@
+//! Marcel Deck desktop app.
+//!
+//! This side only launches, shows and stops: it starts the same Node.js server as the Docker and
+//! native modes (server/server.mjs), shows its interface in a window, keeps a tray icon while the
+//! window is closed, and stops the server with every Claude Code process when the app quits.
+
+mod i18n;
+mod server;
+
+use std::{
+    collections::{HashMap, VecDeque},
+    ffi::OsString,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use serde::Serialize;
+use tauri::{
+    menu::{MenuBuilder, MenuItemBuilder},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_opener::OpenerExt;
+
+use server::{Event, Log, Server, Tail};
+
+const WINDOW: &str = "main";
+/// Time the server gets to print its "ready" line, then to answer /api/health.
+const START_TIMEOUT: Duration = Duration::from_secs(60);
+const HEALTH_TIMEOUT: Duration = Duration::from_secs(15);
+/// Time the server gets to stop its turns before everything is killed (server.mjs gives up after 5 s).
+const STOP_GRACE: Duration = Duration::from_secs(6);
+
+/// Links the interface may open outside the app: the web, mail, and code editors
+/// ("vscode://file/…", "cursor://…", "zed://…"). Everything else is refused, `file:` included.
+/// `MARCEL_DECK_OPEN_SCHEMES` (a list, in the environment of the login shell) adds schemes for an
+/// editor that is not here, without a new build.
+const OPEN_SCHEMES: &[&str] = &[
+    "http", "https", "mailto",
+    // VS Code and its forks
+    "vscode", "vscode-insiders", "vscodium", "cursor", "windsurf", "positron", "trae", "kiro", "antigravity", "void",
+    // Others
+    "zed", "sublime", "subl", "txmt", "nova", "bbedit", "xcode", "fleet",
+    // JetBrains
+    "jetbrains", "idea", "webstorm", "pycharm", "phpstorm", "goland", "rubymine", "clion", "rider", "rustrover", "datagrip", "appcode", "android-studio",
+];
+
+#[derive(Clone, Serialize)]
+#[serde(tag = "phase", rename_all = "lowercase")]
+enum Phase {
+    Starting,
+    Ready { port: u16 },
+    /// `after_start`: the server ran, then stopped by itself.
+    Failed { detail: String, after_start: bool },
+    /// Another server owns the data folder. `port` is 0 while that one is still starting.
+    Locked { port: u16, mode: String },
+}
+
+struct Deck {
+    strings: &'static i18n::Strings,
+    phase: Mutex<Phase>,
+    server: Mutex<Option<Arc<Server>>>,
+    /// One start at a time.
+    launching: AtomicBool,
+    quitting: AtomicBool,
+    has_tray: AtomicBool,
+    /// Address of the app's own start-up page, to come back to it when the server stops.
+    startup_url: Mutex<Option<Url>>,
+    /// Local ports the window may show: our server, or the server that owns the data folder.
+    ports: Mutex<Vec<u16>>,
+    /// Link schemes the user added with `MARCEL_DECK_OPEN_SCHEMES`.
+    extra_schemes: Mutex<Vec<String>>,
+    log: Arc<Log>,
+    tail: Tail,
+    data_dir: PathBuf,
+}
+
+impl Deck {
+    fn set_phase(&self, phase: Phase) {
+        *self.phase.lock().unwrap() = phase;
+    }
+
+    fn stop_server(&self) {
+        self.quitting.store(true, Ordering::SeqCst);
+        if let Some(server) = self.server.lock().unwrap().take() {
+            self.log.line("stopping the server");
+            server.stop(STOP_GRACE);
+        }
+    }
+}
+
+// ---------- Paths and environment ----------
+
+/// Windows: `\\?\C:\…` paths confuse Node.js. Give the plain form.
+fn plain(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let s = path.to_string_lossy();
+        if let Some(rest) = s.strip_prefix(r"\\?\") {
+            if !rest.starts_with("UNC\\") {
+                return PathBuf::from(rest.to_string());
+            }
+        }
+    }
+    path
+}
+
+/// The data folder: the same as the native mode, so sessions and settings are shared.
+/// `MARCEL_DECK_DATA_DIR` chooses another one (tests, a second profile).
+fn data_dir(home: &Path) -> PathBuf {
+    if let Some(dir) = std::env::var_os("MARCEL_DECK_DATA_DIR").filter(|v| !v.is_empty()) {
+        return PathBuf::from(dir);
+    }
+    // Same rule as server.mjs: the folder of the project's first name is used when it is the only one.
+    let (current, legacy) = (home.join(".marcel-deck"), home.join(".claude-deck"));
+    if !current.exists() && legacy.exists() {
+        legacy
+    } else {
+        current
+    }
+}
+
+struct Paths {
+    node: PathBuf,
+    script: PathBuf,
+    web: PathBuf,
+}
+
+fn bundle_paths(app: &AppHandle) -> Result<Paths, String> {
+    // Tauri puts the `externalBin` program next to the app's own executable, without the target suffix.
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let node = plain(exe.parent().unwrap_or(Path::new(".")).join(if cfg!(windows) { "marcel-deck-node.exe" } else { "marcel-deck-node" }));
+    let res = plain(app.path().resource_dir().map_err(|e| e.to_string())?);
+    let paths = Paths { node, script: res.join("server").join("server.mjs"), web: res.join("web") };
+    for p in [&paths.node, &paths.script, &paths.web] {
+        if !p.exists() {
+            return Err(format!("Missing from the app bundle: {}", p.display()));
+        }
+    }
+    Ok(paths)
+}
+
+fn server_env(app: &AppHandle, paths: &Paths) -> HashMap<OsString, OsString> {
+    let deck = app.state::<Deck>();
+    let mut env: HashMap<OsString, OsString> = std::env::vars_os().collect();
+    #[cfg(unix)]
+    if let Some(shell) = server::login_shell_env(&paths.node, &deck.log) {
+        env.extend(shell.into_iter().map(|(k, v)| (k.into(), v.into())));
+    }
+    if let Some(list) = env.get(&OsString::from("MARCEL_DECK_OPEN_SCHEMES")) {
+        let ok = |s: &&str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c)) && !["file", "javascript", "data", "blob", "about"].contains(s);
+        *deck.extra_schemes.lock().unwrap() = list.to_string_lossy().to_ascii_lowercase().split([',', ' ']).filter(ok).map(String::from).collect();
+    }
+    // The server of the app is local only, on a port the system chooses.
+    env.remove(&OsString::from("ALLOWED_HOSTS"));
+    env.insert("PORT".into(), "0".into());
+    env.insert("HOST".into(), "127.0.0.1".into());
+    env.insert("DECK_RUNTIME".into(), "desktop".into());
+    env.insert("DATA_DIR".into(), deck.data_dir.clone().into());
+    env.insert("PUBLIC_DIR".into(), paths.web.clone().into());
+    // Default projects folder of a first start. Later the folder of each organization is in the settings.
+    if env.get(&OsString::from("WORKSPACE")).map(|v| v.is_empty()).unwrap_or(true) {
+        let docs = app.path().document_dir().or_else(|_| app.path().home_dir()).unwrap_or_else(|_| PathBuf::from("."));
+        env.insert("WORKSPACE".into(), docs.into());
+    }
+    env
+}
+
+// ---------- Start and watch the server ----------
+
+fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
+    app.get_webview_window(WINDOW)
+}
+
+fn show_window(app: &AppHandle) {
+    if let Some(w) = main_window(app) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+fn local_url(port: u16) -> Url {
+    Url::parse(&format!("http://127.0.0.1:{port}/")).expect("valid local url")
+}
+
+fn launch(app: &AppHandle) {
+    let deck = app.state::<Deck>();
+    if deck.launching.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    deck.set_phase(Phase::Starting);
+    let app = app.clone();
+    thread::spawn(move || {
+        supervise(&app);
+        app.state::<Deck>().launching.store(false, Ordering::SeqCst);
+    });
+}
+
+/// Runs for the whole life of one server process.
+fn supervise(app: &AppHandle) {
+    let deck = app.state::<Deck>();
+    let fail = |detail: String, after_start: bool| {
+        deck.log.line(&format!("failed: {detail}"));
+        deck.set_phase(Phase::Failed { detail, after_start });
+    };
+    let tail_text = || deck.tail.lock().unwrap().iter().cloned().collect::<Vec<_>>().join("\n");
+
+    let paths = match bundle_paths(app) {
+        Ok(p) => p,
+        Err(e) => return fail(e, false),
+    };
+    deck.tail.lock().unwrap().clear();
+    let env = server_env(app, &paths);
+    let (server, events) = match Server::spawn(&paths.node, &paths.script, &env, deck.log.clone(), deck.tail.clone()) {
+        Ok(s) => s,
+        Err(e) => return fail(format!("{}: {e}", paths.node.display()), false),
+    };
+    *deck.server.lock().unwrap() = Some(server.clone());
+    if deck.quitting.load(Ordering::SeqCst) {
+        // The user quit during the start: `stop_server` may have run before the line above.
+        return deck.stop_server();
+    }
+
+    let started = Instant::now();
+    let mut locked: Option<serde_json::Value> = None;
+    let mut ready = false;
+    loop {
+        // Before "ready" the wait has a limit; after it, the loop sleeps until the server ends.
+        let event = if ready {
+            events.recv().ok()
+        } else {
+            match events.recv_timeout(START_TIMEOUT.saturating_sub(started.elapsed())) {
+                Ok(e) => Some(e),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => None,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    server.stop(Duration::from_secs(1));
+                    deck.server.lock().unwrap().take();
+                    return fail(format!("{}\n\n{}", deck.strings.timeout, tail_text()), false);
+                }
+            }
+        };
+        match event {
+            Some(Event::Ready { port }) => {
+                if !server::wait_health(port, HEALTH_TIMEOUT) {
+                    server.stop(Duration::from_secs(1));
+                    deck.server.lock().unwrap().take();
+                    return fail(format!("{}\n\n{}", deck.strings.timeout, tail_text()), false);
+                }
+                ready = true;
+                deck.log.line(&format!("server ready on port {port}"));
+                *deck.ports.lock().unwrap() = vec![port];
+                deck.set_phase(Phase::Ready { port });
+                if let Some(w) = main_window(app) {
+                    let _ = w.navigate(local_url(port));
+                }
+            }
+            Some(Event::Locked(info)) => locked = Some(info),
+            Some(Event::Exited(code)) => {
+                deck.server.lock().unwrap().take();
+                if deck.quitting.load(Ordering::SeqCst) {
+                    return;
+                }
+                match locked {
+                    Some(info) if code == Some(server::LOCK_EXIT_CODE) => {
+                        let port = info["port"].as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(0);
+                        let mode = info["runtime"].as_str().unwrap_or("native").to_string();
+                        deck.log.line(&format!("the data folder belongs to another server ({mode}, port {port})"));
+                        deck.set_phase(Phase::Locked { port, mode });
+                    }
+                    _ => fail(tail_text(), ready),
+                }
+                if ready {
+                    // The interface is gone: come back to the app's own page, which shows the error.
+                    if let (Some(w), Some(url)) = (main_window(app), deck.startup_url.lock().unwrap().clone()) {
+                        let _ = w.navigate(url);
+                    }
+                    show_window(app);
+                }
+                return;
+            }
+            None => return,
+        }
+    }
+}
+
+// ---------- Commands of the start-up page (local content) ----------
+
+#[tauri::command]
+fn startup_state(deck: State<Deck>) -> serde_json::Value {
+    let mut v = serde_json::to_value(&*deck.phase.lock().unwrap()).unwrap_or_default();
+    v["strings"] = serde_json::to_value(deck.strings).unwrap_or_default();
+    v["log"] = deck.log.path.to_string_lossy().into();
+    v
+}
+
+#[tauri::command]
+fn startup_retry(app: AppHandle) {
+    launch(&app);
+}
+
+/// Shows the server that already owns the data folder in this window.
+#[tauri::command]
+fn startup_open_existing(app: AppHandle, deck: State<Deck>) -> Result<(), String> {
+    let Phase::Locked { port, .. } = deck.phase.lock().unwrap().clone() else { return Err("no other server".into()) };
+    if port == 0 {
+        return Err("the other server has no port yet".into());
+    }
+    *deck.ports.lock().unwrap() = vec![port];
+    main_window(&app).ok_or("no window")?.navigate(local_url(port)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn app_quit(app: AppHandle) {
+    app.exit(0);
+}
+
+// ---------- Commands of the deck interface (http://127.0.0.1:<port>, see web/desktop.js) ----------
+
+#[tauri::command]
+fn desktop_hello(app: AppHandle, deck: State<Deck>) -> serde_json::Value {
+    deck.log.line("interface connected");
+    let schemes: Vec<String> = OPEN_SCHEMES.iter().map(|s| s.to_string()).chain(deck.extra_schemes.lock().unwrap().iter().cloned()).collect();
+    serde_json::json!({ "version": app.package_info().version.to_string(), "os": std::env::consts::OS, "schemes": schemes })
+}
+
+/// Shows a system notification, but only when the user does not look at the deck: the window is
+/// closed (the app is behind its tray icon), minimized, or not the front window. The native side
+/// decides, because the web engines do not report a hidden window in the same way.
+/// Returns whether the notification was sent.
+#[tauri::command]
+fn desktop_notify(app: AppHandle, window: WebviewWindow, title: String, body: Option<String>) -> Result<bool, String> {
+    if window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false) && !window.is_minimized().unwrap_or(false) {
+        return Ok(false);
+    }
+    let clip = |s: &str, n: usize| s.chars().take(n).collect::<String>();
+    let mut n = app.notification().builder().title(clip(&title, 200));
+    if let Some(body) = body.as_deref().filter(|b| !b.is_empty()) {
+        n = n.body(clip(body, 500));
+    }
+    n.show().map(|_| true).map_err(|e| e.to_string())
+}
+
+fn scheme_allowed(deck: &Deck, url: &Url) -> bool {
+    OPEN_SCHEMES.contains(&url.scheme()) || deck.extra_schemes.lock().unwrap().iter().any(|s| s == url.scheme())
+}
+
+#[tauri::command]
+fn desktop_open(app: AppHandle, deck: State<Deck>, url: String) -> Result<(), String> {
+    let parsed = Url::parse(&url).map_err(|e| e.to_string())?;
+    if !scheme_allowed(&deck, &parsed) {
+        deck.log.line(&format!("refused to open a \"{}:\" link", parsed.scheme()));
+        return Err(format!("Links of type \"{}:\" are not opened by the app.", parsed.scheme()));
+    }
+    app.opener().open_url(parsed.as_str(), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// The system's folder chooser. Returns the chosen folder, or nothing when the user cancels.
+#[tauri::command]
+async fn desktop_pick_folder(app: AppHandle, window: WebviewWindow, start: Option<String>) -> Option<String> {
+    let title = app.state::<Deck>().strings.pick_folder;
+    let mut dialog = app.dialog().file().set_title(title).set_parent(&window);
+    if let Some(dir) = start.map(PathBuf::from).filter(|p| p.is_dir()) {
+        dialog = dialog.set_directory(dir);
+    }
+    dialog.blocking_pick_folder().and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().into_owned())
+}
+
+// ---------- Window, tray, life cycle ----------
+
+/// The window shows the app's own page and the local server, nothing else.
+/// A web link that tries to load inside the window opens in the browser instead.
+fn navigation_allowed(app: &AppHandle, url: &Url) -> bool {
+    let local_host = matches!(url.host_str(), Some("127.0.0.1"));
+    let ok = match url.scheme() {
+        "tauri" | "about" | "blob" | "data" => true,
+        "http" | "https" if url.host_str() == Some("tauri.localhost") => true,
+        "http" if local_host => app.state::<Deck>().ports.lock().unwrap().contains(&url.port_or_known_default().unwrap_or(0)),
+        _ => false,
+    };
+    if !ok && matches!(url.scheme(), "http" | "https" | "mailto") && !local_host {
+        let _ = app.opener().open_url(url.as_str(), None::<&str>);
+    }
+    ok
+}
+
+fn build_window(app: &AppHandle) -> tauri::Result<()> {
+    let nav = app.clone();
+    let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("index.html".into()))
+        .title("Marcel Deck")
+        .inner_size(1360.0, 860.0)
+        .min_inner_size(420.0, 320.0)
+        .background_color(tauri::window::Color(13, 15, 36, 255))
+        .on_navigation(move |url| navigation_allowed(&nav, url))
+        .build()?;
+    *app.state::<Deck>().startup_url.lock().unwrap() = window.url().ok();
+    // Closing the window keeps the app (and the sessions) alive behind the tray icon.
+    let (handle, w) = (app.clone(), window.clone());
+    window.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            if handle.state::<Deck>().has_tray.load(Ordering::SeqCst) {
+                api.prevent_close();
+                let _ = w.hide();
+            } else {
+                // No tray icon on this desktop: a hidden app could not be opened again.
+                handle.exit(0);
+            }
+        }
+    });
+    Ok(())
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let s = app.state::<Deck>().strings;
+    let mut menu = MenuBuilder::new(app).item(&MenuItemBuilder::with_id("open", s.tray_open).build(app)?);
+    #[cfg(feature = "updater")]
+    {
+        menu = menu.item(&MenuItemBuilder::with_id("update", s.tray_update).build(app)?);
+    }
+    menu = menu.separator().item(&MenuItemBuilder::with_id("quit", s.tray_quit).build(app)?);
+    let mut tray = TrayIconBuilder::with_id("main")
+        .tooltip("Marcel Deck")
+        .menu(&menu.build()?)
+        // A click shows the window; the menu is on the secondary click (Linux shows the menu on any click).
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show_window(app),
+            "quit" => app.exit(0),
+            #[cfg(feature = "updater")]
+            "update" => updater::check(app.clone(), false),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                show_window(tray.app_handle());
+            }
+        });
+    // macOS: a black "template" image that the menu bar colours. Elsewhere: the app icon.
+    if cfg!(target_os = "macos") {
+        tray = tray.icon_templated(tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))?);
+    } else if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+#[cfg(feature = "updater")]
+mod updater {
+    //! Updates from the GitHub releases. Compiled only with the `updater` feature, which needs a
+    //! signing key pair and its public key in the configuration (see desktop/README.md).
+    use super::*;
+    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
+    use tauri_plugin_updater::UpdaterExt;
+
+    pub fn check(app: AppHandle, silent: bool) {
+        tauri::async_runtime::spawn(async move {
+            let s = app.state::<Deck>().strings;
+            let say = |text: &str, kind: MessageDialogKind| app.dialog().message(text).title("Marcel Deck").kind(kind).show(|_| {});
+            // The server holds files of the bundle: stop it before the installer replaces them.
+            let stopper = app.clone();
+            let updater = match app.updater_builder().on_before_exit(move || stopper.state::<Deck>().stop_server()).build() {
+                Ok(u) => u,
+                Err(e) => return app.state::<Deck>().log.line(&format!("updater: {e}")),
+            };
+            match updater.check().await {
+                Ok(Some(update)) => {
+                    let (asker, text) = (app.clone(), s.update_ask.replace("{version}", &update.version));
+                    let yes = tauri::async_runtime::spawn_blocking(move || {
+                        asker.dialog().message(text).title("Marcel Deck").buttons(MessageDialogButtons::OkCancel).blocking_show()
+                    })
+                    .await
+                    .unwrap_or(false);
+                    if !yes {
+                        return;
+                    }
+                    match update.download_and_install(|_, _| {}, || {}).await {
+                        Ok(()) => {
+                            app.state::<Deck>().stop_server();
+                            app.restart();
+                        }
+                        Err(e) => {
+                            app.state::<Deck>().log.line(&format!("updater: {e}"));
+                            say(s.update_failed, MessageDialogKind::Error);
+                        }
+                    }
+                }
+                Ok(None) if !silent => say(s.update_none, MessageDialogKind::Info),
+                Ok(None) => {}
+                Err(e) => {
+                    app.state::<Deck>().log.line(&format!("updater: {e}"));
+                    if !silent {
+                        say(s.update_failed, MessageDialogKind::Error);
+                    }
+                }
+            }
+        });
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let mut builder = tauri::Builder::default()
+        // First plugin: a second launch only shows the window of the first one.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init());
+    #[cfg(feature = "updater")]
+    {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder = builder
+        .invoke_handler(tauri::generate_handler![
+            startup_state,
+            startup_retry,
+            startup_open_existing,
+            app_quit,
+            desktop_hello,
+            desktop_notify,
+            desktop_open,
+            desktop_pick_folder
+        ])
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let home = app.path().home_dir().unwrap_or_else(|_| PathBuf::from("."));
+            let data_dir = data_dir(&home);
+            let log = Arc::new(Log::open(data_dir.join("logs").join("desktop.log")));
+            log.line(&format!("Marcel Deck {} starts, data folder {}", app.package_info().version, data_dir.display()));
+            app.manage(Deck {
+                strings: i18n::system(),
+                phase: Mutex::new(Phase::Starting),
+                server: Mutex::new(None),
+                launching: AtomicBool::new(false),
+                quitting: AtomicBool::new(false),
+                has_tray: AtomicBool::new(false),
+                startup_url: Mutex::new(None),
+                ports: Mutex::new(Vec::new()),
+                extra_schemes: Mutex::new(Vec::new()),
+                log: log.clone(),
+                tail: Arc::new(Mutex::new(VecDeque::new())),
+                data_dir,
+            });
+            match build_tray(&handle) {
+                Ok(()) => app.state::<Deck>().has_tray.store(true, Ordering::SeqCst),
+                Err(e) => log.line(&format!("no tray icon: {e}")),
+            }
+            build_window(&handle)?;
+            launch(&handle);
+            #[cfg(feature = "updater")]
+            updater::check(handle.clone(), true);
+            Ok(())
+        });
+    let app = builder.build(tauri::generate_context!()).expect("error while building the Marcel Deck app");
+    app.run(|app, event| match event {
+        // macOS: a click on the Dock icon while the window is hidden.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show_window(app),
+        // No code = "the last window closed". The app lives in the tray: stay.
+        RunEvent::ExitRequested { code: None, api, .. } => {
+            if app.state::<Deck>().has_tray.load(Ordering::SeqCst) {
+                api.prevent_exit();
+            }
+        }
+        RunEvent::Exit => app.state::<Deck>().stop_server(),
+        _ => {}
+    });
+}

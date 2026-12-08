@@ -152,7 +152,7 @@
   },
   "install": {
     "title": "Installazione",
-    "lead": "Marcel Deck si installa in due modi: con Docker o direttamente sul computer. Il codice è lo stesso. Scegli in base ai tuoi strumenti.",
+    "lead": "Marcel Deck si installa in tre modi: con Docker, direttamente sul computer o come app desktop. Il codice è lo stesso. Scegli in base ai tuoi strumenti.",
     "sections": [
       {
         "id": "choose",
@@ -163,34 +163,45 @@
               "head": [
                 "",
                 "Senza Docker (nativo)",
-                "Con Docker"
+                "Con Docker",
+                "App desktop"
               ],
               "rows": [
                 [
                   "Strumenti di Claude Code",
                   "Tutti gli strumenti del tuo computer",
-                  "Gli strumenti dell'immagine Linux"
+                  "Gli strumenti dell'immagine Linux",
+                  "Tutti gli strumenti del tuo computer"
                 ],
                 [
                   "Connessione con account Claude",
                   "Automatica: quella di `claude`",
-                  "Un token `claude setup-token`"
+                  "Un token `claude setup-token`",
+                  "Automatica: quella di `claude`"
                 ],
                 [
                   "Server MCP di `~/.claude.json`",
                   "Sì",
-                  "No: usa `.mcp.json` nel progetto"
+                  "No: usa `.mcp.json` nel progetto",
+                  "Sì"
                 ],
                 [
                   "Isolamento dal tuo computer",
                   "No",
-                  "Sì"
+                  "Sì",
+                  "No"
+                ],
+                [
+                  "Da installare prima",
+                  "Node.js 22, git e Claude Code",
+                  "Docker",
+                  "Git"
                 ]
               ]
             }
           },
           {
-            "p": "La modalità nativa mantiene tutti i tuoi strumenti. La modalità Docker isola il deck: Claude vede solo i tuoi progetti e la tua cartella `~/.claude`."
+            "p": "La modalità nativa mantiene tutti i tuoi strumenti. La modalità Docker isola il deck: Claude vede solo i tuoi progetti e la tua cartella `~/.claude`. L'app desktop è la modalità nativa in una finestra propria: contiene Node.js e Claude Code."
           }
         ]
       },
@@ -269,6 +280,38 @@
           },
           {
             "p": "Poi apri `http://localhost:3737`."
+          }
+        ]
+      },
+      {
+        "id": "desktop",
+        "title": "Installare l'app desktop",
+        "blocks": [
+          {
+            "p": "L'app desktop è disponibile per macOS, Windows e Linux. Contiene Node.js, il server e Claude Code: occupa circa 700 MB."
+          },
+          {
+            "note": "L'app è in anteprima. Non è ancora firmata e non si aggiorna da sola. Per ora la compili a partire dal codice."
+          },
+          {
+            "p": "Ti servono Node.js 22 o versioni successive, Rust e le dipendenze di sistema di Tauri."
+          },
+          {
+            "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build"
+          },
+          {
+            "p": "I programmi di installazione sono in `desktop/src-tauri/target/release/bundle/`."
+          },
+          {
+            "ul": [
+              "**Chiudere la finestra**: l'app resta attiva dietro la sua icona, nella barra dei menu o nell'area di notifica. Le sessioni continuano.",
+              "**Uscire**: l'app ferma il server e tutte le sessioni.",
+              "**Dati**: l'app usa la cartella `~/.marcel-deck`, come la modalità nativa. Solo una delle due è in esecuzione alla volta.",
+              "**Registro**: `~/.marcel-deck/logs/desktop.log`."
+            ]
+          },
+          {
+            "p": "Al primo avvio, macOS blocca un'app non firmata. Fai clic con il tasto destro sull'app, poi scegli “Apri”. Windows mostra un avviso di SmartScreen."
           }
         ]
       },
@@ -419,6 +462,9 @@
           },
           {
             "note": "Per una separazione completa, dai all'organizzazione una cartella di configurazione di Claude tutta sua, nella scheda Generale. Avrà così skill, plugin, impostazioni e cronologia propri."
+          },
+          {
+            "p": "L'impostazione “Editor di codice” sceglie l'applicazione che i pulsanti “Apri nell'editor di codice” aprono: VS Code, Cursor o un altro editor. Per un altro editor, scrivi il suo link, per esempio `zed://file/{path}:{line}`."
           }
         ]
       },
@@ -516,7 +562,8 @@
             "ul": [
               "Il deck salva i token e le chiavi in chiaro, in un file leggibile solo da te, nella sua cartella dei dati.",
               "Senza Docker, non usare la modalità “Consenti tutto”, tranne su un progetto senza rischi.",
-              "Con Docker, Claude vede solo `PROJECTS_DIR` e la tua cartella `~/.claude`."
+              "Con Docker, Claude vede solo `PROJECTS_DIR` e la tua cartella `~/.claude`.",
+              "Il deck risponde solo agli indirizzi `localhost`, `127.0.0.1` e `[::1]`. Dietro un reverse proxy con un nome proprio, inserisci questo nome nella variabile `ALLOWED_HOSTS`."
             ]
           }
         ]
@@ -656,6 +703,45 @@
         ]
       },
       {
+        "id": "files",
+        "title": "File ed editor",
+        "blocks": [
+          {
+            "p": "Ogni sessione ha un editor di file leggero. Premi [[alt+E]] oppure clicca sull'icona del codice nell'intestazione del pannello."
+          },
+          {
+            "ul": [
+              "**Elenco dei file**: mostra la cartella della sessione. Le cartelle `.git` e `node_modules` sono nascoste. Una lettera segnala ogni file modificato.",
+              "**Salvare**: [[mod+S]] salva il file aperto.",
+              "**File cambiato sul disco**: l'editor ricarica il file. Se hai modifiche non salvate, scegli tra la tua versione e quella sul disco.",
+              "**Limiti**: l'editor apre i file di testo fino a 1 MB. Non apre nessun file fuori dalla cartella della sessione."
+            ]
+          },
+          {
+            "p": "Il pulsante “Apri nell'editor di codice” apre la cartella o il file in VS Code, Cursor o un altro editor. Si trova nell'intestazione del pannello, nell'editor del deck e su ogni file della vista delle modifiche."
+          }
+        ]
+      },
+      {
+        "id": "terminal",
+        "title": "Terminale",
+        "blocks": [
+          {
+            "p": "Ogni sessione ha un terminale, aperto nella cartella della sessione. Premi [[alt+T]] oppure clicca sull'icona del terminale nell'intestazione del pannello."
+          },
+          {
+            "ul": [
+              "**Altezza**: trascina la maniglia sopra il terminale. Un pulsante ingrandisce il terminale a tutto il pannello.",
+              "**Durata**: il terminale resta attivo quando lo nascondi o quando ricarichi la pagina. Si ferma con la sessione o con il deck.",
+              "**Colori**: il terminale usa il tema dell'organizzazione."
+            ]
+          },
+          {
+            "note": "Questo terminale è tuo: Claude mantiene il suo strumento per eseguire i comandi. Con Docker, il terminale si apre nel container, non sul tuo computer."
+          }
+        ]
+      },
+      {
         "id": "stats",
         "title": "Statistiche e spese",
         "blocks": [
@@ -726,6 +812,18 @@
                   "Vedi le modifiche git della sessione attiva"
                 ],
                 [
+                  "[[alt+E]]",
+                  "Apri o chiudi l'editor di file della sessione attiva"
+                ],
+                [
+                  "[[alt+T]]",
+                  "Apri o nascondi il terminale della sessione attiva"
+                ],
+                [
+                  "[[mod+S]]",
+                  "Salva il file aperto nell'editor"
+                ],
+                [
                   "[[enter]]",
                   "Invia il messaggio"
                 ],
@@ -750,7 +848,8 @@
             "ul": [
               "Il deck non invia ancora immagini né file nei messaggi.",
               "Gli strumenti specifici dell'applicazione desktop di Claude non sono disponibili: browser integrato, controllo del computer, artifact.",
-              "Con Docker, ogni cartella di progetti deve trovarsi all'interno di `PROJECTS_DIR`."
+              "Con Docker, ogni cartella di progetti deve trovarsi all'interno di `PROJECTS_DIR`.",
+              "L'app desktop è in anteprima: non è firmata e non si aggiorna da sola."
             ]
           }
         ]
