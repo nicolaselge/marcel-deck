@@ -14,6 +14,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { gitInfo, gitBrief, gitBranches, gitCheckout, gitDiff, gitFilePatch, gitReflog, userError } from './git.mjs';
+import { termMessage, termDetach, killTerminal, killAllTerminals } from './terminal.mjs';
+import { fsTree, fsFind, fsRead, fsWrite, watchSession, unwatchSession, closeWatch, cleanEditor } from './files.mjs';
 import { initUsage, ledgerSeed, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, DECK_AGENTS, COST_POLICY, family } from './usage.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -35,6 +37,59 @@ const MODES = ['default', 'auto', 'acceptEdits', 'plan', 'bypassPermissions'];
 const EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
 
 fs.mkdirSync(LOG_DIR, { recursive: true });
+
+// ---------- One server per data folder ----------
+
+// The lock file names the server that owns DATA_DIR: { pid, port, runtime, host, at }.
+// Two servers on the same folder would overwrite each other's sessions and settings.
+const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version; } catch { return '0.0.0'; } })();
+const LOCK_FILE = path.join(DATA_DIR, 'server.lock');
+const LOCK_EXIT_CODE = 75;
+let lockOwned = false;
+// Machine-readable lines for a parent process (the desktop app). writeSync: the line is out before any exit.
+const machineLine = (tag, data) => { try { fs.writeSync(1, `${tag} ${JSON.stringify(data)}\n`); } catch { /* stdout closed */ } };
+function writeLock(port = 0) {
+  const data = JSON.stringify({ pid: process.pid, port, runtime: RUNTIME, host: HOST, at: Date.now() });
+  if (!lockOwned) {
+    // First write: create the file, never replace one. Two servers that start together cannot both pass.
+    // A file that is still here belongs to no live server (lockOwner() said so): remove it and try once more.
+    try { fs.writeFileSync(LOCK_FILE, data, { flag: 'wx' }); }
+    catch (e) { if (e.code !== 'EEXIST') throw e; fs.rmSync(LOCK_FILE, { force: true }); fs.writeFileSync(LOCK_FILE, data, { flag: 'wx' }); }
+    lockOwned = true;
+    return;
+  }
+  const tmp = LOCK_FILE + '.' + process.pid;
+  fs.writeFileSync(tmp, data);
+  fs.renameSync(tmp, LOCK_FILE);
+}
+function releaseLock() {
+  if (!lockOwned) return;
+  lockOwned = false;
+  try { if (JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')).pid === process.pid) fs.unlinkSync(LOCK_FILE); } catch { /* already gone */ }
+}
+/** The live server that owns the data folder, or null (no lock, or a stale one). */
+async function lockOwner() {
+  let cur; try { cur = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')); } catch { return null; }
+  if (!cur || !Number.isInteger(cur.pid) || cur.pid === process.pid) return null;
+  try { process.kill(cur.pid, 0); } catch (e) { if (e.code !== 'EPERM') return null; }
+  // The pid is alive. After a crash it can belong to another program: ask the server itself.
+  if (!cur.port) return Date.now() - (cur.at || 0) < 30e3 ? cur : null;   // port 0 = that server is still starting
+  try {
+    const r = await fetch(`http://127.0.0.1:${cur.port}/api/health`, { signal: AbortSignal.timeout(2000) });
+    return (await r.json()).pid === cur.pid ? cur : null;
+  } catch { return null; }
+}
+{
+  const other = await lockOwner();
+  if (other) {
+    const url = other.port ? `http://${other.runtime === 'docker' ? 'localhost' : '127.0.0.1'}:${other.port}` : null;
+    if (RUNTIME === 'desktop') machineLine('MARCEL_DECK_LOCKED', { pid: other.pid, port: other.port, runtime: other.runtime, url });
+    console.error(`Marcel Deck already runs on this data folder (${DATA_DIR}): ${other.runtime} mode, process ${other.pid}${url ? `, ${url}` : ''}.\nStop it first, or start this one with another DATA_DIR.`);
+    process.exit(LOCK_EXIT_CODE);
+  }
+  writeLock();
+  process.on('exit', releaseLock);
+}
 const usageInit = initUsage(DATA_DIR);
 // Session ids are UUIDs made by the server; keep only safe characters anyway.
 const logPath = id => path.join(LOG_DIR, String(id).replace(/[^\w-]/g, '') + '.jsonl');
@@ -341,6 +396,7 @@ async function runTurn(s, text) {
     running.delete(s.id);
     clearTimeout(gitTimers.get(s.id)); gitTimers.delete(s.id);
     await refreshGit(s).catch(() => {});
+    broadcast({ type: 'fs', sessionId: s.id });   // the turn is over: an open editor reads the files again
     for (const [id, p] of pending) if (p.sessionId === s.id) { pending.delete(id); p.resolve({ behavior: 'deny', message: 'Turn ended.' }); }
     if (s.status === 'waiting' || s.status === 'running') update(s, { status: 'idle' });
   }
@@ -377,6 +433,13 @@ function answer(id, { decision, answers }) {
 // ---------- HTTP API ----------
 
 const app = express();
+// DNS rebinding guard: a page of another site can point its own name to 127.0.0.1 and call this server.
+// Only requests addressed to this machine by a local name pass. ALLOWED_HOSTS adds names (reverse proxy).
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]',
+  ...String(process.env.ALLOWED_HOSTS || '').split(/[\s,]+/).filter(Boolean).map(h => h.toLowerCase().replace(/:\d+$/, ''))]);
+const hostAllowed = host => typeof host === 'string' && LOCAL_HOSTS.has(host.trim().toLowerCase().replace(/:\d+$/, ''));
+app.use((req, res, next) => hostAllowed(req.headers.host) ? next() : res.status(403).type('text/plain').send('Forbidden: unknown Host header. See ALLOWED_HOSTS in the README.\n'));
+app.get('/api/health', (req, res) => res.json({ ok: true, runtime: RUNTIME, version: VERSION, pid: process.pid }));
 app.use(express.json({ limit: '2mb' }));
 app.use(express.static(PUBLIC_DIR));
 // Icons and fonts are served locally: no CDN, works offline and in Docker.
@@ -385,6 +448,9 @@ app.use('/vendor/phosphor', express.static(path.join(NM, '@phosphor-icons/web/sr
 app.use('/vendor/unbounded', express.static(path.join(NM, '@fontsource-variable/unbounded')));
 app.use('/vendor/instrument-sans', express.static(path.join(NM, '@fontsource/instrument-sans')));
 app.use('/vendor/jetbrains-mono', express.static(path.join(NM, '@fontsource/jetbrains-mono')));
+app.use('/vendor/monaco', express.static(path.join(NM, 'monaco-editor/min')));
+app.use('/vendor/xterm', express.static(path.join(NM, '@xterm/xterm')));
+app.use('/vendor/xterm-fit', express.static(path.join(NM, '@xterm/addon-fit/lib')));
 
 const wrap = fn => (req, res) => Promise.resolve(fn(req, res)).catch(e => res.status(400).json({ error: e.message, key: e.key, vars: e.vars }));
 const REPORT_LANGS = ['French', 'English', 'Spanish', 'German', 'Italian', 'Portuguese', 'Dutch', 'Japanese', 'Chinese', 'Korean'];
@@ -428,6 +494,8 @@ function applyOrgPatch(o, body) {
   if (body.theme && typeof body.theme === 'object') o.theme = { ...o.theme, ...body.theme };
   if (body.sound && typeof body.sound === 'object' && !Array.isArray(body.sound)) o.sound = mergeSound(o.sound, body.sound);
   if (typeof body.smartAgents === 'boolean') o.smartAgents = body.smartAgents;
+  // Code editor that "Open in editor" links target. The link is opened by the browser: no command runs here.
+  if (body.editor !== undefined) o.editor = cleanEditor(body.editor);
   // Language Claude answers in. '' = Claude follows the user's language.
   if (typeof body.claudeLang === 'string') { const l = body.claudeLang.trim().slice(0, 40); if (l && !/^[\p{L} ()-]+$/u.test(l)) throw new Error('Invalid language name'); o.claudeLang = l || undefined; }
   // Monthly budget, in the currency the user typed it in. null removes it.
@@ -664,6 +732,8 @@ app.patch('/api/sessions/:id', wrap(async (req, res) => {
 app.delete('/api/sessions/:id', wrap(async (req, res) => {
   const s = getSession(req.params.id);
   await stopTurn(s);
+  killTerminal(s.id);
+  closeWatch(s.id);
   sessions.delete(s.id);
   await fsp.rm(logPath(s.id), { force: true });
   saveSessions(); pushSessions();
@@ -704,6 +774,21 @@ app.get('/api/sessions/:id/git/file', wrap(async (req, res) => {
   const s = getSession(req.params.id);
   res.json(await gitFilePatch(s.cwd, { ...diffOpts(s, req.query), path: String(req.query.path || ''), oldPath: req.query.oldPath ? String(req.query.oldPath) : '' }));
 }));
+
+// ---------- Files (light editor) ----------
+
+app.get('/api/sessions/:id/fs/tree', wrap(async (req, res) => res.json(await fsTree(getSession(req.params.id).cwd, String(req.query.path || '')))));
+app.get('/api/sessions/:id/fs/find', wrap(async (req, res) => res.json(await fsFind(getSession(req.params.id).cwd, String(req.query.q || '')))));
+app.get('/api/sessions/:id/fs/file', wrap(async (req, res) => res.json(await fsRead(getSession(req.params.id).cwd, String(req.query.path || ''), { statOnly: req.query.stat === '1' }))));
+app.put('/api/sessions/:id/fs/file', (req, res) => Promise.resolve().then(() => fsWrite(getSession(req.params.id).cwd, req.body || {})).then(r => res.json(r),
+  // 409: the file changed on disk since the client read it. The editor then offers to reload or to keep its version.
+  e => res.status(e.conflict ? 409 : 400).json({ error: e.message, key: e.key, vars: e.vars, conflict: !!e.conflict, mtime: e.mtime })));
+// An open editor holds a lease on the watcher of its session and renews it. Changes arrive as { type: 'fs' } messages.
+app.post('/api/sessions/:id/fs/watch', wrap(async (req, res) => {
+  const s = getSession(req.params.id);
+  res.json({ ok: watchSession(s.id, s.cwd, String(req.body?.client || ''), id => broadcast({ type: 'fs', sessionId: id })) });
+}));
+app.delete('/api/sessions/:id/fs/watch', wrap(async (req, res) => { unwatchSession(req.params.id, String(req.query.client || '')); res.json({ ok: true }); }));
 
 // ---------- Stats ----------
 
@@ -766,15 +851,20 @@ One to five bullets per section. Invent nothing: if the log does not say a thing
 // ---------- WebSocket ----------
 
 const server = createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({ server, path: '/ws',
+  // Same Host rule as HTTP, before the upgrade.
+  verifyClient: (info, done) => hostAllowed(info.req.headers.host) ? done(true) : done(false, 403, 'Forbidden') });
 
 wss.on('connection', (ws, req) => {
   // Refuse pages from other sites: this server runs shell commands.
   const origin = req.headers.origin;
-  if (origin && new URL(origin).host !== req.headers.host) { ws.close(1008, 'Bad origin'); return; }
+  // An opaque origin ("null": sandboxed frame, data: page) or a broken one is refused too.
+  let originHost = null;
+  try { originHost = origin ? new URL(origin).host : null; } catch { /* not a URL */ }
+  if (origin && originHost !== req.headers.host) { ws.close(1008, 'Bad origin'); return; }
   clients.add(ws);
   ws.send(JSON.stringify({ type: 'sessions', sessions: allSessions() }));
-  ws.on('close', () => clients.delete(ws));
+  ws.on('close', () => { clients.delete(ws); termDetach(ws); });
   ws.on('message', async raw => {
     let msg; try { msg = JSON.parse(raw); } catch { return; }
     try {
@@ -784,13 +874,39 @@ wss.on('connection', (ws, req) => {
         if (text) runTurn(s, text).catch(e => ws.send(JSON.stringify({ type: 'toast', level: 'error', text: e.message, key: e.key, vars: e.vars })));
       } else if (msg.type === 'stop') await stopTurn(getSession(msg.sessionId));
       else if (msg.type === 'answer') answer(msg.id, msg);
+      else if (typeof msg.type === 'string' && msg.type.startsWith('term.')) termMessage(ws, msg, sessions);
     } catch (e) {
       ws.send(JSON.stringify({ type: 'toast', level: 'error', text: e.message, key: e.key, vars: e.vars }));
     }
   });
 });
 
+// ---------- Shutdown ----------
+
+// Stops the running turns (and their Claude Code processes), removes the lock, closes the server, exits.
+// One place for every cleanup: other modules add theirs here (for example killAllTerminals() of terminal.mjs).
+let shuttingDown = false;
+async function shutdown(code = 0) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  setTimeout(() => process.exit(code), 5000).unref();   // never hang on a turn that does not stop
+  await killAllTerminals(600);
+  await Promise.allSettled([...running.keys()].map(id => stopTurn(sessions.get(id))));
+  for (const ws of clients) ws.close(1001, 'Server stopped');
+  server.close();
+  releaseLock();
+  process.exit(code);
+}
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => shutdown(0));
+process.on('exit', () => { killAllTerminals(); });   // any other way out: no shell is left behind
+// The desktop app holds our stdin: when it closes (the app quit or crashed), stop too. Works on Windows, which has no SIGTERM.
+if (RUNTIME === 'desktop') { process.stdin.on('end', () => shutdown(0)).on('error', () => shutdown(0)).resume(); }
+
 server.listen(PORT, HOST, () => {
+  // PORT=0 lets the system choose a free port: read the real one.
+  const PORT = server.address().port;
+  writeLock(PORT);
+  machineLine('MARCEL_DECK_READY', { port: PORT, pid: process.pid, runtime: RUNTIME, version: VERSION });
   console.log(`Marcel Deck  →  http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   console.log(`Projects     →  ${WORKSPACE}`);
   console.log(`Organizations →  ${store.orgs.map(o => `${o.name} (${o.auth === 'api' ? 'API key' : 'Claude account'})`).join(', ')}  [${RUNTIME}]`);

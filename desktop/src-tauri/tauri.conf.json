@@ -1,0 +1,41 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Marcel Deck",
+  "version": "../../server/package.json",
+  "identifier": "io.github.nicolaselge.marceldeck",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost",
+      "capabilities": ["startup", "deck-ui"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg", "nsis", "appimage", "deb"],
+    "category": "DeveloperTool",
+    "shortDescription": "A control room for Claude Code",
+    "longDescription": "Marcel Deck runs several Claude Code sessions side by side, sorted by project and by organisation.",
+    "homepage": "https://nicolaselge.github.io/marcel-deck/",
+    "license": "MIT",
+    "copyright": "Marcel Deck contributors",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "externalBin": ["binaries/marcel-deck-node"],
+    "resources": {
+      "resources/server/": "server/",
+      "resources/web/": "web/"
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "entitlements": "entitlements.plist",
+      "signingIdentity": "-"
+    },
+    "windows": {
+      "nsis": { "installMode": "currentUser" }
+    }
+  }
+}

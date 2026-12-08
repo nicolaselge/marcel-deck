@@ -1,0 +1,68 @@
+/* Marcel Deck — terminal dock of a pane (web/terminal.js). xterm's own sheet is loaded with xterm, on first use. */
+
+.term-btn[aria-pressed=true] { background: var(--accent-soft); }
+
+/* The dock sits between the transcript and the composer. Its height comes from terminal.js (saved per session). */
+.term-dock { position: relative; flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 260px; padding: 0 12px; }
+.term-dock[hidden] { display: none; }
+.term-dock.in { animation: term-in .22s var(--ease-out); }
+@keyframes term-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* Handle: a 12 px strip with a pill. Drag it, or use the arrow keys. */
+.term-grip { position: relative; flex: none; height: 12px; display: grid; place-items: center; cursor: ns-resize; touch-action: none; border-radius: 6px; }
+.term-grip > i { width: 40px; height: 4px; border-radius: 4px; background: var(--line2); transition: background .15s, width .2s var(--ease-out); }
+.term-grip:hover > i, .term-grip.drag > i, .term-grip:focus-visible > i { background: var(--accent); width: 64px; }
+.term-grip:focus-visible { outline-offset: 0; }
+
+.term-card { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .2s; }
+.term-card:hover { box-shadow: inset 0 0 0 1px var(--line2); }
+.term-card:focus-within { box-shadow: inset 0 0 0 1px var(--accent-line), 0 0 24px -12px var(--accent); }
+
+.term-bar { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; height: 36px; padding: 0 4px 0 12px; border-bottom: 1px solid color-mix(in oklab, var(--line) 70%, transparent); color: var(--muted); }
+.term-bar > .ph { flex: none; font-size: 15px; color: var(--accent); }
+.term-name { flex: none; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.term-note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--font-code); color: var(--faint); }
+.term-bar .ibtn { flex: none; }
+
+.term-view { position: relative; flex: 1; min-height: 0; min-width: 0; padding: 8px 2px 6px 12px; }
+.term-host { width: 100%; height: 100%; min-width: 0; overflow: hidden; }
+.term-host.off { visibility: hidden; }
+.term-host .xterm { height: 100%; }
+.term-host .xterm-viewport { background: transparent !important; }
+.term-host .xterm .scrollbar > .slider { border-radius: 6px; }
+
+/* Loading, unavailable. */
+.term-over { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; overflow: auto; text-align: center; color: var(--muted); font-size: 13px; }
+.term-over[hidden], .term-exit[hidden] { display: none; }
+.term-load { margin: 0; display: flex; align-items: center; gap: 8px; }
+.term-load .ph { animation: spin .9s linear infinite; }
+.term-msg { display: grid; justify-items: center; gap: 6px; max-width: 46ch; }
+.term-msg > .ph { font-size: 22px; color: var(--wait); }
+.term-msg b { font: 400 15px/1.3 var(--font-display); color: var(--text); }
+.term-msg p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.term-msg .btn { margin-top: 6px; }
+
+/* The shell stopped: a strip over the last lines, with the restart button. */
+.term-exit { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 6; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 6px 6px 12px; border-radius: 12px; background: var(--deck2); box-shadow: inset 0 0 0 1px var(--line2), 0 10px 30px -14px rgb(0 0 0 / .6); font-size: 12.5px; color: var(--muted); }
+.term-exit > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.term-exit .btn { flex: none; }
+
+/* Whole body: the "maximize" button, a pane too low for both, or a phone. The transcript comes back when the dock closes. */
+.pane.term-fill > .pane-body { display: none; }
+.pane.term-fill > .term-dock { flex: 1; height: auto; padding-top: 10px; }
+.pane.term-fill .term-grip, .pane.term-forced .term-bar [data-a=max] { display: none; }
+
+@container pane (max-width: 420px) { .term-dock { padding: 0 8px; } .term-view { padding-left: 8px; } }
+
+@media (pointer: coarse) {
+  .term-bar { height: 48px; }
+  /* A finger gets 44 px to grab: the strip grows, and its area reaches up over the end of the transcript. */
+  .term-grip { height: 20px; }
+  .term-grip::before { content: ''; position: absolute; inset: -24px 0 0; }
+  .term-exit .btn { height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) { .term-dock.in { animation: none; } .term-grip > i, .term-card { transition: none; } .term-load .ph { animation: none; } }
+html[data-motion=calm] .term-dock.in { animation: none; }
+
+/* Narrow pane: the terminal stays in the session menu. */
+@container pane (max-width: 400px) { .pane-head .term-btn { display: none; } }
