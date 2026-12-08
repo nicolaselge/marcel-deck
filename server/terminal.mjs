@@ -1,0 +1,186 @@
+// Marcel Deck — one terminal per session: the user's shell in a pty, in the session folder.
+// The pty lives on the server: a page reload or a second window joins the same shell and gets the tail of its output.
+// Messages ride on the deck's WebSocket (`term.*`). Output goes only to the sockets that opened the terminal.
+
+import fs from 'node:fs';
+import { userError } from './git.mjs';
+
+// Native module (prebuilt binaries, no compiler). When it is missing or does not load, the server still runs
+// and the interface says that the terminal is unavailable.
+let pty = null;
+try {
+  const m = await import('@lydell/node-pty');
+  pty = typeof m.spawn === 'function' ? m : m.default;
+  if (typeof pty?.spawn !== 'function') throw new Error('spawn() not found');
+} catch (e) {
+  pty = null;
+  console.warn(`Terminal unavailable: ${String(e?.message || e).split('\n')[0]}`);
+}
+export const terminalAvailable = () => !!pty;
+
+const MAX_TAIL = 200_000;        // characters of output kept for a reload
+const MAX_INPUT = 65_536;        // characters per `term.input` message
+const FLUSH_MS = 16;             // output is sent in batches
+const HIGH_WATER = 1024 * 1024;  // bytes waiting in a socket above which the pty is paused
+const validSize = (cols, rows) => Number.isInteger(cols) && Number.isInteger(rows) && cols >= 2 && cols <= 500 && rows >= 1 && rows <= 300;
+
+/** @type {Map<string, any>} deck session id -> terminal */
+const terms = new Map();
+
+function shellOf() {
+  if (process.platform === 'win32') return { file: 'powershell.exe', args: [] };
+  const wanted = process.env.DECK_RUNTIME === 'docker' ? '/bin/bash' : process.env.SHELL;
+  const file = [wanted, '/bin/bash', '/bin/sh'].find(f => f && fs.existsSync(f));
+  // macOS terminals start a login shell: an app started from the Finder has a short PATH, the profile completes it.
+  return { file, args: process.platform === 'darwin' ? ['-l'] : [] };
+}
+
+const sendTo = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); };
+
+function flush(t) {
+  clearTimeout(t.timer); t.timer = null;
+  if (!t.out) return;
+  const data = JSON.stringify({ type: 'term.output', sessionId: t.id, data: t.out });
+  t.out = '';
+  let waiting = 0;
+  for (const ws of t.subs) if (ws.readyState === 1) { ws.send(data); waiting = Math.max(waiting, ws.bufferedAmount); }
+  // A page that reads slower than the command writes: stop reading the pty until the socket drains.
+  if (waiting > HIGH_WATER && !t.paused && !t.exit) { t.paused = true; try { t.proc.pause(); } catch { /* gone */ } t.drain = setInterval(() => drain(t), 50); }
+}
+function drain(t) {
+  if (!t.exit && [...t.subs].some(ws => ws.readyState === 1 && ws.bufferedAmount > HIGH_WATER / 4)) return;
+  clearInterval(t.drain); t.drain = null; t.paused = false;
+  if (!t.exit) try { t.proc.resume(); } catch { /* gone */ }
+}
+
+function spawn(t, cwd, cols, rows) {
+  if (!fs.existsSync(cwd)) throw userError('Dossier introuvable : {path}', { path: cwd });
+  const { file, args } = shellOf();
+  let proc;
+  try {
+    proc = pty.spawn(file, args, { name: 'xterm-256color', cols, rows, cwd, env: shellEnv() });
+  } catch (e) {
+    throw userError('Le terminal ne démarre pas : {message}', { message: String(e?.message || e) });
+  }
+  Object.assign(t, { proc, gen: Math.random().toString(36).slice(2, 10), shell: file, cols, rows, tail: '', total: 0, out: '', exit: null, paused: false });
+  proc.onData(data => {
+    if (t.proc !== proc) return;
+    t.total += data.length;
+    t.tail += data;
+    if (t.tail.length > MAX_TAIL * 1.5) {
+      let cut = t.tail.length - MAX_TAIL;
+      const c = t.tail.charCodeAt(cut);
+      if (c >= 0xdc00 && c <= 0xdfff) cut++;   // not in the middle of a character
+      t.tail = t.tail.slice(cut);
+    }
+    t.out += data;
+    t.timer ||= setTimeout(() => flush(t), FLUSH_MS);
+  });
+  proc.onExit(({ exitCode, signal }) => {
+    if (t.proc !== proc) return;
+    flush(t);
+    clearInterval(t.drain); t.drain = null; clearTimeout(t.hard); t.hard = null;
+    t.exit = { code: exitCode ?? null, signal: signal || null };
+    if (terms.get(t.id) === t) for (const ws of t.subs) sendTo(ws, { type: 'term.exit', sessionId: t.id, gen: t.gen, ...t.exit });
+  });
+}
+
+/** Stops the shell and what runs in it. The shell leads its own process group. */
+function stop(t) {
+  clearTimeout(t.timer); clearInterval(t.drain); t.timer = t.drain = null;
+  if (!t.proc || t.exit) return;
+  const pid = t.proc.pid, proc = t.proc;
+  if (process.platform !== 'win32') try { process.kill(-pid, 'SIGHUP'); } catch { /* gone */ }
+  try { proc.kill(); } catch { /* gone */ }
+  // A program that ignores the hangup does not keep the pty alive.
+  if (process.platform !== 'win32') {
+    t.hard = setTimeout(() => { if (t.proc === proc && !t.exit) { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone */ } try { proc.kill('SIGKILL'); } catch { /* gone */ } } }, 1500);
+    t.hard.unref?.();
+  }
+}
+
+function state(t, since, gen) {
+  // The page says what it already has: send only what it missed, when the tail still holds it.
+  const missed = t.total - since;
+  const partial = gen === t.gen && Number.isInteger(since) && missed >= 0 && missed <= t.tail.length;
+  return {
+    type: 'term.state', sessionId: t.id, status: t.exit ? 'exited' : 'running', gen: t.gen, shell: t.shell, cols: t.cols, rows: t.rows,
+    reset: !partial, replay: partial ? t.tail.slice(t.tail.length - missed) : t.tail, total: t.total, ...(t.exit || {}),
+  };
+}
+
+// The shell gets the server's environment, without the deck's own settings: a dev server started
+// in the terminal must not take PORT or HOST from the deck.
+const DECK_VARS = ['PORT', 'HOST', 'DATA_DIR', 'PUBLIC_DIR', 'DECK_RUNTIME', 'ALLOWED_HOSTS'];
+function shellEnv() {
+  const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' };
+  for (const k of DECK_VARS) delete env[k];
+  return env;
+}
+
+/**
+ * Handles one `term.*` message of a socket. Messages for an unknown session, with a wrong size or too long are ignored.
+ * Throws a userError when the shell cannot start.
+ */
+export function termMessage(ws, msg, sessions) {
+  const s = sessions.get(msg.sessionId);
+  if (!s) return;
+  if (!pty) { if (msg.type === 'term.open') sendTo(ws, { type: 'term.state', sessionId: s.id, status: 'unavailable' }); return; }
+  let t = terms.get(s.id);
+
+  if (msg.type === 'term.open') {
+    const sized = validSize(msg.cols, msg.rows);
+    const cols = sized ? msg.cols : 80, rows = sized ? msg.rows : 24;
+    if (!t) { t = { id: s.id, subs: new Set() }; spawn(t, s.cwd, cols, rows); terms.set(s.id, t); }
+    else if (t.exit && msg.restart) {
+      spawn(t, s.cwd, cols, rows);
+      for (const other of t.subs) if (other !== ws) sendTo(other, state(t));
+    } else {
+      flush(t);   // the others get what is pending now; the newcomer gets it in the replay
+      if (sized && !t.exit && (cols !== t.cols || rows !== t.rows)) { try { t.proc.resize(cols, rows); t.cols = cols; t.rows = rows; } catch { /* gone */ } }
+    }
+    t.subs.add(ws);
+    sendTo(ws, state(t, msg.since, msg.gen));
+    return;
+  }
+  if (!t || !t.subs.has(ws)) return;
+  if (msg.type === 'term.close') { t.subs.delete(ws); return; }
+  if (t.exit) return;
+  if (msg.type === 'term.input') {
+    if (typeof msg.data !== 'string' || !msg.data || msg.data.length > MAX_INPUT) return;
+    t.proc.write(msg.data);
+  } else if (msg.type === 'term.resize') {
+    if (!validSize(msg.cols, msg.rows) || (msg.cols === t.cols && msg.rows === t.rows)) return;
+    try { t.proc.resize(msg.cols, msg.rows); t.cols = msg.cols; t.rows = msg.rows; } catch { /* gone */ }
+  }
+}
+
+/** A socket closed: it no longer gets output. The shells keep running. */
+export function termDetach(ws) {
+  for (const t of terms.values()) t.subs.delete(ws);
+}
+
+/** Stops the terminal of a session (the session is deleted). */
+export function killTerminal(sessionId) {
+  const t = terms.get(sessionId);
+  if (!t) return;
+  terms.delete(sessionId);
+  stop(t);
+  t.subs.clear();
+}
+
+/**
+ * Stops every terminal (the server stops).
+ * `grace` (ms): time left to each shell after SIGHUP to stop its own jobs. A job started with `&` or in the foreground
+ * has its own process group: only the shell can reach it, so a SIGKILL sent too early leaves that job behind.
+ * Without `grace` (the 'exit' event, where nothing can wait) the kill is immediate.
+ */
+export async function killAllTerminals(grace = 0) {
+  const pids = process.platform === 'win32' ? [] : [...terms.values()].filter(t => t.proc?.pid && !t.exit).map(t => t.proc.pid);
+  const signal = (pid, sig) => { try { process.kill(-pid, sig); return true; } catch { return false; } };
+  for (const pid of pids) signal(pid, 'SIGHUP');
+  const end = Date.now() + grace;
+  while (grace > 0 && Date.now() < end && pids.some(pid => signal(pid, 0))) await new Promise(r => setTimeout(r, 25));
+  for (const pid of pids) signal(pid, 'SIGKILL');
+  for (const id of [...terms.keys()]) killTerminal(id);
+}

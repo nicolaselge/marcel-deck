@@ -95,22 +95,23 @@
   },
   "install": {
     "title": "Installation",
-    "lead": "Marcel Deck lässt sich auf zwei Arten installieren: mit Docker oder direkt auf dem Rechner. Der Code ist derselbe. Wähle je nach den Tools, die du verwendest.",
+    "lead": "Marcel Deck lässt sich auf drei Arten installieren: mit Docker, direkt auf dem Rechner oder als Desktop-App. Der Code ist derselbe. Wähle je nach den Tools, die du verwendest.",
     "sections": [
       {
         "id": "choose",
         "title": "Modus wählen",
         "blocks": [
           { "table": {
-            "head": ["", "Ohne Docker (nativ)", "Mit Docker"],
+            "head": ["", "Ohne Docker (nativ)", "Mit Docker", "Desktop-App"],
             "rows": [
-              ["Tools von Claude Code", "Alle Tools deines Rechners", "Die Tools des Linux-Images"],
-              ["Anmeldung mit Claude-Konto", "Automatisch: über `claude`", "Ein Token aus `claude setup-token`"],
-              ["MCP-Server aus `~/.claude.json`", "Ja", "Nein: Verwende `.mcp.json` im Projekt"],
-              ["Isolation von deinem Rechner", "Nein", "Ja"]
+              ["Tools von Claude Code", "Alle Tools deines Rechners", "Die Tools des Linux-Images", "Alle Tools deines Rechners"],
+              ["Anmeldung mit Claude-Konto", "Automatisch: über `claude`", "Ein Token aus `claude setup-token`", "Automatisch: über `claude`"],
+              ["MCP-Server aus `~/.claude.json`", "Ja", "Nein: Verwende `.mcp.json` im Projekt", "Ja"],
+              ["Isolation von deinem Rechner", "Nein", "Ja", "Nein"],
+              ["Vorher installieren", "Node.js 22, Git und Claude Code", "Docker", "Git"]
             ]
           } },
-          { "p": "Im nativen Modus bleiben alle deine Tools verfügbar. Der Docker-Modus isoliert das Deck: Claude sieht nur deine Projekte und deinen Ordner `~/.claude`." }
+          { "p": "Im nativen Modus bleiben alle deine Tools verfügbar. Der Docker-Modus isoliert das Deck: Claude sieht nur deine Projekte und deinen Ordner `~/.claude`. Die Desktop-App ist der native Modus in einem eigenen Fenster: Sie enthält Node.js und Claude Code." }
         ]
       },
       {
@@ -149,6 +150,24 @@
           { "p": "Für einen anderen Projektordner:" },
           { "code": "$env:WORKSPACE = \"C:\\code\"\n.\\start-native.ps1" },
           { "p": "Öffne danach `http://localhost:3737`." }
+        ]
+      },
+      {
+        "id": "desktop",
+        "title": "Desktop-App installieren",
+        "blocks": [
+          { "p": "Die Desktop-App gibt es für macOS, Windows und Linux. Sie enthält Node.js, den Server und Claude Code: Sie ist etwa 700 MB groß." },
+          { "note": "Die App ist eine Vorschauversion. Sie ist noch nicht signiert und aktualisiert sich nicht selbst. Vorerst baust du sie aus dem Quellcode." },
+          { "p": "Du brauchst Node.js 22 oder neuer, Rust und die Systemabhängigkeiten von Tauri." },
+          { "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build" },
+          { "p": "Die Installationsprogramme liegen in `desktop/src-tauri/target/release/bundle/`." },
+          { "ul": [
+            "**Fenster schließen**: Die App läuft hinter ihrem Symbol weiter, in der Menüleiste oder im Infobereich. Die Sitzungen laufen weiter.",
+            "**Beenden**: Die App stoppt den Server und alle Sitzungen.",
+            "**Daten**: Die App nutzt den Ordner `~/.marcel-deck`, wie der native Modus. Es läuft immer nur eines von beiden.",
+            "**Protokoll**: `~/.marcel-deck/logs/desktop.log`."
+          ] },
+          { "p": "Beim ersten Start blockiert macOS eine nicht signierte App. Klicke mit der rechten Maustaste auf die App und wähle „Öffnen“. Windows zeigt eine SmartScreen-Warnung." }
         ]
       },
       {
@@ -213,7 +232,8 @@
           { "p": "Jede Organisation hat:" },
           { "ul": ["ihren Projektordner;", "ihre Anmeldung bei Claude;", "ihr Design und ihren Hinweiston;", "ihre Arbeitsbereiche, Raster und Sitzungen."] },
           { "p": "Um die Einstellungen einer Organisation zu öffnen, klicke oben rechts auf das Zahnrad." },
-          { "note": "Für eine vollständige Trennung gibst du der Organisation im Tab „Allgemein“ einen eigenen Claude-Konfigurationsordner. Sie hat dann eigene Skills, Plugins, Einstellungen und einen eigenen Verlauf." }
+          { "note": "Für eine vollständige Trennung gibst du der Organisation im Tab „Allgemein“ einen eigenen Claude-Konfigurationsordner. Sie hat dann eigene Skills, Plugins, Einstellungen und einen eigenen Verlauf." },
+          { "p": "Die Einstellung „Code-Editor“ legt fest, welche Anwendung die Schaltflächen „Im Code-Editor öffnen“ öffnen: VS Code, Cursor oder einen anderen Editor. Für einen anderen Editor gibst du seinen Link ein, zum Beispiel `zed://file/{path}:{line}`." }
         ]
       },
       {
@@ -273,7 +293,8 @@
           { "ul": [
             "Das Deck speichert Tokens und Schlüssel im Klartext in einer Datei in seinem Datenordner, die nur du lesen kannst.",
             "Nutze ohne Docker den Modus „Alles erlauben“ nur bei einem unkritischen Projekt.",
-            "Mit Docker sieht Claude nur `PROJECTS_DIR` und deinen Ordner `~/.claude`."
+            "Mit Docker sieht Claude nur `PROJECTS_DIR` und deinen Ordner `~/.claude`.",
+            "Das Deck antwortet nur auf die Adressen `localhost`, `127.0.0.1` und `[::1]`. Hinter einem Reverse-Proxy mit eigenem Namen trägst du diesen Namen in die Variable `ALLOWED_HOSTS` ein."
           ] }
         ]
       }
@@ -352,6 +373,33 @@
         ]
       },
       {
+        "id": "files",
+        "title": "Dateien und Editor",
+        "blocks": [
+          { "p": "Jede Sitzung hat einen schlanken Datei-Editor. Drücke [[alt+E]] oder klicke in der Kopfzeile des Panels auf das Code-Symbol." },
+          { "ul": [
+            "**Dateiliste**: Sie zeigt den Ordner der Sitzung. Die Ordner `.git` und `node_modules` sind ausgeblendet. Ein Buchstabe markiert jede geänderte Datei.",
+            "**Speichern**: [[mod+S]] speichert die geöffnete Datei.",
+            "**Datei auf dem Datenträger geändert**: Der Editor lädt die Datei neu. Bei ungespeicherten Änderungen wählst du zwischen deiner Version und der Version auf dem Datenträger.",
+            "**Grenzen**: Der Editor öffnet Textdateien bis höchstens 1 MB. Er öffnet keine Datei außerhalb des Sitzungsordners."
+          ] },
+          { "p": "Die Schaltfläche „Im Code-Editor öffnen“ öffnet den Ordner oder die Datei in VS Code, Cursor oder einem anderen Editor. Du findest sie in der Kopfzeile des Panels, im Editor des Decks und bei jeder Datei in der Ansicht der Änderungen." }
+        ]
+      },
+      {
+        "id": "terminal",
+        "title": "Terminal",
+        "blocks": [
+          { "p": "Jede Sitzung hat ein Terminal, das im Ordner der Sitzung geöffnet ist. Drücke [[alt+T]] oder klicke in der Kopfzeile des Panels auf das Terminal-Symbol." },
+          { "ul": [
+            "**Höhe**: Ziehe den Griff über dem Terminal. Eine Schaltfläche vergrößert das Terminal auf das ganze Panel.",
+            "**Laufzeit**: Das Terminal läuft weiter, wenn du es ausblendest oder die Seite neu lädst. Es endet mit der Sitzung oder mit dem Deck.",
+            "**Farben**: Das Terminal übernimmt das Design der Organisation."
+          ] },
+          { "note": "Dieses Terminal gehört dir: Claude behält sein eigenes Tool, um Befehle auszuführen. Mit Docker öffnet sich das Terminal im Container, nicht auf deinem Rechner." }
+        ]
+      },
+      {
         "id": "stats",
         "title": "Statistik und Ausgaben",
         "blocks": [
@@ -382,6 +430,9 @@
               ["[[alt+N]]", "Neue Sitzung"],
               ["[[alt+S]]", "Statistik und Ausgaben"],
               ["[[alt+G]]", "Git-Änderungen der aktiven Sitzung ansehen"],
+              ["[[alt+E]]", "Datei-Editor der aktiven Sitzung öffnen oder schließen"],
+              ["[[alt+T]]", "Terminal der aktiven Sitzung öffnen oder ausblenden"],
+              ["[[mod+S]]", "Im Editor geöffnete Datei speichern"],
               ["[[enter]]", "Nachricht senden"],
               ["[[shift+enter]]", "Neue Zeile in der Nachricht"],
               ["[[esc]]", "Claude im aktiven Panel stoppen"]
@@ -396,7 +447,8 @@
           { "ul": [
             "Das Deck kann noch keine Bilder oder Dateien in Nachrichten senden.",
             "Tools, die es nur in der Desktop-App von Claude gibt, sind nicht verfügbar: integrierter Browser, Computersteuerung, Artifacts.",
-            "Mit Docker muss jeder Projektordner unter `PROJECTS_DIR` liegen."
+            "Mit Docker muss jeder Projektordner unter `PROJECTS_DIR` liegen.",
+            "Die Desktop-App ist eine Vorschauversion: Sie ist nicht signiert und aktualisiert sich nicht selbst."
           ] }
         ]
       }

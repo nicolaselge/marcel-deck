@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Marcel Deck mark: a ring with a satellite dot (same as the favicon of web/index.html). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15183a"/><stop offset="1" stop-color="#0d0f24"/></linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <circle cx="512" cy="512" r="226" fill="none" stroke="#a68bff" stroke-width="52"/>
+  <circle cx="697" cy="368" r="100" fill="#0d0f24"/>
+  <circle cx="697" cy="368" r="78" fill="#67e4ff"/>
+</svg>

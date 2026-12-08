@@ -1,0 +1,19 @@
+// Declares the app's own commands, so each one needs an explicit permission in capabilities/.
+// Without this list every command would be allowed for every local page.
+fn main() {
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
+        tauri_build::AppManifest::new().commands(&[
+            // Start-up page (local).
+            "startup_state",
+            "startup_retry",
+            "startup_open_existing",
+            "app_quit",
+            // The deck interface (http://127.0.0.1:<port>), see web/desktop.js.
+            "desktop_hello",
+            "desktop_notify",
+            "desktop_open",
+            "desktop_pick_folder",
+        ]),
+    ))
+    .expect("failed to run tauri-build");
+}
