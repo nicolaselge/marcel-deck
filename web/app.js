@@ -3,6 +3,8 @@
 import { t, lang, locale, LANGS, setLang, many, comma, pct, sep } from './i18n.js';
 import { kbd, keyText, isMac } from './keys.js';
 import { initGit, paintGit, onGit, gitEvent, openGitView, closeGitView, gitOpen, branchPicker } from './git.js';
+import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pruneTerminals, setTerminal, toggleTerminal, terminalOpen, termKey } from './terminal.js';
+import { initEditor, openEditor, closeEditor, requestClose, editorOpen, editorButtons, onFs, openOutside } from './editor.js';
 import { initStats, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf } from './stats.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -482,7 +484,8 @@ function chime(kind, o, { preview = false, pack, volume } = {}) {
 function notify(s, kind) {
   const text = kind === 'waiting' ? t('attend votre réponse') : kind === 'error' ? t('a rencontré une erreur') : t('a terminé');
   chime(kind, org(s.orgId));
-  if (state.ui.notify && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+  // Desktop app: desktop.js says when the window is in the background (closed to the tray, or not the front window).
+  if (state.ui.notify && (window.__MARCEL_BACKGROUND__ ? window.__MARCEL_BACKGROUND__() : document.hidden) && 'Notification' in window && Notification.permission === 'granted') {
     const o = org(s.orgId);
     const n = new Notification(`${s.title} ${text}`, { body: `${o?.name || ''} / ${s.project}`, tag: s.id, silent: true });
     n.onclick = () => { window.focus(); openSession(s.id); n.close(); };
@@ -818,7 +821,10 @@ function connect() {
     else if (msg.type === 'stats') onStats(msg.sessionId, msg.sum);
     else if (msg.type === 'limit') onLimit(msg.orgId, msg.info);
     else if (msg.type === 'git') onGit(msg.sessionId, msg.git);
+    else if (msg.type === 'fs') onFs(msg.sessionId);
+    else if (msg.type.startsWith('term.')) onTermMessage(msg);
   };
+  ws.onopen = termSocket;   // open terminals join their shell again
   ws.onclose = () => setTimeout(connect, 1500);
 }
 const send = msg => state.ws?.readyState === 1 ? state.ws.send(JSON.stringify(msg)) : toast(t('Connexion au serveur perdue. Nouvelle tentative…'), 'error');
@@ -846,6 +852,7 @@ function onSessions(list) {
   for (const u of Object.values(state.ui.orgs || {})) for (const b of u.boards || []) b.panes = b.panes.map(id => id && next.has(id) ? id : null);
   const hadNone = orgSessions().length === 0;
   state.sessions = next;
+  pruneTerminals();
   renderOrgSwitch(); renderTop(); renderRail();
   if (hadNone !== (orgSessions().length === 0) || !$('.grid')) renderStage(true); else syncPanes();
   markVisibleRead();
@@ -1160,7 +1167,7 @@ function renderRail() {
   const addB = h(`<button class="chip" aria-label="${t('Nouvel espace')}">${ico('plus')}</button>`);
   addB.onclick = newBoard; rb.append(addB);
 
-  $('#railFoot').innerHTML = `${ico(o.rootOk === false ? 'warning' : 'folder-simple')}<span class="path" data-tip="${esc(o.root)}"><bdi dir="ltr">${esc(shortPath(o.root))}</bdi></span><span class="tag">${state.info?.runtime === 'docker' ? 'Docker' : t('Natif')}</span>`;
+  $('#railFoot').innerHTML = `${ico(o.rootOk === false ? 'warning' : 'folder-simple')}<span class="path" data-tip="${esc(o.root)}"><bdi dir="ltr">${esc(shortPath(o.root))}</bdi></span><span class="tag">${state.info?.runtime === 'docker' ? 'Docker' : state.info?.runtime === 'desktop' ? t('App de bureau') : t('Natif')}</span>`;
 }
 
 function sessionRow(s, isVisible) {
@@ -1187,7 +1194,10 @@ function sessionMenu(anchor, s) {
   openMenu(anchor, [
     { icon: 'ph ph-arrow-square-out', label: visible ? t('Aller au panneau') : t('Ouvrir dans un panneau'), run: () => openSession(s.id) },
     { icon: 'ph ph-pencil-simple', label: t('Renommer'), run: () => renameSession(s) },
+    { icon: 'ph ph-code', label: t("Ouvrir l'éditeur de fichiers"), keys: 'alt+E', run: () => openEditor(s.id) },
+    { icon: 'ph ph-arrow-square-out', label: t("Ouvrir le dossier dans l'éditeur de code"), run: () => openOutside(s.id, s.cwd) },
     ...(s.git ? [{ icon: 'ph ph-git-diff', label: t('Voir les modifications'), keys: 'alt+G', run: () => openGitView(s.id, { scope: s.git.changed ? 'work' : 'branch' }) }, { icon: 'ph ph-swap', label: t('Changer de branche'), run: () => branchPicker(anchor, s.id) }] : []),
+    { icon: 'ph ph-terminal-window', label: terminalOpen(s.id) ? t('Masquer le terminal') : t('Ouvrir le terminal'), keys: 'alt+T', run: () => { const open = !terminalOpen(s.id); if (open && !visible) openSession(s.id); setTerminal(s.id, open, { focus: true }); } },
     { icon: s.pinned ? 'ph ph-push-pin-slash' : 'ph ph-push-pin', label: s.pinned ? t('Désépingler') : t('Épingler'), run: () => api('PATCH', `/api/sessions/${s.id}`, { pinned: !s.pinned }) },
     ...(visible ? [{ icon: 'ph ph-x', label: t('Libérer le panneau'), run: () => { const b = board(); b.panes = b.panes.map(x => x === s.id ? null : x); saveUi(); syncPanes(); renderRail(); renderTop(); } }] : []),
     { sep: true },
@@ -1339,6 +1349,7 @@ function buildPane(sid, idx) {
       <span class="orb" data-s="${status(s)}"></span>
       <div class="pane-title"><div class="t" data-tip="${t('Double-clic pour renommer')}">${esc(s.title)}</div><div class="p"></div></div>
     </header>`);
+  head.append(...editorButtons(s.id));   // light editor, and the folder in the user's code editor
   const mode = dropdown({ value: s.permissionMode, options: MODES, label: t('Mode de permission'), className: 'compact', onChange: async v => {
     if (v === 'bypassPermissions' && !(await confirmBox({ title: t('Tout autoriser ?'), text: state.info?.runtime === 'docker' ? t('Claude pourra lancer toute commande dans le conteneur et modifier vos projets sans vous demander.') : t('Claude pourra lancer toute commande sur cette machine sans vous demander.'), ok: t('Tout autoriser'), danger: true, icon: 'lightning' }))) {
       mode.setValue(state.sessions.get(s.id).permissionMode); return;
@@ -1357,6 +1368,7 @@ function buildPane(sid, idx) {
   const body = h(`<div class="pane-body" role="log" aria-live="polite"></div>`);
   pane.append(body);
   pane.append(buildComposer(s));
+  mountTerminal(pane, s);
 
   const title = $('.pane-title .t', pane);
   title.ondblclick = () => {
@@ -1452,6 +1464,7 @@ async function openSession(id) {
   if (!s) return;
   if (statsOpen()) closeStats();
   if (gitOpen()) closeGitView();
+  closeEditor();
   if (s.orgId !== activeOrg().id) await switchOrg(s.orgId);
   const u = orgUi();
   const b = board();
@@ -1682,8 +1695,8 @@ function buildComposer(s) {
   </div>`);
   const ta = $('textarea', c), sendBtn = $('.send', c), stopBtn = $('.stop', c);
   $('.agent-pill', c).onclick = e => agentPanel(e.currentTarget, s.id);
-  $('.usage', c).onclick = () => { closeGitView(); openStats(s.id); };
-  $('.subs-pill', c).onclick = () => { closeGitView(); openStats(s.id); };
+  $('.usage', c).onclick = () => { closeGitView(); closeEditor(); openStats(s.id); };
+  $('.subs-pill', c).onclick = () => { closeGitView(); closeEditor(); openStats(s.id); };
   let menu = null, sel = 0, matches = [];
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 200) + 'px'; sendBtn.disabled = !ta.value.trim(); };
   const closeMenu = () => { menu?.remove(); menu = null; };
@@ -1828,6 +1841,8 @@ function folderField(initial, onPick) {
   paint();
   const slot = $('.browser-slot', wrap);
   $('.folder-field .btn', wrap).onclick = () => {
+    // Desktop app: the system's own folder chooser (desktop.js).
+    if (window.__MARCEL_PICK_FOLDER__) { window.__MARCEL_PICK_FOLDER__(value).then(dir => { if (dir) { value = dir; paint(true); onPick(dir); } }).catch(e => toast(String(e?.message || e), 'error')); return; }
     if (slot.firstChild) { slot.innerHTML = ''; return; }
     const br = h(`<div class="browser"><div class="browser-head"><button class="ibtn sm" type="button" aria-label="${t('Dossier parent')}" data-tip="${t('Dossier parent')}">${ico('arrow-up')}</button><span></span></div><div class="browser-list"></div><div class="browser-foot"><button class="btn ghost sm" type="button" data-a="no">${t('Annuler')}</button><button class="btn accent sm" type="button" data-a="ok">${ico('check')} ${t('Choisir ce dossier')}</button></div></div>`);
     slot.append(br);
@@ -1866,7 +1881,7 @@ function secretField({ label, placeholder, isSet, onInput, onClear }) {
 
 function settingsDialog({ tab = 'general', isNew = false } = {}) {
   const o = activeOrg();
-  const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', smartAgents: o.smartAgents !== false, claudeLang: o.claudeLang || '', theme: { ...(o.theme || { preset: 'nebula' }) } };
+  const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', smartAgents: o.smartAgents !== false, claudeLang: o.claudeLang || '', editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, theme: { ...(o.theme || { preset: 'nebula' }) } };
   { const cur = orgSound(o); draft.sound = { ...cur, events: { ...cur.events } }; }
   const secrets = {};
   let saved = false;
@@ -1899,11 +1914,26 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
         <div class="field" data-slot="smart"></div>
         <div class="field"><span class="field-label">${t("Langue de l'interface")}</span><div data-slot="uilang"></div><span class="help">${t("S'applique à tout le deck, pas seulement à cette organisation.")}</span></div>
         <div class="field"><span class="field-label">${t('Langue de Claude')}</span><div data-slot="claudelang"></div><span class="help">${t("Claude répond dans cette langue dans les sessions de cette organisation. Indépendant de la langue de l'interface.")}</span></div>
+        <div class="field"><span class="field-label">${t('Éditeur de code')}</span><div data-slot="editor"></div>
+          <input class="field-input" id="og-edtpl" value="${esc(draft.editor.template)}" autocomplete="off" spellcheck="false" aria-label="${t("Lien de l'éditeur de code")}" placeholder="zed://file/{path}:{line}">
+          <span class="help" id="og-edhelp"></span></div>
       </div>`);
       $('[data-slot=smart]', p).append(toggle({ checked: draft.smartAgents, label: t('Agents optimisés'), sub: t('Claude confie chaque sous-tâche au modèle le moins cher qui la fait bien : Haiku pour chercher et vérifier, Sonnet pour coder, Opus pour concevoir. La qualité ne baisse pas : si un agent échoue, Claude reprend avec un modèle plus fort.'), onChange: v => { draft.smartAgents = v; } }));
       // The interface language is global to the deck: picking one reloads the page.
       $('[data-slot=uilang]', p).replaceWith(dropdown({ value: lang(), options: LANGS.map(l => ({ value: l.id, label: l.name })), label: t("Langue de l'interface"), className: 'full', onChange: v => setLang(v) }));
       $('[data-slot=claudelang]', p).replaceWith(dropdown({ value: draft.claudeLang, options: CLAUDE_LANGS(), label: t('Langue de Claude'), className: 'full', onChange: v => { draft.claudeLang = v; } }));
+      // The code editor that the "Open in editor" buttons target. Only a link is opened: no command runs.
+      const edTpl = $('#og-edtpl', p);
+      const paintEditor = () => {
+        edTpl.hidden = draft.editor.kind !== 'custom';
+        $('#og-edhelp', p).innerHTML = draft.editor.kind === 'custom'
+          ? t('Écrivez le lien de votre éditeur, avec <code>{path}</code> pour le chemin et <code>{line}</code> pour la ligne. Exemples : {examples}.', { examples: ['windsurf://file/{path}:{line}', 'zed://file/{path}:{line}', 'idea://open?file={path}&line={line}'].map(e => `<code>${esc(e)}</code>`).join(sep()) })
+          : t("Les boutons « Ouvrir dans l'éditeur » ouvrent le dossier ou le fichier dans cette application. Aucune commande n'est lancée.");
+      };
+      $('[data-slot=editor]', p).replaceWith(dropdown({ value: draft.editor.kind, label: t('Éditeur de code'), className: 'full', onChange: v => { draft.editor.kind = v; paintEditor(); if (v === 'custom') edTpl.focus(); },
+        options: [{ value: 'vscode', label: 'VS Code' }, { value: 'cursor', label: 'Cursor' }, { value: 'custom', label: t('Autre éditeur (lien personnalisé)') }] }));
+      edTpl.oninput = () => { draft.editor.template = edTpl.value; };
+      paintEditor();
       const name = $('#og-name', p);
       name.oninput = () => { draft.name = name.value; $('.dn', el).textContent = name.value || o.name; };
       $('#og-cfg', p).oninput = e => { draft.configDir = e.target.value; };
@@ -1930,7 +1960,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
         slot.innerHTML = '';
         if (draft.auth === 'account') {
           slot.append(secretField({ label: t('Jeton du compte Claude (facultatif)'), isSet: o.oauthTokenSet,
-            placeholder: state.info.runtime === 'docker' ? t('Collez le jeton ici') : t('Vide : la connexion actuelle de Claude Code'),
+            placeholder: t('Collez le jeton ici'),
             onInput: v => { secrets.oauthToken = v; }, onClear: () => { secrets.oauthToken = null; } }));
           slot.append(h(`<p class="help" style="margin:-8px 0 16px">${state.info.runtime === 'docker'
             ? t('Créez un jeton avec <code>claude setup-token</code> (dans un terminal où Claude Code est installé, ou avec <code>docker compose run --rm deck claude setup-token</code>). Il utilise votre abonnement Pro, Max ou Ultra.')
@@ -2060,7 +2090,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   show(tab);
 
   async function save(closeAfter = true) {
-    const patch = { name: draft.name.trim() || o.name, icon: draft.icon, root: draft.root, auth: draft.auth, configDir: draft.configDir.trim(), smartAgents: draft.smartAgents, claudeLang: draft.claudeLang, theme: draft.theme, sound: draft.sound, ...secrets };
+    const patch = { name: draft.name.trim() || o.name, icon: draft.icon, root: draft.root, auth: draft.auth, configDir: draft.configDir.trim(), smartAgents: draft.smartAgents, claudeLang: draft.claudeLang, editor: draft.editor.kind === 'custom' ? { kind: 'custom', template: draft.editor.template.trim() } : { kind: draft.editor.kind }, theme: draft.theme, sound: draft.sound, ...secrets };
     const r = await api('PATCH', `/api/orgs/${o.id}`, patch);
     modelLists.delete(o.id);
     upsertOrg(r);
@@ -2094,7 +2124,7 @@ function palette() {
   const actions = [
     { t: t('Nouvelle session'), keys: 'alt+N', ic: ico('plus'), run: () => newSessionDialog() },
     { t: t('Nouvel espace'), ic: ico('squares-four'), run: newBoard },
-    { t: t('Statistiques et dépenses'), keys: 'alt+S', ic: ico('chart-line-up'), run: () => { closeGitView(); openStats(); } },
+    { t: t('Statistiques et dépenses'), keys: 'alt+S', ic: ico('chart-line-up'), run: () => { closeGitView(); closeEditor(); openStats(); } },
     { t: t('Nouvelle organisation'), ic: ico('plus-circle'), run: createOrg },
     { t: t('Aller à la prochaine session qui attend'), keys: 'mod+J', ic: ico('bell-ringing'), run: () => jumpTo('waiting') },
     { t: t('Réglages de « {name} »', { name: activeOrg().name }), ic: ico('gear-six'), run: () => settingsDialog() },
@@ -2142,7 +2172,9 @@ document.addEventListener('keydown', e => {
   else if (mod && k === 'j') { e.preventDefault(); jumpTo([...state.sessions.values()].some(s => status(s) === 'waiting') ? 'waiting' : 'unread'); }
   else if (mod && k === 'b') { e.preventDefault(); toggleRail(); }
   else if (e.altKey && e.code === 'KeyN') { e.preventDefault(); newSessionDialog(); }
-  else if (e.altKey && e.code === 'KeyS') { e.preventDefault(); closeGitView(); statsOpen() ? closeStats() : openStats(); }
+  else if (e.altKey && e.code === 'KeyS') { e.preventDefault(); closeGitView(); closeEditor(); statsOpen() ? closeStats() : openStats(); }
+  else if (termKey(e)) { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id) && !statsOpen() && !gitOpen() && !editorOpen()) { e.preventDefault(); toggleTerminal(id); } }
+  else if (e.altKey && e.code === 'KeyE') { const id = board().panes[orgUi().focus]; if (editorOpen()) { e.preventDefault(); requestClose(); } else if (id && state.sessions.get(id)) { e.preventDefault(); openEditor(id); } }
   else if (e.altKey && e.code === 'KeyG') { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id)?.git) { e.preventDefault(); gitOpen() ? closeGitView() : openGitView(id); } }
   else if (e.altKey && /^Digit[1-9]$/.test(e.code)) { const o = state.orgs[+e.code.slice(5) - 1]; if (o) { e.preventDefault(); switchOrg(o.id); } }
   else if (mod && /^[1-9]$/.test(e.key)) {
@@ -2188,8 +2220,12 @@ async function boot() {
   $('#openPalette').onclick = palette;
   $('#openSettings').onclick = () => settingsDialog();
   $('#orgSwitch').onclick = () => $('#orgSwitch').classList.contains('open') ? closePopover() : openOrgMenu();
-  $('#openStats').onclick = () => { closeGitView(); statsOpen() ? closeStats() : openStats(); };
-  initGit({ h, esc, ico, api, state, status, toast, popover, segmented, dropdown, visibleSessions: () => [...visibleIds()], beforeView: () => { if (statsOpen()) closeStats(); closePopover(); } });
+  $('#openStats').onclick = () => { closeGitView(); closeEditor(); statsOpen() ? closeStats() : openStats(); };
+  initTerminal({ h, esc, ico, state, saveUi, motionOn });
+  // Desktop app: it opens web links and the links of known code editors only.
+  addEventListener('marcel:open-refused', e => toast(t("L'app de bureau n'ouvre pas les liens « {scheme} ».", { scheme: String(e.detail?.scheme || '').slice(0, 30) }), 'error'));
+  initGit({ h, esc, ico, api, state, status, toast, popover, segmented, dropdown, visibleSessions: () => [...visibleIds()], beforeView: () => { if (statsOpen()) closeStats(); closeEditor(); closePopover(); } });
+  initEditor({ h, esc, ico, api, state, toast, confirmBox, openGitView, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closePopover(); } });
   initStats({
     h, esc, ico, api, state, org, activeOrg, status, saveUi, toast, dialog, dropdown, segmented, md, shortPath, miniTile,
     money, fmtTok, currency, setCurrency, CURRENCIES, modelName, modelLabel, effortLabel,

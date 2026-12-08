@@ -3,6 +3,7 @@
 // app.js passes its helpers in `x` (no globals shared between modules).
 
 import { t, locale } from './i18n.js';
+import { openInEditor } from './external.js';
 
 let x;
 let view = null;      // the open diff view: { el, sid, scope, ref, commit, data, collapsed, filter, seq }
@@ -24,6 +25,11 @@ const plural = (n, one, many) => n > 1 ? t(many, { n: num(n) }) : t(one, { n: nu
 const branchName = g => g.detached ? t('HEAD détachée') : (g.branch || t('Pas encore de commit'));
 const ACTIONS = { commit: 'Commit', amend: 'Commit corrigé', reset: 'Retour en arrière (reset)', merge: 'Fusion', rebase: 'Rebase', pull: 'Pull', 'cherry-pick': 'Cherry-pick', revert: 'Annulation (revert)', other: 'Déplacement de HEAD' };
 const actIcon = a => a === 'branch' ? 'git-branch' : a === 'merge' || a === 'pull' ? 'git-merge' : a === 'reset' || a === 'revert' ? 'arrow-counter-clockwise' : 'git-commit';
+/** Opens a file of the repository in the code editor of the session's organization (a link: no command runs). */
+function openOutside(sid, path, line) {
+  const s = x.state.sessions.get(sid);
+  if (!openInEditor(x.state.orgs.find(o => o.id === s?.orgId)?.editor, path, line)) x.toast(t("Le lien de l'éditeur de code n'est pas valide. Corrigez-le dans les réglages de l'organisation."), 'error');
+}
 const STATE_NAMES = { rebase: 'Rebase en cours', merge: 'Fusion en cours', 'cherry-pick': 'Cherry-pick en cours', bisect: 'Bisect en cours' };
 
 // ---------- Chip in the pane header ----------
@@ -175,7 +181,7 @@ const SCOPES = () => [
 ];
 const STATUS = { M: ['M', 'Modifié'], A: ['A', 'Ajouté'], D: ['D', 'Supprimé'], R: ['R', 'Renommé'], C: ['C', 'Copié'], T: ['T', 'Type changé'], U: ['!', 'Conflit'], '?': ['N', 'Nouveau, pas encore suivi'] };
 
-export function openGitView(sid, { scope = 'work', ref = '' } = {}) {
+export function openGitView(sid, { scope = 'work', ref = '', file = '' } = {}) {
   const s = x.state.sessions.get(sid);
   if (!s) return;
   x.beforeView?.();
@@ -206,7 +212,7 @@ export function openGitView(sid, { scope = 'work', ref = '' } = {}) {
     document.getElementById('app').classList.add('git-on');
     document.getElementById('stage').inert = true;
   }
-  Object.assign(view, { sid, scope, ref, back: scope === 'commit' ? (view.scope && view.scope !== 'commit' ? view.scope : 'branch') : null, data: null });
+  Object.assign(view, { sid, scope, ref, back: scope === 'commit' ? (view.scope && view.scope !== 'commit' ? view.scope : 'branch') : null, data: null, want: file });
   view.collapsed.clear();
   paintHead();
   loadView(false);
@@ -273,6 +279,13 @@ async function loadView(keep) {
   paintCommits();
   paintPatches();
   patches.scrollTop = top;
+  // Opened for one file (from the editor): go to its card.
+  // The patches above it load as they come near the screen and push it down: go to it again once they are in.
+  if (view.want) {
+    const id = fileId(view.want), v = view; view.want = '';
+    const go = () => { if (view === v) v.el.querySelector('#' + id)?.scrollIntoView({ block: 'start' }); };
+    go(); setTimeout(go, 450); setTimeout(go, 1100);
+  }
 }
 
 function paintSummary() {
@@ -359,14 +372,17 @@ function paintPatches() {
     const [dir, name] = splitPath(f.path), st = STATUS[f.status] || [f.status, f.status];
     const shut = view.collapsed.has(f.path);
     const card = x.h(`<article class="gc ${shut ? 'shut' : ''}" id="${fileId(f.path)}" data-st="${x.esc(f.status)}">
-      <button type="button" class="gc-h" aria-expanded="${!shut}">
+      <div class="gc-hd"><button type="button" class="gc-h" aria-expanded="${!shut}">
         ${x.ico('caret-down')}<span class="gf-st" aria-label="${t(st[1])}">${st[0]}</span>
         <span class="gf-p">${f.oldPath ? `<span class="gf-old">${x.esc(f.oldPath)} → </span>` : ''}<span class="gf-d">${x.esc(dir)}</span><b>${x.esc(name)}</b></span>
         <span class="pm">${f.binary ? `<span class="bin">${t('binaire')}</span>` : `<b class="a">+${num(f.add)}</b><b class="d">−${num(f.del)}</b>`}</span>
-      </button>
+      </button>${f.status === 'D' ? '' : `<button type="button" class="ibtn sm gc-ext" aria-label="${t("Ouvrir ce fichier dans l'éditeur de code")}" data-tip="${t("Ouvrir ce fichier dans l'éditeur de code")}">${x.ico('arrow-square-out')}</button>`}</div>
       <div class="gc-b"><p class="gv-note">${x.ico('circle-notch')} ${t('Lecture…')}</p></div>
     </article>`);
     card._file = f;
+    // The file as it is on disk now, at the first changed line once the patch is read.
+    const ext = $('.gc-ext', card);
+    if (ext) ext.onclick = () => openOutside(view.sid, `${d.root}/${f.path}`, card._line);
     $('.gc-h', card).onclick = () => {
       const now = card.classList.toggle('shut');
       now ? view.collapsed.add(f.path) : view.collapsed.delete(f.path);
@@ -390,7 +406,7 @@ async function loadPatch(card, f) {
     if (r.tooLarge) body.innerHTML = `<p class="gv-note">${x.ico('warning')} ${t('Diff trop long pour être affiché ici.')}</p>`;
     else if (r.binary) body.innerHTML = `<p class="gv-note">${x.ico('file')} ${t('Fichier binaire : pas de diff à afficher.')}</p>`;
     else if (!r.patch.trim()) body.innerHTML = `<p class="gv-note">${t('Pas de différence de contenu (mode ou renommage seulement).')}</p>`;
-    else renderPatch(body, r.patch);
+    else card._line = renderPatch(body, r.patch);
   } catch (e) { card._loaded = false; body.innerHTML = `<p class="gv-note">${x.ico('warning')} ${x.esc(e.message)}</p>`; }
 }
 
@@ -443,5 +459,7 @@ function renderPatch(body, text) {
       html += `<div class="dl ${l.k === '+' ? 'add' : l.k === '-' ? 'del' : ''}"><span class="ln">${l.o ?? ''}</span><span class="ln">${l.n ?? ''}</span><span class="sg">${l.k === ' ' ? '' : l.k === '-' ? '−' : '+'}</span><code>${codeHtml(l) || ' '}</code></div>`;
     }
   }
+  const first = hunks.flatMap(hk => hk.lines).find(l => l.k === '+') || hunks[0]?.lines.find(l => l.n);
   body.innerHTML = `<div class="dp" tabindex="0" role="group" aria-label="${t('Diff du fichier')}"><div class="dp-in">${html}</div></div>${cut ? `<p class="gv-note">${t('Diff coupé après {n} lignes.', { n: num(MAX_LINES) })}</p>` : ''}`;
+  return first?.n;   // first changed line, for "open in editor"
 }

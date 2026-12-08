@@ -18,6 +18,8 @@
   <link rel="stylesheet" href="/vendor/phosphor/duotone/style.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="git.css">
+  <link rel="stylesheet" href="editor.css">
+  <link rel="stylesheet" href="terminal.css">
 </head>
 <body>
   <canvas id="bg" aria-hidden="true"></canvas>
@@ -61,6 +63,8 @@
     <main class="stage" id="stage"></main>
   </div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
+  <!-- Bridge to the desktop app: does nothing in a browser. -->
+  <script src="desktop.js"></script>
   <script src="app.js" type="module"></script>
 </body>
 </html>

@@ -106,5 +106,48 @@ export async function run({ layouts = true, only } = {}) {
     await check('git: session', async () => { await click($('#gitView .gv-back'), 900); return click($$('#gitView .gv-tools .seg button').find(b => b.dataset.v === 'session'), 1500); });
     if ($('#gitView')) await click($('#gitView [data-a=close]'), 400);
   }
+
+  // Light editor: the tree, a folder, a file in Monaco, the list hidden (wide) or as a drawer over the code (narrow), the search, a file the deck refuses.
+  const ep = $('.pane.focused[data-sid]') || $('.pane[data-sid]');
+  if (ep) {
+    const { openEditor } = await import('../editor.js');
+    const rows = () => $$('#editorView .ed-row');
+    await check('editor: tree', async () => { await openEditor(ep.dataset.sid); await settle(900); return rows().length > 0; });
+    await check('editor: folder open', () => click(rows().find(r => r.classList.contains('dir') && r.getAttribute('aria-expanded') === 'false'), 700));
+    await check('editor: file open', async () => {
+      const files = rows().filter(r => !r.matches('.dir, .out'));
+      const f = files.find(r => /\.(m?js|ts|md|json|css|py)$/.test(r.dataset.path)) || files[0];
+      if (!f) return false;
+      await click(f, 400);
+      for (let i = 0; i < 40 && !$('#editorView .monaco-editor .view-line'); i++) await settle(250);   // the first file also loads Monaco
+      await settle(600);
+      return !!$('#editorView .monaco-editor .view-line');
+    });
+    await check('editor: list toggled', () => click($('#editorView [data-a=tree]'), 500));
+    if (mobile !== $('#editorView').classList.contains('tree-show')) await click($('#editorView [data-a=tree]'), 500);
+    await check('editor: search', async () => {
+      const input = $('#editorView .ed-side input');
+      if (!input) return false;
+      input.value = 'a'; input.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle(900);
+    });
+    { const input = $('#editorView .ed-side input'); if (input) { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); await settle(500); } }
+    if (mobile && !$('#editorView').classList.contains('tree-show')) await click($('#editorView [data-a=tree]'), 500);
+    // Only when the folder has such a file: a link to the outside, or a binary.
+    const refused = rows().find(r => r.matches('.out')) || rows().find(r => /\.(png|jpe?g|gif|webp|ico|pdf|zip|bin|woff2?)$/.test(r.dataset.path));
+    if (refused) await check('editor: file refused', () => click(refused, 900));
+    if ($('#editorView')) await click($('#editorView [data-a=close]'), 500);
+  }
+
+  // Terminal: the dock under the transcript, then over the whole pane body.
+  const tp = $('.pane.focused[data-sid]') || $('.pane[data-sid]');
+  if (tp && $('.term-btn', tp)) {
+    const tb = $('.term-btn', tp);
+    if (tb.getAttribute('aria-pressed') === 'true') await click(tb, 300);
+    await check('terminal: dock', async () => { await click(tb, 2000); return !!$('.term-dock:not([hidden]) .xterm, .term-dock:not([hidden]) .term-msg', tp); });
+    await check('terminal: whole pane', () => click($('.term-dock [data-a=max]', tp), 600));
+    await click($('.term-dock [data-a=max]', tp), 300);
+    await click($('.term-dock [data-a=hide]', tp), 300);
+  }
   return { ran, issues: out };
 }

@@ -1,0 +1,39 @@
+/* Start-up page of the desktop app. Same colours as the deck's default theme. */
+:root { --bg: #0d0f24; --panel: #15183a; --line: #2a2e5c; --text: #e9eaf6; --dim: #a3a7c7; --accent: #a68bff; --accent2: #67e4ff; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: radial-gradient(1200px 700px at 50% 35%, #171a40 0%, var(--bg) 60%);
+  color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  -webkit-user-select: none; user-select: none; cursor: default;
+}
+main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 32px 24px; text-align: center; }
+.mark { width: 112px; height: 112px; }
+.sat { transform-origin: 50px 50px; animation: orbit 2.4s linear infinite; }
+main:not([data-phase=starting]) .sat { animation: none; }
+main:not([data-phase=starting]) .mark { width: 72px; height: 72px; opacity: .85; }
+@keyframes orbit { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sat { animation: none; } }
+h1 { margin: 6px 0 0; font-size: 22px; font-weight: 650; letter-spacing: .01em; text-wrap: balance; }
+p { margin: 0; color: var(--dim); max-width: 60ch; text-wrap: pretty; overflow-wrap: anywhere; }
+#details { width: min(760px, 100%); display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+#details[hidden], #actions[hidden], [hidden] { display: none; }
+#hint { align-self: flex-start; font-size: 13px; }
+#log {
+  margin: 0; padding: 12px 14px; max-height: 38vh; overflow: auto; text-align: left;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text);
+  -webkit-user-select: text; user-select: text; cursor: text;
+}
+#logfile { align-self: flex-start; font-size: 12px; text-align: left; -webkit-user-select: text; user-select: text; }
+#actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 14px; }
+button {
+  font: inherit; font-weight: 600; color: #0d0f24; background: var(--accent); border: 1px solid transparent;
+  border-radius: 9px; padding: 9px 18px; min-height: 40px; cursor: pointer;
+}
+button.ghost { color: var(--text); background: transparent; border-color: var(--line); }
+button:hover { filter: brightness(1.08); }
+button:focus-visible, #log:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+button[hidden] { display: none; }

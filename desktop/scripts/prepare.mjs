@@ -1,0 +1,193 @@
+#!/usr/bin/env node
+// Prepares what the desktop bundle embeds, for one target:
+//   src-tauri/binaries/marcel-deck-node-<triple>[.exe]   the official Node.js binary (checked against SHASUMS256.txt)
+//   src-tauri/resources/server/              server/ with its production dependencies for the target
+//   src-tauri/resources/web/                 web/ without web/dev/
+// Usage: node scripts/prepare.mjs [--target <rust triple>] [--if-missing] [--force]
+// Idempotent: a stamp file records what was prepared; nothing is redone when the inputs did not change.
+
+import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Node.js 22 LTS. Change this one line to update the bundled Node (or set MARCEL_NODE_VERSION).
+const NODE_VERSION = process.env.MARCEL_NODE_VERSION || 'v22.23.5';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const desktop = path.resolve(here, '..');
+const repo = path.resolve(desktop, '..');
+const tauriDir = path.join(desktop, 'src-tauri');
+const cacheDir = path.join(desktop, '.cache');
+const binDir = path.join(tauriDir, 'binaries');
+const resDir = path.join(tauriDir, 'resources');
+const stampFile = path.join(resDir, '.prepared.json');
+
+// Rust target triple -> Node.js download name and npm platform flags.
+const TARGETS = {
+  'aarch64-apple-darwin':      { node: 'darwin-arm64', os: 'darwin', cpu: 'arm64' },
+  'x86_64-apple-darwin':       { node: 'darwin-x64',   os: 'darwin', cpu: 'x64' },
+  'x86_64-pc-windows-msvc':    { node: 'win-x64',      os: 'win32',  cpu: 'x64', exe: true },
+  'aarch64-pc-windows-msvc':   { node: 'win-arm64',    os: 'win32',  cpu: 'arm64', exe: true },
+  'x86_64-unknown-linux-gnu':  { node: 'linux-x64',    os: 'linux',  cpu: 'x64', libc: 'glibc' },
+  'aarch64-unknown-linux-gnu': { node: 'linux-arm64',  os: 'linux',  cpu: 'arm64', libc: 'glibc' },
+};
+
+const args = process.argv.slice(2);
+const flag = name => args.includes(name);
+const option = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+
+// `npm install` runs the "prepare" script by itself: do not download half a gigabyte there.
+if (process.env.npm_lifecycle_event === 'prepare' && ['install', 'ci', 'add', 'update'].includes(process.env.npm_command)) {
+  console.log('prepare: skipped during npm install. Run "npm run prepare" (or "npm run build") when you need the bundle content.');
+  process.exit(0);
+}
+
+function hostTriple() {
+  const r = spawnSync('rustc', ['-vV'], { encoding: 'utf8' });
+  const m = /^host:\s*(\S+)/m.exec(r.stdout || '');
+  if (m) return m[1];
+  const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
+  return process.platform === 'darwin' ? `${arch}-apple-darwin` : process.platform === 'win32' ? `${arch}-pc-windows-msvc` : `${arch}-unknown-linux-gnu`;
+}
+
+const triple = option('--target') || process.env.TAURI_ENV_TARGET_TRIPLE || hostTriple();
+const target = TARGETS[triple];
+if (!target) { console.error(`prepare: unknown target "${triple}". Known: ${Object.keys(TARGETS).join(', ')}`); process.exit(1); }
+
+const log = msg => console.log(`prepare [${triple}]: ${msg}`);
+function run(cmd, cmdArgs, opts = {}) {
+  const r = spawnSync(cmd, cmdArgs, { stdio: 'inherit', shell: process.platform === 'win32', ...opts });
+  if (r.status !== 0) { console.error(`prepare: "${cmd} ${cmdArgs.join(' ')}" failed (${r.status ?? r.error?.message})`); process.exit(1); }
+}
+const sha256 = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+async function download(url, dest) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest + '.part', Buffer.from(await res.arrayBuffer()));
+  fs.renameSync(dest + '.part', dest);
+}
+
+// ---------- Inputs: what the stamp compares ----------
+
+// web/dev is the interface audit, for development only: the app does not load it.
+const WEB_SKIP = new Set(['dev']);
+const SERVER_SKIP = new Set(['node_modules']);
+function listFiles(dir, skip, base = dir, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.name === '.DS_Store' || (dir === base && skip.has(e.name))) continue;
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) listFiles(p, skip, base, out); else out.push(p);
+  }
+  return out;
+}
+function digest(files, base) {
+  const h = crypto.createHash('sha256');
+  for (const f of files.sort()) { h.update(path.relative(base, f)); h.update(fs.readFileSync(f)); }
+  return h.digest('hex');
+}
+const serverSrc = path.join(repo, 'server'), webSrc = path.join(repo, 'web');
+const want = {
+  triple, node: NODE_VERSION,
+  deps: sha256(path.join(serverSrc, 'package-lock.json')),
+  server: digest(listFiles(serverSrc, SERVER_SKIP), serverSrc),
+  web: digest(listFiles(webSrc, WEB_SKIP), webSrc),
+};
+let have = {};
+try { have = JSON.parse(fs.readFileSync(stampFile, 'utf8')); } catch { /* first run */ }
+if (flag('--force')) have = {};
+// Not plain "node": a Linux package installs this program in /usr/bin, next to the system's own node.
+const NODE_NAME = 'marcel-deck-node';
+const nodeBin = path.join(binDir, `${NODE_NAME}-${triple}${target.exe ? '.exe' : ''}`);
+
+if (flag('--if-missing') && have.triple === triple && fs.existsSync(nodeBin)) {
+  log('already prepared (use "npm run prepare" to refresh).');
+  process.exit(0);
+}
+
+// ---------- 1. Node.js binary ----------
+
+async function prepareNode() {
+  if (have.triple === triple && have.node === NODE_VERSION && fs.existsSync(nodeBin)) return log(`Node.js ${NODE_VERSION}: up to date`);
+  const base = `https://nodejs.org/dist/${NODE_VERSION}`;
+  // Windows: the bare node.exe is published. Others: the binary is inside the archive.
+  const name = target.exe ? `${target.node}/node.exe` : `node-${NODE_VERSION}-${target.node}.tar.gz`;
+  const cached = path.join(cacheDir, 'node', NODE_VERSION, name.replace('/', '-'));
+  const sumsFile = path.join(cacheDir, 'node', NODE_VERSION, 'SHASUMS256.txt');
+  if (!fs.existsSync(sumsFile)) await download(`${base}/SHASUMS256.txt`, sumsFile);
+  const line = fs.readFileSync(sumsFile, 'utf8').split('\n').find(l => l.trim().endsWith('  ' + name));
+  if (!line) throw new Error(`No checksum for ${name} in SHASUMS256.txt`);
+  const expected = line.trim().split(/\s+/)[0];
+  if (!fs.existsSync(cached) || sha256(cached) !== expected) {
+    log(`downloading ${base}/${name}`);
+    await download(`${base}/${name}`, cached);
+  }
+  const actual = sha256(cached);
+  if (actual !== expected) { fs.rmSync(cached, { force: true }); throw new Error(`Checksum mismatch for ${name}: expected ${expected}, got ${actual}`); }
+  log(`checksum ok (${expected.slice(0, 16)}…)`);
+  fs.mkdirSync(binDir, { recursive: true });
+  // One Node binary at a time: remove the ones of other targets (each is 100 MB or more).
+  for (const f of fs.readdirSync(binDir)) if (f.startsWith(NODE_NAME + '-')) fs.rmSync(path.join(binDir, f), { force: true });
+  if (target.exe) fs.copyFileSync(cached, nodeBin);
+  else {
+    const tmp = path.join(cacheDir, 'extract-' + process.pid);
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.mkdirSync(tmp, { recursive: true });
+    const inner = `node-${NODE_VERSION}-${target.node}/bin/node`;
+    run('tar', ['-xzf', cached, '-C', tmp, inner], { shell: false });
+    fs.copyFileSync(path.join(tmp, inner), nodeBin);
+    fs.chmodSync(nodeBin, 0o755);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  log(`Node.js ${NODE_VERSION} → ${path.relative(desktop, nodeBin)} (${(fs.statSync(nodeBin).size / 1e6).toFixed(0)} MB)`);
+}
+
+// ---------- 2. server/ with the dependencies of the target ----------
+
+function copyTree(src, dest, skip) {
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.cpSync(src, dest, { recursive: true, filter: s => {
+    const rel = path.relative(src, s);
+    return path.basename(s) !== '.DS_Store' && !(rel && skip.has(rel.split(path.sep)[0]));
+  } });
+}
+function prepareServer() {
+  const dest = path.join(resDir, 'server');
+  const depsOk = have.triple === triple && have.deps === want.deps && fs.existsSync(path.join(dest, 'node_modules'));
+  if (depsOk && have.server === want.server) return log('server: up to date');
+  // Keep node_modules when only the sources changed: npm ci is the slow part.
+  const keep = depsOk ? path.join(resDir, '.node_modules.keep') : null;
+  if (keep) { fs.rmSync(keep, { recursive: true, force: true }); fs.renameSync(path.join(dest, 'node_modules'), keep); }
+  copyTree(serverSrc, dest, SERVER_SKIP);
+  if (keep) { fs.renameSync(keep, path.join(dest, 'node_modules')); return log('server: sources copied (dependencies unchanged)'); }
+  log(`server: npm ci for ${target.os}/${target.cpu} (this installs the Claude Code binary of the target, about 400 MB)`);
+  // --os/--cpu/--libc choose the optional packages of the target (Claude Code binary, native modules with prebuilt binaries).
+  // A module that compiles at install time cannot be prepared for another system this way.
+  const npmArgs = ['ci', '--omit=dev', '--no-audit', '--no-fund', `--os=${target.os}`, `--cpu=${target.cpu}`];
+  if (target.libc) npmArgs.push(`--libc=${target.libc}`);
+  run('npm', npmArgs, { cwd: dest });
+  // Command links are not used at run time, and symbolic links do not belong in a bundle.
+  fs.rmSync(path.join(dest, 'node_modules', '.bin'), { recursive: true, force: true });
+}
+
+function prepareWeb() {
+  const dest = path.join(resDir, 'web');
+  if (have.web === want.web && fs.existsSync(dest)) return log('web: up to date');
+  copyTree(webSrc, dest, WEB_SKIP);
+  log('web: copied');
+}
+
+try {
+  fs.mkdirSync(resDir, { recursive: true });
+  fs.rmSync(stampFile, { force: true });   // no stamp while the work is in progress
+  await prepareNode();
+  prepareServer();
+  prepareWeb();
+  fs.writeFileSync(stampFile, JSON.stringify(want, null, 2));
+  log('done');
+} catch (e) {
+  console.error(`prepare: ${e.message}`);
+  process.exit(1);
+}

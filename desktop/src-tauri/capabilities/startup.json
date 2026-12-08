@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "startup",
+  "description": "The app's own start-up page (loading, error, 'already runs'). Local content only.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-startup-state",
+    "allow-startup-retry",
+    "allow-startup-open-existing",
+    "allow-app-quit"
+  ]
+}

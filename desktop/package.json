@@ -1,0 +1,17 @@
+{
+  "name": "marcel-deck-desktop",
+  "private": true,
+  "description": "Desktop app (Tauri 2) around the Marcel Deck server",
+  "type": "module",
+  "scripts": {
+    "prepare:bundle": "node scripts/prepare.mjs",
+    "prepare": "node scripts/prepare.mjs --if-missing",
+    "dev": "node scripts/prepare.mjs --if-missing && tauri dev",
+    "build": "node scripts/prepare.mjs && tauri build",
+    "icons": "tauri icon src-tauri/icons/app-icon.svg -o src-tauri/icons",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}
