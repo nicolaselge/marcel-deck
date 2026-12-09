@@ -22,7 +22,7 @@
       "macNeed": "macOS 11 以降。",
       "winNeed": "Windows 10 または 11（64 ビット）。",
       "linuxNeed": "最近の 64 ビットディストリビューション（例：Ubuntu 22.04）。",
-      "macArm": "Apple Silicon 搭載 Mac", "macIntel": "Intel 搭載 Mac", "winExe": "Windows インストーラー", "appimage": "AppImage", "deb": ".deb パッケージ",
+      "macArm": "Apple Silicon 搭載 Mac", "macIntel": "Intel 搭載 Mac", "winExe": "Windows インストーラー", "deb": ".deb パッケージ", "rpm": ".rpm パッケージ",
       "yours": "お使いのシステム", "version": "バージョン {v}", "all": "すべてのバージョン", "mb": "MB"
     }
   },
@@ -129,10 +129,10 @@
             "インストーラーの指示に従い、そのあとスタートメニューから Marcel Deck を開きます。"
           ] },
           { "p": "**Linux**" },
-          { "p": "AppImage ファイルの場合は、実行可能にしてから起動します。" },
-          { "code": "chmod +x Marcel.Deck_*.AppImage\n./Marcel.Deck_*.AppImage" },
           { "p": "`.deb` パッケージの場合（Debian、Ubuntu）：" },
           { "code": "sudo apt install ./Marcel.Deck_*.deb" },
+          { "p": "`.rpm` パッケージの場合（Fedora、RHEL）：" },
+          { "code": "sudo dnf install ./Marcel.Deck-*.rpm" },
           { "h": "3. Claude アカウントを接続" },
           { "p": "デッキには、Claude のサブスクリプションまたは Anthropic の API キーが必要です。" },
           { "ul": [

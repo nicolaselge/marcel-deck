@@ -43,8 +43,8 @@
       "macArm": "Mac Apple Silicon",
       "macIntel": "Mac Intel",
       "winExe": "Installeur Windows",
-      "appimage": "AppImage",
       "deb": "Paquet .deb",
+      "rpm": "Paquet .rpm",
       "yours": "Votre système",
       "version": "Version {v}",
       "all": "Toutes les versions",
@@ -216,16 +216,16 @@
             "p": "**Linux**"
           },
           {
-            "p": "Avec le fichier AppImage, rendez-le exécutable, puis lancez-le :"
-          },
-          {
-            "code": "chmod +x Marcel.Deck_*.AppImage\n./Marcel.Deck_*.AppImage"
-          },
-          {
             "p": "Avec le paquet `.deb` (Debian, Ubuntu) :"
           },
           {
             "code": "sudo apt install ./Marcel.Deck_*.deb"
+          },
+          {
+            "p": "Avec le paquet `.rpm` (Fedora, RHEL) :"
+          },
+          {
+            "code": "sudo dnf install ./Marcel.Deck-*.rpm"
           },
           {
             "h": "3. Connectez votre compte Claude"

@@ -35,7 +35,7 @@ The simplest way is the **desktop app**: [download it](https://github.com/nicola
 
 ### Desktop app (preview)
 
-1. Download the installer for your system from the [latest release](https://github.com/nicolaselge/marcel-deck/releases/latest): `.dmg` (macOS, Apple Silicon or Intel), `-setup.exe` (Windows), `.AppImage` or `.deb` (Linux).
+1. Download the installer for your system from the [latest release](https://github.com/nicolaselge/marcel-deck/releases/latest): `.dmg` (macOS, Apple Silicon or Intel), `-setup.exe` (Windows), `.deb` or `.rpm` (Linux).
 2. Install it and open it. The app is not signed yet, so the system warns on the first start:
    - macOS: open System Settings > Privacy & Security, then click "Open Anyway".
    - Windows: on the SmartScreen screen, click "More info", then "Run anyway".
