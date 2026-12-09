@@ -50,6 +50,15 @@
   // The web engines do not report this in the same way (`document.hidden`, `document.hasFocus()`).
   window.__MARCEL_BACKGROUND__ = () => true;
 
+  // ---------- Updates ----------
+
+  // Used by update.js. The app checks the signature of what it downloads; the interface only asks and shows.
+  window.__MARCEL_UPDATE__ = {
+    check: () => invoke('desktop_update_check'),
+    install: () => invoke('desktop_update_install'),
+    status: () => invoke('desktop_update_status'),
+  };
+
   // ---------- Projects folder: the system's folder chooser ----------
 
   /** Resolves with the chosen folder, or null when the user cancels. */

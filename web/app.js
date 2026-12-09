@@ -5,6 +5,7 @@ import { kbd, keyText, isMac } from './keys.js';
 import { initGit, paintGit, onGit, gitEvent, openGitView, closeGitView, gitOpen, branchPicker } from './git.js';
 import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pruneTerminals, setTerminal, toggleTerminal, terminalOpen, termKey, openFolderTerminal, closeFolderTerminal, folderTerminalOpen } from './terminal.js';
 import { openInEditor } from './external.js';
+import { initUpdate, check as checkUpdate, canUpdate } from './update.js';
 import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButtons, onFs, openOutside } from './editor.js';
 import { initStats, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf } from './stats.js';
 
@@ -422,7 +423,8 @@ let audio, noiseBuf;
 // WebKit (Safari, the web view of the desktop app on macOS) starts an AudioContext only inside a user gesture:
 // one made when a session ends stays silent for ever. The first click or key opens it; a later one reopens it
 // when the system interrupted it (sleep, a call).
-function unlockAudio() {
+function unlockAudio(e) {
+  if (!e.isTrusted) return;   // a real gesture only: a scripted one opens nothing
   try {
     audio ||= new AudioContext();
     if (audio.state === 'running') return;
@@ -2560,6 +2562,7 @@ function palette() {
     { t: t('Aller à la prochaine session qui attend'), keys: 'mod+J', ic: ico('bell-ringing'), run: () => jumpTo('waiting') },
     { t: t('Réglages de « {name} »', { name: activeOrg().name }), ic: ico('gear-six'), run: () => settingsDialog() },
     { t: t('Changer le thème'), ic: ico('palette'), run: () => settingsDialog({ tab: 'theme' }) },
+    ...(canUpdate() ? [{ t: t('Rechercher une mise à jour'), ic: ico('arrow-circle-up'), run: () => checkUpdate({ manual: true }) }] : []),
     { t: t("Langue de l'interface"), ic: ico('translate'), run: () => settingsDialog() },
     ...LAYOUTS.filter(l => l.cols <= maxCols()).map(l => ({ t: t('Disposition : {n} panneaux ({cols} × {rows})', { n: l.cols * l.rows, cols: l.cols, rows: l.rows }), ic: layoutIcon(l), run: () => setLayout(l.id) })),
   ];
@@ -2671,6 +2674,7 @@ async function boot() {
   addEventListener('marcel:drag-leave', () => $$('.pane.drop-files').forEach(p => p.classList.remove('drop-files')));
   // Desktop app: it opens web links and the links of known code editors only.
   addEventListener('marcel:open-refused', e => toast(t("L'app de bureau n'ouvre pas les liens « {scheme} ».", { scheme: String(e.detail?.scheme || '').slice(0, 30) }), 'error'));
+  initUpdate({ h, ico, dialog, toast, runningCount: () => [...state.sessions.values()].filter(s => s.status === 'running').length });
   initGit({ h, esc, ico, api, state, status, toast, popover, segmented, dropdown, visibleSessions: () => [...visibleIds()], beforeView: () => { if (statsOpen()) closeStats(); closeEditor(); closeFolderTerminal(); closePopover(); } });
   initEditor({ h, esc, ico, api, state, toast, confirmBox, openGitView, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeFolderTerminal(); closePopover(); } });
   initStats({

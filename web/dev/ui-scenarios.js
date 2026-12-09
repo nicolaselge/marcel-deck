@@ -124,6 +124,25 @@ export async function run({ layouts = true, only } = {}) {
   await closeDialogs();
   if ($('#statsView')) await click($('#statsView [data-a=close]'), 400);
 
+  // Update of the desktop app: the bridge to the app is faked, the button and the dialog are the real ones.
+  const fakeUpdate = phase => {
+    const info = { supported: true, current: '0.2.0', version: '0.3.0', phase, downloaded: 42e6, total: 120e6, error: null,
+      notes: '**New**\n- English line\n\n<!-- marcel-notes ' + JSON.stringify({ items: [
+        { kind: 'new', en: 'The app updates itself: it finds a new version, downloads it and restarts.', fr: "L'app se met à jour seule\u00A0: elle trouve une nouvelle version, la télécharge et redémarre.", de: 'Die App aktualisiert sich selbst: Sie findet eine neue Version, lädt sie herunter und startet neu.' },
+        { kind: 'new', en: 'Terminals with tabs, a pencil to rename and a cross to close.', fr: 'Terminaux à onglets, avec un crayon pour renommer et une croix pour fermer.', de: 'Terminals mit Tabs, einem Stift zum Umbenennen und einem Kreuz zum Schließen.' },
+        { kind: 'better', en: 'The currency is a setting of the organization.', fr: "La devise est un réglage de l'organisation.", de: 'Die Währung ist eine Einstellung der Organisation.' },
+        { kind: 'fixed', en: 'Sounds in the desktop app on macOS.', fr: "Sons dans l'app de bureau sous macOS.", de: 'Töne in der Desktop-App unter macOS.' },
+      ] }) + ' -->' };
+    window.__MARCEL_UPDATE__ = { check: async () => info, status: async () => info, install: async () => {} };
+  };
+  for (const phase of ['available', 'downloading', 'installing', 'failed']) {
+    fakeUpdate(phase);
+    await check(`update: ${phase}`, async () => { window.dispatchEvent(new CustomEvent('marcel:update-check', { detail: { manual: true } })); await settle(700); return !!$('.update-box'); });
+    await closeDialogs();
+  }
+  await check('update: button of the top bar', async () => !!$('#openUpdate'));
+  delete window.__MARCEL_UPDATE__; $('#openUpdate')?.remove();
+
   // Git: panel under the chip, branch picker, diff view in each scope, one commit.
   if ($('.pane .git-chip')) {
     await check('git: panel', () => click($('.pane .git-chip'), 900));
@@ -163,7 +182,7 @@ export async function run({ layouts = true, only } = {}) {
       await settle(900);
     });
     { const input = $('#editorView .ed-side input'); if (input) { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); await settle(500); } }
-    if (mobile && !$('#editorView').classList.contains('tree-show')) await click($('#editorView [data-a=tree]'), 500);
+    if (mobile && $('#editorView') && !$('#editorView').classList.contains('tree-show')) await click($('#editorView [data-a=tree]'), 500);
     // Only when the folder has such a file: a link to the outside, or a binary.
     const refused = rows().find(r => r.matches('.out')) || rows().find(r => /\.(png|jpe?g|gif|webp|ico|pdf|zip|bin|woff2?)$/.test(r.dataset.path));
     if (refused) await check('editor: file refused', () => click(refused, 900));

@@ -1224,3 +1224,94 @@ textarea.context-input { height: auto; resize: vertical; min-height: 72px; max-h
   .rail-head #newSession span { display: none; }
   .rail-foot .tag { display: none; }
 }
+
+/* ---------- Update of the desktop app (update.js) ---------- */
+.update-btn { position: relative; color: var(--accent); }
+.update-btn::after { content: ''; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent2); box-shadow: 0 0 0 2px var(--bg), 0 0 10px var(--accent2); animation: update-dot 2.4s var(--ease-out) infinite; }
+@keyframes update-dot { 0%, 60%, 100% { transform: scale(1); } 30% { transform: scale(1.35); } }
+/* A phone bar has no room for one more button next to the name of the organization: the palette keeps the action. */
+@media (max-width: 360px) { .update-btn { display: none; } }
+
+/* The scene of the top: a rocket in a sky of the theme. It waits, flies during the download, stops on a failure. */
+.up-hero { position: relative; flex: none; display: grid; place-items: center; height: 136px; overflow: hidden; isolation: isolate; -webkit-mask-image: linear-gradient(#000 62%, transparent); mask-image: linear-gradient(#000 62%, transparent); }
+.up-aurora { position: absolute; inset: -35% -12% 0; z-index: -2; opacity: .8; filter: blur(24px); background: radial-gradient(40% 55% at 30% 45%, color-mix(in oklab, var(--accent) 60%, transparent), transparent 70%), radial-gradient(38% 50% at 72% 50%, color-mix(in oklab, var(--accent2) 48%, transparent), transparent 70%); animation: up-drift 9s ease-in-out infinite alternate; }
+.up-stars { position: absolute; left: 0; right: 0; top: -100%; height: 200%; z-index: -1; opacity: .6; background-size: 100% 50%; animation: up-twinkle 3.2s ease-in-out infinite alternate;
+  background-image: radial-gradient(1.3px 1.3px at 8% 22%, var(--text) 50%, transparent 52%), radial-gradient(1px 1px at 19% 68%, var(--text) 50%, transparent 52%), radial-gradient(1.6px 1.6px at 29% 36%, var(--accent2) 50%, transparent 52%), radial-gradient(1px 1px at 38% 84%, var(--text) 50%, transparent 52%), radial-gradient(1.2px 1.2px at 47% 12%, var(--text) 50%, transparent 52%), radial-gradient(1px 1px at 58% 74%, var(--text) 50%, transparent 52%), radial-gradient(1.6px 1.6px at 67% 28%, var(--accent) 50%, transparent 52%), radial-gradient(1px 1px at 76% 58%, var(--text) 50%, transparent 52%), radial-gradient(1.3px 1.3px at 86% 16%, var(--text) 50%, transparent 52%), radial-gradient(1px 1px at 94% 80%, var(--text) 50%, transparent 52%); }
+.up-orb { position: relative; display: grid; place-items: center; width: 68px; height: 68px; animation: up-pop .7s var(--spring) .06s both; }
+.up-core { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; font-size: 30px; color: var(--on-accent); background: linear-gradient(140deg, var(--accent), var(--accent2)); box-shadow: 0 12px 36px -8px var(--accent), inset 0 1px 0 color-mix(in oklab, white 45%, transparent); transition: background .4s, box-shadow .4s; }
+.up-core > i { animation: up-float 3s ease-in-out infinite; }
+.up-ring { position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--accent2) 75%, transparent); animation: up-ping 2.8s var(--ease-out) infinite; }
+.up-ring.r2 { animation-delay: 1.4s; }
+.up-sat { position: absolute; inset: -15px; border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 14%, transparent); animation: up-spin 7s linear infinite; }
+.up-sat > i { position: absolute; top: 50%; left: -3.5px; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--accent2); box-shadow: 0 0 12px var(--accent2); }
+@keyframes up-drift { from { transform: translate3d(-6%, 0, 0) rotate(-4deg); } to { transform: translate3d(6%, 6%, 0) rotate(5deg) scale(1.12); } }
+@keyframes up-twinkle { from { opacity: .3; } to { opacity: .7; } }
+@keyframes up-fly { to { transform: translate3d(0, 50%, 0); } }
+@keyframes up-pop { from { opacity: 0; transform: scale(.55) translateY(14px); } }
+@keyframes up-float { 0%, 100% { transform: translateY(1.5px); } 50% { transform: translateY(-2.5px); } }
+@keyframes up-shake { 0%, 100% { transform: translate(.6px, -.6px); } 50% { transform: translate(-.6px, .6px); } }
+@keyframes up-ping { from { transform: scale(1); opacity: .7; } to { transform: scale(2.3); opacity: 0; } }
+@keyframes up-spin { to { transform: rotate(1turn); } }
+@keyframes up-sheen { to { background-position: -200% 0; } }
+@keyframes up-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes up-slide { to { background-position: 28px 0; } }
+/* Download and installation: the stars pass, the rocket vibrates, the satellite turns faster. */
+.update-box[data-phase=downloading] .up-stars { animation: up-fly 1.1s linear infinite; }
+.update-box[data-phase=installing] .up-stars { animation: up-fly 2.6s linear infinite; }
+.update-box:is([data-phase=downloading], [data-phase=installing]) .up-core > i { animation: up-shake .16s linear infinite; }
+.update-box:is([data-phase=downloading], [data-phase=installing]) .up-sat { animation-duration: 1.8s; }
+.update-box:is([data-phase=downloading], [data-phase=installing]) .up-ring { animation-duration: 1.4s; }
+.update-box[data-phase=failed] .up-core { background: linear-gradient(140deg, var(--err), color-mix(in oklab, var(--err) 60%, var(--wait))); box-shadow: 0 12px 36px -8px var(--err), inset 0 1px 0 color-mix(in oklab, white 45%, transparent); }
+.update-box[data-phase=failed] :is(.up-ring, .up-sat > i) { display: none; }
+.update-box[data-phase=failed] :is(.up-core > i, .up-sat, .up-stars, .up-aurora) { animation: none; }
+.update-box[data-phase=failed] .up-aurora { opacity: .35; }
+
+.update-box header { padding-top: 0; text-align: center; }
+.update-box header h2 { justify-content: center; font-size: 19px; animation: up-rise .5s var(--ease-out) .12s both; }
+.update-box header .up-text { max-width: 34ch; margin-inline: auto; text-wrap: balance; animation: up-rise .5s var(--ease-out) .18s both; }
+.update-box header .up-vers { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 4px 12px; border-radius: 999px; font: 500 12px/1.5 var(--font-code); font-variant-numeric: tabular-nums; color: var(--muted); background: color-mix(in oklab, var(--sunken) 80%, transparent); box-shadow: inset 0 0 0 1px var(--line2); animation: up-rise .5s var(--ease-out) .06s both; }
+.update-box header .up-vers[hidden] { display: none; }
+.up-vers > .ph { font-size: 12px; color: var(--faint); }
+.up-to { font-weight: 700; color: var(--text); }
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .up-to { color: transparent; background: linear-gradient(90deg, var(--accent), var(--accent2), var(--accent)) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; animation: up-sheen 3.5s linear infinite; }
+}
+
+.up-body { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 12px 22px 4px; overflow: auto; }
+.up-body > p { margin: 0; }
+.up-warn { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; border-radius: 12px; font-size: 13px; color: var(--text); background: color-mix(in oklab, var(--wait) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--wait) 40%, transparent); }
+.up-warn > .ph { flex: none; margin-top: 1px; font-size: 16px; color: var(--wait); }
+/* What is new: one group for each kind, its lines come in one after the other. */
+.up-notes { display: flex; flex-direction: column; gap: 14px; flex: none; max-height: min(310px, 38dvh); overflow: auto; padding: 14px 16px 22px; -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent); border-radius: 16px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); overscroll-behavior: contain; }
+.up-notes[hidden] { display: none; }
+.up-group { --k: var(--accent); }
+.up-group[data-kind=better] { --k: var(--accent2); }
+.up-group[data-kind=fixed] { --k: var(--done); }
+.up-group h3 { display: flex; align-items: center; gap: 9px; margin: 0 0 7px; font: 600 12.5px/1.3 var(--font-ui); color: color-mix(in oklab, var(--k) 55%, var(--text)); }
+.up-group h3 > i { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 8px; font-size: 13px; color: var(--k); background: color-mix(in oklab, var(--k) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--k) 35%, transparent); }
+.up-group ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0 0 0 33px; list-style: none; }
+.up-group[data-kind=note] ul { padding-left: 0; }
+.up-group li { position: relative; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; animation: up-rise .5s var(--ease-out) calc(var(--i) * 55ms + .22s) both; }
+.up-group:not([data-kind=note]) li::before { content: ''; position: absolute; left: -17px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--k); box-shadow: 0 0 8px color-mix(in oklab, var(--k) 70%, transparent); }
+.up-group[data-kind=note] li { color: var(--muted); }
+
+.up-progress { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 6px; }
+.up-progress[hidden] { display: none; }
+.up-body .up-meter { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.up-pct { font: 500 26px/1 var(--font-display); letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--text); }
+.up-pct[hidden] { display: none; }
+.up-step { font-size: 12.5px; color: var(--muted); }
+.up-progress .lbar { height: 10px; }
+.up-progress .lbar > i { position: relative; width: 0; overflow: hidden; transition: width .4s var(--ease-out); box-shadow: 0 0 14px color-mix(in oklab, var(--accent2) 60%, transparent); }
+.up-progress .lbar > i::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, transparent 0 8px, color-mix(in oklab, white 28%, transparent) 8px 14px); background-size: 28px 100%; animation: up-slide .7s linear infinite; }
+.up-error { padding: 10px 12px; border-radius: 12px; font-size: 13px; color: var(--err); background: color-mix(in oklab, var(--err) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--err) 40%, transparent); }
+@media (max-width: 760px) { .up-hero { height: 116px; } .update-box header h2 { font-size: 17px; } }
+/* Narrow phone: the two buttons take one line each ("Installieren und neu starten" needs the width). */
+@media (max-width: 400px) { .update-box footer { flex-direction: column-reverse; align-items: stretch; } .update-box footer .btn { flex: none; width: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .update-btn::after, .up-hero *, .up-to, .up-progress .lbar > i::after { animation: none !important; }
+  .update-box header :is(h2, .up-text, .up-vers), .up-group li { animation: fade .3s both; }
+  .up-progress .lbar > i { transition: none; }
+}
+html[data-motion=calm] .update-btn::after, html[data-motion=calm] .up-hero *, html[data-motion=calm] .up-to, html[data-motion=calm] .up-progress .lbar > i::after { animation: none; }
+html[data-motion=calm] :is(.update-box header :is(h2, .up-text, .up-vers), .up-group li) { animation: fade .3s both; }

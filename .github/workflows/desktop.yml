@@ -36,19 +36,24 @@ jobs:
             os: macos-latest
             target: aarch64-apple-darwin
             bundles: app,dmg
+            updater: true
           - name: macOS (Intel)
             os: macos-latest
             target: x86_64-apple-darwin
             bundles: app,dmg
+            updater: true
           - name: Windows
             os: windows-latest
             target: x86_64-pc-windows-msvc
             bundles: nsis
+            updater: true
           - name: Linux
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             # No AppImage: linuxdeploy runs ldd on every binary of the bundle and stops on the embedded ones (Node.js, Claude Code).
             bundles: deb,rpm
+            # No updater: only an AppImage can replace itself. The app says so and gives the link.
+            updater: false
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     env:
@@ -102,6 +107,27 @@ jobs:
         working-directory: desktop
         run: node scripts/prepare.mjs --target ${{ matrix.target }}
 
+      # The app updates itself from the GitHub releases when the build has the updater. It needs the signing key
+      # (repository secrets) and its public key in tauri.updater.conf.json. Without them the build has no updater.
+      - name: Turn the updater on
+        if: env.WANTED == 'true' && matrix.updater
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "$KEY" ] && ! grep -q REPLACE_WITH desktop/src-tauri/tauri.updater.conf.json; then
+            echo "UPDATER_ARGS=--features updater --config src-tauri/tauri.updater.conf.json" >> "$GITHUB_ENV"
+          else
+            echo "No signing key or no public key: this build has no updater."
+          fi
+
+      # What is new, in every language of the interface: the app shows it in its update window.
+      - name: Write the release text
+        if: env.WANTED == 'true'
+        shell: bash
+        run: |
+          { echo "RELEASE_BODY<<MARCEL_EOF"; node desktop/scripts/release-body.mjs; echo "MARCEL_EOF"; } >> "$GITHUB_ENV"
+
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5   # v0
         if: env.WANTED == 'true'
         env:
@@ -113,15 +139,15 @@ jobs:
           # APPLE_ID: ${{ secrets.APPLE_ID }}
           # APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}                           # app-specific password
           # APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          # --- Updater (off). Needs a key pair made with "tauri signer generate"; see desktop/README.md. ---
-          # TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          # TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # --- Updater: signs the update files (.app.tar.gz, -setup.exe) and writes latest.json; see desktop/README.md. ---
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: desktop
-          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ env.UPDATER_ARGS }}
           # On a tag: that tag. By hand: "v" + the version of server/package.json.
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
           releaseName: Marcel Deck __VERSION__
-          releaseBody: Desktop app for macOS, Windows and Linux. These builds are not signed, see the installation guide.
+          releaseBody: ${{ env.RELEASE_BODY }}
           releaseDraft: true
           prerelease: false
