@@ -278,10 +278,11 @@
         "blocks": [
           { "p": "Eine Organisation steht für einen abgegrenzten Tätigkeitsbereich: Beruf, Privates, ein Kunde. Klicke oben links auf den Namen der Organisation, um die Organisation zu wechseln oder eine neue zu erstellen." },
           { "p": "Jede Organisation hat:" },
-          { "ul": ["ihren Projektordner;", "ihre Anmeldung bei Claude;", "ihr Design und ihren Hinweiston;", "ihre Arbeitsbereiche, Raster und Sitzungen."] },
+          { "ul": ["ihren Projektordner;", "ihre Anmeldung bei Claude;", "ihr Design und ihren Hinweiston;", "ihre Währung für die Kosten;", "ihre Arbeitsbereiche, Raster und Sitzungen."] },
           { "p": "Um die Einstellungen einer Organisation zu öffnen, klicke oben rechts auf das Zahnrad." },
           { "note": "Für eine vollständige Trennung gibst du der Organisation im Tab „Allgemein“ einen eigenen Claude-Konfigurationsordner. Sie hat dann eigene Skills, Plugins, Einstellungen und einen eigenen Verlauf." },
-          { "p": "Die Einstellung „Code-Editor“ legt fest, welche Anwendung die Schaltflächen „Im Code-Editor öffnen“ öffnen: VS Code, Cursor oder einen anderen Editor. Für einen anderen Editor gibst du seinen Link ein, zum Beispiel `zed://file/{path}:{line}`." }
+          { "p": "Die Einstellung „Code-Editor“ legt fest, welche Anwendung die Schaltflächen „Im Code-Editor öffnen“ öffnen: VS Code, Cursor oder einen anderen Editor. Für einen anderen Editor gibst du seinen Link ein, zum Beispiel `zed://file/{path}:{line}`." },
+          { "p": "Der Tab „Kontext“ enthält einen Text, den Claude in jeder Sitzung der Organisation erhält. Ein Arbeitsbereich und eine Sitzung können ihren eigenen Kontext ergänzen. Sie können auch einen eigenen Ordner verwenden, innerhalb des Ordners ihres übergeordneten Elements." }
         ]
       },
       {
@@ -329,7 +330,7 @@
         "id": "budget",
         "title": "Budget und optimierte Agents",
         "blocks": [
-          { "p": "Auf der Statistikseite legst du pro Organisation ein Budget fest, in einer Währung deiner Wahl. Das Deck warnt dich, wenn die Ausgaben sich dem Budget nähern." },
+          { "p": "Die Kosten werden in der Währung der Organisation angezeigt: Wähle sie in den Einstellungen der Organisation, Tab „Allgemein“. Auf der Statistikseite legst du pro Organisation ein Budget fest. Das Deck warnt dich, wenn die Ausgaben sich dem Budget nähern." },
           { "p": "Die Einstellung „Optimierte Agents“ im Tab „Allgemein“ weist Claude an, jede Teilaufgabe dem günstigsten Modell zu übergeben, das dafür ausreicht. So gibst du bei langen Sitzungen weniger aus." }
         ]
       },
@@ -364,7 +365,8 @@
             "Starte die Sitzung."
           ] },
           { "p": "Um eine Sitzung fortzusetzen, die du im Terminal oder in der Claude-App begonnen hast, wähle sie im selben Fenster aus." },
-          { "p": "Mit dem Chip unter dem Eingabefeld stellst du Modell und Aufwand der Sitzung ein. Gib `/` ein, um Befehle und Skills zu sehen. [[enter]] sendet die Nachricht, [[shift+enter]] fügt eine neue Zeile ein und [[esc]] stoppt Claude." }
+          { "p": "Mit dem Chip unter dem Eingabefeld stellst du Modell und Aufwand der Sitzung ein. Gib `/` ein, um Befehle und Skills zu sehen. [[enter]] sendet die Nachricht, [[shift+enter]] fügt eine neue Zeile ein und [[esc]] stoppt Claude." },
+          { "p": "Du kannst eine Nachricht senden, während Claude arbeitet: Sie wartet in einer Warteschlange und geht am Ende des Zuges raus. Jede Nachricht und jeder Codeblock hat eine Schaltfläche zum Kopieren. Um eine Datei anzuhängen, fügt das Deck ihren Pfad nach `@` ein." }
         ]
       },
       {
@@ -429,7 +431,8 @@
             "**Dateiliste**: Sie zeigt den Ordner der Sitzung. Die Ordner `.git` und `node_modules` sind ausgeblendet. Ein Buchstabe markiert jede geänderte Datei.",
             "**Speichern**: [[mod+S]] speichert die geöffnete Datei.",
             "**Datei auf dem Datenträger geändert**: Der Editor lädt die Datei neu. Bei ungespeicherten Änderungen wählst du zwischen deiner Version und der Version auf dem Datenträger.",
-            "**Grenzen**: Der Editor öffnet Textdateien bis höchstens 1 MB. Er öffnet keine Datei außerhalb des Sitzungsordners."
+            "**Grenzen**: Der Editor öffnet Textdateien bis höchstens 1 MB. Er öffnet keine Datei außerhalb des Sitzungsordners.",
+            "**Organisation und Arbeitsbereich**: Die Code-Schaltfläche unten in der Sitzungsliste öffnet den Editor im Organisationsordner. Das Menü eines Arbeitsbereichs macht dasselbe für dessen Ordner."
           ] },
           { "p": "Die Schaltfläche „Im Code-Editor öffnen“ öffnet den Ordner oder die Datei in VS Code, Cursor oder einem anderen Editor. Du findest sie in der Kopfzeile des Panels, im Editor des Decks und bei jeder Datei in der Ansicht der Änderungen." }
         ]
@@ -442,7 +445,9 @@
           { "ul": [
             "**Höhe**: Ziehe den Griff über dem Terminal. Eine Schaltfläche vergrößert das Terminal auf das ganze Panel.",
             "**Laufzeit**: Das Terminal läuft weiter, wenn du es ausblendest oder die Seite neu lädst. Es endet mit der Sitzung oder mit dem Deck.",
-            "**Farben**: Das Terminal übernimmt das Design der Organisation."
+            "**Farben**: Das Terminal übernimmt das Design der Organisation.",
+            "**Tabs**: Öffne mit der Schaltfläche + bis zu 8 Terminals. Der Stift benennt einen Tab um, das Kreuz schließt ihn und beendet seine Shell.",
+            "**Organisation und Arbeitsbereich**: Die Terminal-Schaltfläche unten in der Sitzungsliste öffnet die Terminals des Organisationsordners in einer eigenen Ansicht. Das Menü eines Arbeitsbereichs macht dasselbe für dessen Ordner. Die Leiste zeigt den Ordner, in dem das aktive Terminal steht."
           ] },
           { "note": "Dieses Terminal gehört dir: Claude behält sein eigenes Tool, um Befehle auszuführen. Mit Docker öffnet sich das Terminal im Container, nicht auf deinem Rechner." }
         ]

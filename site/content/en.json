@@ -278,10 +278,11 @@
         "blocks": [
           { "p": "An organization keeps one area of work separate: professional, personal, a client. Click the organization name at the top left to switch organizations or create one." },
           { "p": "Each organization has:" },
-          { "ul": ["its projects folder;", "its connection to Claude;", "its theme and its alert sound;", "its workspaces, grids and sessions."] },
+          { "ul": ["its projects folder;", "its connection to Claude;", "its theme and its alert sound;", "its currency, for the costs;", "its workspaces, grids and sessions."] },
           { "p": "To open an organization's settings, click the gear icon at the top right." },
           { "note": "For complete separation, give the organization its own Claude config folder, in the General tab. It then has its own skills, plugins, settings and history." },
-          { "p": "The “Code editor” setting chooses the app that the “Open in code editor” buttons open: VS Code, Cursor or another editor. For another editor, enter its link, for example `zed://file/{path}:{line}`." }
+          { "p": "The “Code editor” setting chooses the app that the “Open in code editor” buttons open: VS Code, Cursor or another editor. For another editor, enter its link, for example `zed://file/{path}:{line}`." },
+          { "p": "The Context tab holds a text that Claude receives in every session of the organization. A workspace and a session can add their own context. They can also use their own folder, inside the folder of their parent." }
         ]
       },
       {
@@ -329,7 +330,7 @@
         "id": "budget",
         "title": "Budget and optimized agents",
         "blocks": [
-          { "p": "On the statistics page, set a budget for each organization, in the currency of your choice. The deck warns you when spending gets close to the budget." },
+          { "p": "Costs show in the currency of the organization: choose it in the organization settings, General tab. On the statistics page, set a budget for each organization. The deck warns you when spending gets close to the budget." },
           { "p": "The “Optimized agents” setting, in the General tab, asks Claude to give each subtask to the cheapest model that is good enough. You spend less on long sessions." }
         ]
       },
@@ -364,7 +365,8 @@
             "Start the session."
           ] },
           { "p": "To resume a session started in the terminal or in the Claude app, choose it in the same window." },
-          { "p": "Below the message box, a pill sets the session's model and effort. Type `/` for commands and skills. [[enter]] sends the message, [[shift+enter]] adds a new line and [[esc]] stops Claude." }
+          { "p": "Below the message box, a pill sets the session's model and effort. Type `/` for commands and skills. [[enter]] sends the message, [[shift+enter]] adds a new line and [[esc]] stops Claude." },
+          { "p": "You can send a message while Claude works: it waits in a queue and leaves when the turn ends. Each message and each code block has a copy button. To attach a file, the deck inserts its path after `@`." }
         ]
       },
       {
@@ -429,7 +431,8 @@
             "**File list**: it shows the session folder. The `.git` and `node_modules` folders are hidden. A letter marks each changed file.",
             "**Save**: [[mod+S]] saves the open file.",
             "**File changed on disk**: the editor reloads the file. If you have unsaved changes, you choose between your version and the version on disk.",
-            "**Limits**: the editor opens text files of 1 MB at most. It opens no file outside the session folder."
+            "**Limits**: the editor opens text files of 1 MB at most. It opens no file outside the session folder.",
+            "**Organization and workspace**: the code button, at the bottom of the session list, opens the editor on the organization folder. The menu of a workspace does the same for its folder."
           ] },
           { "p": "The “Open in code editor” button opens the folder or the file in VS Code, Cursor or another editor. It is in the pane header, in the deck editor and on each file in the changes view." }
         ]
@@ -442,7 +445,9 @@
           { "ul": [
             "**Height**: drag the handle above the terminal. A button expands the terminal to the full pane.",
             "**Lifetime**: the terminal keeps running when you hide it or reload the page. It stops with the session or with the deck.",
-            "**Colors**: the terminal uses the organization's theme."
+            "**Colors**: the terminal uses the organization's theme.",
+            "**Tabs**: open up to 8 terminals with the + button. The pencil renames a tab, the cross closes it and stops its shell.",
+            "**Organization and workspace**: the terminal button, at the bottom of the session list, opens the terminals of the organization folder in a full view. The menu of a workspace does the same for its folder. The bar shows the folder the active terminal is in."
           ] },
           { "note": "This terminal is yours: Claude keeps its own tool to run commands. With Docker, the terminal opens in the container, not on your machine." }
         ]

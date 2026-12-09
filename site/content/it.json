@@ -551,6 +551,7 @@
               "la sua cartella di progetti;",
               "la sua connessione a Claude;",
               "il suo tema e il suo suono di avviso;",
+              "la sua valuta, per i costi;",
               "i suoi spazi, le sue griglie e le sue sessioni."
             ]
           },
@@ -562,6 +563,9 @@
           },
           {
             "p": "L'impostazione “Editor di codice” sceglie l'applicazione che i pulsanti “Apri nell'editor di codice” aprono: VS Code, Cursor o un altro editor. Per un altro editor, scrivi il suo link, per esempio `zed://file/{path}:{line}`."
+          },
+          {
+            "p": "La scheda Contesto contiene un testo che Claude riceve in ogni sessione dell'organizzazione. Uno spazio e una sessione possono aggiungere il proprio contesto. Possono anche usare una propria cartella, all'interno della cartella dell'elemento superiore."
           }
         ]
       },
@@ -641,7 +645,7 @@
         "title": "Budget e agenti ottimizzati",
         "blocks": [
           {
-            "p": "Nella pagina delle statistiche, imposta un budget per organizzazione, nella valuta che preferisci. Il deck ti avvisa quando la spesa si avvicina al budget."
+            "p": "I costi sono mostrati nella valuta dell'organizzazione: sceglila nelle impostazioni dell'organizzazione, scheda Generale. Nella pagina delle statistiche, imposta un budget per organizzazione. Il deck ti avvisa quando la spesa si avvicina al budget."
           },
           {
             "p": "L'impostazione “Agenti ottimizzati”, nella scheda Generale, chiede a Claude di affidare ogni sottoattività al modello più economico in grado di svolgerla. Spendi meno nelle sessioni lunghe."
@@ -691,6 +695,9 @@
           },
           {
             "p": "Sotto la casella di testo, un badge imposta il modello e lo sforzo della sessione. Digita `/` per i comandi e le skill. [[enter]] invia il messaggio, [[shift+enter]] aggiunge una riga e [[esc]] interrompe Claude."
+          },
+          {
+            "p": "Puoi inviare un messaggio mentre Claude lavora: aspetta in una coda e parte alla fine del turno. Ogni messaggio e ogni blocco di codice ha un pulsante per copiarlo. Per allegare un file, il deck inserisce il suo percorso dopo `@`."
           }
         ]
       },
@@ -811,7 +818,8 @@
               "**Elenco dei file**: mostra la cartella della sessione. Le cartelle `.git` e `node_modules` sono nascoste. Una lettera segnala ogni file modificato.",
               "**Salvare**: [[mod+S]] salva il file aperto.",
               "**File cambiato sul disco**: l'editor ricarica il file. Se hai modifiche non salvate, scegli tra la tua versione e quella sul disco.",
-              "**Limiti**: l'editor apre i file di testo fino a 1 MB. Non apre nessun file fuori dalla cartella della sessione."
+              "**Limiti**: l'editor apre i file di testo fino a 1 MB. Non apre nessun file fuori dalla cartella della sessione.",
+              "**Organizzazione e spazio**: il pulsante del codice, in fondo all'elenco delle sessioni, apre l'editor sulla cartella dell'organizzazione. Il menu di uno spazio fa lo stesso per la sua cartella."
             ]
           },
           {
@@ -830,7 +838,9 @@
             "ul": [
               "**Altezza**: trascina la maniglia sopra il terminale. Un pulsante ingrandisce il terminale a tutto il pannello.",
               "**Durata**: il terminale resta attivo quando lo nascondi o quando ricarichi la pagina. Si ferma con la sessione o con il deck.",
-              "**Colori**: il terminale usa il tema dell'organizzazione."
+              "**Colori**: il terminale usa il tema dell'organizzazione.",
+              "**Schede**: apri fino a 8 terminali con il pulsante +. La matita rinomina una scheda, la croce la chiude e ferma la sua shell.",
+              "**Organizzazione e spazio**: il pulsante del terminale, in fondo all'elenco delle sessioni, apre i terminali della cartella dell'organizzazione in una vista completa. Il menu di uno spazio fa lo stesso per la sua cartella. La barra mostra la cartella in cui si trova il terminale attivo."
             ]
           },
           {
