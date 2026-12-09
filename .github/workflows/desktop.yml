@@ -11,6 +11,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Build one target only: a word of its name (Linux, Windows, Intel, Silicon). Empty: all.'
+        required: false
+        default: ''
 
 permissions:
   contents: write   # create the draft release and upload the installers
@@ -41,8 +46,9 @@ jobs:
           - name: Linux
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
-            bundles: appimage,deb
+            bundles: deb,appimage   # the .deb first: it is uploaded even when the AppImage step fails
     name: ${{ matrix.name }}
+    if: ${{ inputs.only == '' || contains(matrix.name, inputs.only) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
@@ -78,6 +84,8 @@ jobs:
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5   # v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # AppImage: linuxdeploy's own `strip` is too old for the binaries the bundle embeds (Node.js, Claude Code).
+          NO_STRIP: 'true'
           # --- macOS signing and notarization (off). Needs an Apple Developer ID certificate. ---
           # APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}                     # base64 of the .p12 file
           # APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -90,7 +98,7 @@ jobs:
           # TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: desktop
-          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ startsWith(matrix.os, 'ubuntu') && '--verbose' || '' }}
           # On a tag: that tag. By hand: "v" + the version of server/package.json.
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
           releaseName: Marcel Deck __VERSION__
