@@ -54,4 +54,12 @@
 
   /** Resolves with the chosen folder, or null when the user cancels. */
   window.__MARCEL_PICK_FOLDER__ = start => invoke('desktop_pick_folder', { start: start || null });
+
+  // ---------- Attached files: real paths ----------
+
+  // The system's file chooser gives the paths of the files; the message names them with @ (app.js).
+  window.__MARCEL_PICK_FILES__ = () => invoke('desktop_pick_files');
+  // Files dropped on the window come from the native side with their paths ('marcel:drop-paths' events, see lib.rs):
+  // app.js then ignores the browser's own drop of files, so a file is never added twice.
+  window.__MARCEL_NATIVE_DROP__ = true;
 })();

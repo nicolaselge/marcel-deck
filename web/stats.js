@@ -170,7 +170,7 @@ export async function openStats(sessionId) {
     root = x.h(`<section class="stats" id="statsView" aria-label="${t('Statistiques')}">
       <header class="st-head">
         <div class="st-title"><h1>${t('Statistiques')}</h1><span class="st-live"><span class="orb" data-s="running"></span>${t('en direct')}</span></div>
-        <div class="st-tools"><div data-slot="scope"></div><div data-slot="cur"></div>
+        <div class="st-tools"><div data-slot="scope"></div>
           <button class="ibtn" data-a="close" aria-label="${t('Revenir aux sessions')}" data-tip="${t('Revenir aux sessions')}" data-kbd="esc">${x.ico('x')}</button></div>
       </header>
       <div class="st-body">
@@ -191,7 +191,6 @@ export async function openStats(sessionId) {
     $('[data-a=close]').onclick = () => closeStats();
     $('[data-a=relimit]').onclick = () => loadLimits(true);
     $('[data-slot=scope]').replaceWith(x.segmented({ value: x.state.ui.statsScope || 'all', label: t('Périmètre'), options: [{ value: 'all', label: t('Toutes') }, { value: 'org', label: x.activeOrg().name }], onChange: v => { x.state.ui.statsScope = v; x.saveUi(); paint(); loadLimits(); } }));
-    $('[data-slot=cur]').replaceWith(x.dropdown({ value: x.currency(), label: t('Monnaie'), className: 'compact cur', options: x.CURRENCIES.map(([c, n]) => ({ value: c, label: c, sub: n })), onChange: v => { x.setCurrency(v); } }));
     $('[data-slot=sort]').replaceWith(x.segmented({ value: sortKey, label: t('Trier par'), options: [{ value: 'speed', label: t('Célérité') }, { value: 'cost', label: t('Coût') }, { value: 'recent', label: t('Récent') }], onChange: v => { sortKey = v; paintTable(); } }));
     $('[data-slot=range]').replaceWith(x.segmented({ value: range, label: t('Période'), options: [{ value: '24h', label: t('24 h') }, { value: '30d', label: t('30 jours') }], onChange: v => { range = v; paintChart(); } }));
     root.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.scrim, .pop')) { e.stopPropagation(); sel && !wide() ? closeDetail() : closeStats(); } });

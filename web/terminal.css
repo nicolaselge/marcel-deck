@@ -23,6 +23,44 @@
 .term-name { flex: none; font-size: 12.5px; font-weight: 600; color: var(--text); }
 .term-note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--font-code); color: var(--faint); }
 .term-bar .ibtn { flex: none; }
+/* Tabs: one shell each. Same language as the space tabs of the top bar: a pill, and a line of light under the one on show. */
+.term-tabs { flex: 0 1 auto; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.term-tablist { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.term-tab { position: relative; flex: none; display: flex; align-items: center; height: 30px; max-width: 100%; border-radius: 10px; color: var(--muted); background: color-mix(in oklab, var(--deck2) 45%, transparent); box-shadow: inset 0 0 0 1px var(--line); transition: color .2s, background .2s, box-shadow .25s, transform .15s; }
+.term-tab:hover { color: var(--text); background: var(--hover); box-shadow: inset 0 0 0 1px var(--line2); }
+.term-tab:has(.tt-name:active) { transform: scale(.97); }
+.term-tab.on { color: var(--text); background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 18%, var(--deck2)), var(--deck2)); box-shadow: inset 0 0 0 1px var(--accent-line), inset 0 1px 0 color-mix(in oklab, white 8%, transparent), 0 8px 20px -12px var(--accent); }
+.term-tab.on::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); box-shadow: 0 0 10px var(--accent); pointer-events: none; }
+.tt-name { display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 6px 0 11px; border-radius: 10px 0 0 10px; font: 600 12.5px var(--font-ui); color: inherit; }
+.tt-name > span { min-width: 0; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in oklab, var(--faint) 70%, transparent); transition: background .2s, box-shadow .2s, transform .3s var(--spring); }
+.term-tab.on .tt-dot { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent), 0 0 10px var(--accent); transform: scale(1.05); }
+.tt-btn { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; font-size: 12.5px; color: var(--faint); opacity: .7; transition: color .15s, background .15s, transform .15s, opacity .15s; }
+.term-tab:hover .tt-btn, .term-tab.on .tt-btn, .tt-btn:focus-visible { opacity: 1; }
+.tt-btn:last-child { margin-right: 4px; }
+.tt-btn:hover { color: var(--text); background: var(--hover); }
+.tt-btn:active { transform: scale(.88); }
+.tt-btn[data-a=close]:hover { color: var(--err); background: color-mix(in oklab, var(--err) 14%, transparent); }
+.term-tab.edit .tt-name { display: none; }
+.tt-input { font-family: var(--font-ui); width: 15ch; max-width: 40vw; height: 22px; margin-left: 8px; padding: 0 6px; border: 0; border-radius: 6px; font-size: 12.5px; font-weight: 600; color: var(--text); background: var(--sunken); box-shadow: inset 0 0 0 1px var(--accent); }
+.tt-input:focus { outline: none; }
+.term-bar .tt-add { width: 30px; height: 30px; border-radius: 10px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); transition: color .2s, background .2s, box-shadow .2s, transform .15s; }
+.term-bar .tt-add:hover { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.term-bar .tt-add:active { transform: scale(.92); }
+@media (pointer: coarse) {
+  .term-tab { height: 44px; }
+  .tt-name { padding-left: 14px; }
+  .tt-btn { width: 40px; height: 40px; font-size: 15px; }
+  .tt-input { height: 34px; }
+  .term-bar .tt-add { width: 44px; height: 44px; }
+}
+.term-card { container: term / inline-size; }
+/* The tabs take the room of the bar and wrap inside it: the bar grows with them. A narrow pane drops the shell name and the icon. */
+.term-bar { height: auto; min-height: 36px; padding-block: 4px; }
+.term-bar .term-tabs { flex: 1 1 auto; flex-wrap: wrap; gap: 6px; }
+.term-bar .term-tablist { gap: 6px; }
+.term-bar .term-note { flex: 0 1 auto; max-width: 16ch; }
+@container term (max-width: 420px) { .term-bar > .ph, .term-bar .term-note { display: none; } .term-bar { padding-left: 6px; } }
 
 .term-view { position: relative; flex: 1; min-height: 0; min-width: 0; padding: 8px 2px 6px 12px; }
 .term-host { width: 100%; height: 100%; min-width: 0; overflow: hidden; }
@@ -55,7 +93,7 @@
 @container pane (max-width: 420px) { .term-dock { padding: 0 8px; } .term-view { padding-left: 8px; } }
 
 @media (pointer: coarse) {
-  .term-bar { height: 48px; }
+  .term-bar { min-height: 48px; }
   /* A finger gets 44 px to grab: the strip grows, and its area reaches up over the end of the transcript. */
   .term-grip { height: 20px; }
   .term-grip::before { content: ''; position: absolute; inset: -24px 0 0; }
@@ -66,3 +104,39 @@ html[data-motion=calm] .term-dock.in { animation: none; }
 
 /* Narrow pane: the terminal stays in the session menu. */
 @container pane (max-width: 400px) { .pane-head .term-btn { display: none; } }
+
+/* Terminal of an organization or a space: a window over the deck. The shell keeps running when it closes. */
+/* The view of the terminals of an organization or a space: the frame of the file editor, with one card for the shells. */
+.termview .term-stage { position: relative; isolation: isolate; flex: 1; min-height: 0; border-radius: var(--r-xl); background: var(--deck); box-shadow: var(--shadow), 0 0 0 1px color-mix(in oklab, black 35%, transparent), inset 0 1px 0 color-mix(in oklab, white 5%, transparent); }
+/* The same ring as a session pane: a line drawn with a mask, brighter while the keyboard is in the terminal. */
+.termview .term-stage::before {
+  content: ''; position: absolute; inset: 0; z-index: 3; border-radius: inherit; padding: 1.5px; pointer-events: none;
+  background: linear-gradient(160deg, var(--line2), var(--line) 45%, var(--line2)); transition: opacity .3s;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.termview .term-stage::after { content: ''; position: absolute; inset: 0; z-index: 3; border-radius: inherit; padding: 1.5px; pointer-events: none; opacity: 0; transition: opacity .35s var(--ease-out);
+  background: linear-gradient(160deg, var(--accent), var(--accent-line) 40%, var(--line2) 70%, var(--accent2));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.termview .term-stage:focus-within::after { opacity: 1; }
+.termview .term-stage:focus-within { box-shadow: var(--shadow), 0 0 0 1px color-mix(in oklab, black 35%, transparent), 0 0 44px -18px var(--accent), inset 0 1px 0 color-mix(in oklab, white 5%, transparent); }
+.termview.in .term-stage { animation: materialize .55s var(--ease-out) backwards; }
+.termview.in .ed-head { animation: fade .35s var(--ease-out) backwards; }
+/* A new tab pops in; the line under the active tab grows from its centre; the shell fades in when the tab changes; the folder flashes when the shell moves. */
+.term-tab.new { animation: tab-in .32s var(--spring) backwards; }
+.term-tab.on::after { animation: tab-line .3s var(--ease-out) backwards; }
+.term-host.swap { animation: shell-in .22s var(--ease-out); }
+.term-path bdi.tick { animation: path-tick .7s var(--ease-out); }
+@keyframes tab-in { from { opacity: 0; transform: scale(.8) translateY(4px); } }
+@keyframes tab-line { from { opacity: 0; transform: scaleX(.2); } }
+@keyframes shell-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes path-tick { from { color: var(--accent); } }
+@media (prefers-reduced-motion: reduce) { .termview.in .term-stage, .termview.in .ed-head, .term-tab.new, .term-tab.on::after, .term-host.swap, .term-path bdi.tick { animation: none; } .termview .term-stage::before, .termview .term-stage::after { transition: none; } }
+html[data-motion=calm] .termview.in .term-stage, html[data-motion=calm] .term-tab.new, html[data-motion=calm] .term-tab.on::after, html[data-motion=calm] .term-host.swap, html[data-motion=calm] .term-path bdi.tick { animation: none; }
+@media not (pointer: coarse) { .termview .term-tab, .termview .term-bar .tt-add { height: 34px; } .termview .term-bar .tt-add { width: 34px; } }
+.termview .tt-name { font-size: 13px; }
+.termview .term-bar { min-height: 52px; padding: 8px 10px 8px 14px; background: var(--deck2); border-bottom: 1px solid var(--line2); }
+.termview .term-view { background: var(--sunken); }
+.term-path { flex: none; padding: 6px 12px; font: 11.5px var(--font-code); color: var(--faint); border-bottom: 1px solid color-mix(in oklab, var(--line) 70%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; unicode-bidi: plaintext; }
+/* The editor hides its title when narrow to keep room for its tools. This view has one tool: the title stays. */
+.termview .ed-title h1 { display: block; }
