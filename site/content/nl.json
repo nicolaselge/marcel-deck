@@ -278,10 +278,11 @@
         "blocks": [
           { "p": "Een organisatie bakent een werkterrein af: werk, privé, een klant. Klik linksboven op de naam van de organisatie om van organisatie te wisselen of een nieuwe te maken." },
           { "p": "Elke organisatie heeft:" },
-          { "ul": ["een eigen projectenmap;", "een eigen verbinding met Claude;", "een eigen thema en meldingsgeluid;", "eigen werkruimtes, indelingen en sessies."] },
+          { "ul": ["een eigen projectenmap;", "een eigen verbinding met Claude;", "een eigen thema en meldingsgeluid;", "een eigen valuta voor de kosten;", "eigen werkruimtes, indelingen en sessies."] },
           { "p": "Klik rechtsboven op het tandwiel om de instellingen van een organisatie te openen." },
           { "note": "Wil je een volledige scheiding, geef de organisatie dan een eigen Claude-configuratiemap, in het tabblad Algemeen. Ze krijgt dan eigen skills, plugins, instellingen en geschiedenis." },
-          { "p": "De instelling “Code-editor” bepaalt welke app de knoppen “Openen in code-editor” openen: VS Code, Cursor of een andere editor. Typ voor een andere editor de link ervan, bijvoorbeeld `zed://file/{path}:{line}`." }
+          { "p": "De instelling “Code-editor” bepaalt welke app de knoppen “Openen in code-editor” openen: VS Code, Cursor of een andere editor. Typ voor een andere editor de link ervan, bijvoorbeeld `zed://file/{path}:{line}`." },
+          { "p": "Het tabblad Context bevat een tekst die Claude in elke sessie van de organisatie krijgt. Een werkruimte en een sessie kunnen hun eigen context toevoegen. Ze kunnen ook een eigen map gebruiken, binnen de map van het bovenliggende element." }
         ]
       },
       {
@@ -329,7 +330,7 @@
         "id": "budget",
         "title": "Budget en geoptimaliseerde agents",
         "blocks": [
-          { "p": "Stel op de statistiekenpagina een budget per organisatie in, in de valuta van je keuze. Het deck waarschuwt je wanneer de uitgaven het budget naderen." },
+          { "p": "De kosten staan in de valuta van de organisatie: kies die in de instellingen van de organisatie, tabblad Algemeen. Stel op de statistiekenpagina een budget per organisatie in. Het deck waarschuwt je wanneer de uitgaven het budget naderen." },
           { "p": "De instelling “Geoptimaliseerde agents” in het tabblad Algemeen vraagt Claude om elke deeltaak toe te wijzen aan het goedkoopste model dat volstaat. Zo geef je minder uit bij lange sessies." }
         ]
       },
@@ -364,7 +365,8 @@
             "Start de sessie."
           ] },
           { "p": "Wil je een sessie hervatten die je in de terminal of in de Claude-app bent begonnen? Kies haar dan in hetzelfde venster." },
-          { "p": "Met een knop onder het berichtveld stel je het model en het denkniveau van de sessie in. Typ `/` voor opdrachten en skills. [[enter]] verzendt het bericht, [[shift+enter]] voegt een regel toe en [[esc]] stopt Claude." }
+          { "p": "Met een knop onder het berichtveld stel je het model en het denkniveau van de sessie in. Typ `/` voor opdrachten en skills. [[enter]] verzendt het bericht, [[shift+enter]] voegt een regel toe en [[esc]] stopt Claude." },
+          { "p": "Je kunt een bericht sturen terwijl Claude werkt: het wacht in een wachtrij en vertrekt aan het einde van de beurt. Elk bericht en elk codeblok heeft een kopieerknop. Om een bestand bij te voegen, voegt het deck het pad in na `@`." }
         ]
       },
       {
@@ -429,7 +431,8 @@
             "**Bestandenlijst**: de lijst toont de map van de sessie. De mappen `.git` en `node_modules` zijn verborgen. Een letter markeert elk gewijzigd bestand.",
             "**Opslaan**: [[mod+S]] slaat het geopende bestand op.",
             "**Bestand gewijzigd op de schijf**: de editor laadt het bestand opnieuw. Heb je niet-opgeslagen wijzigingen, dan kies je tussen jouw versie en de versie op de schijf.",
-            "**Beperkingen**: de editor opent tekstbestanden van hoogstens 1 MB. Hij opent geen bestanden buiten de map van de sessie."
+            "**Beperkingen**: de editor opent tekstbestanden van hoogstens 1 MB. Hij opent geen bestanden buiten de map van de sessie.",
+            "**Organisatie en werkruimte**: de codeknop onder aan de sessielijst opent de editor op de organisatiemap. Het menu van een werkruimte doet hetzelfde voor de map van die werkruimte."
           ] },
           { "p": "De knop “Openen in code-editor” opent de map of het bestand in VS Code, Cursor of een andere editor. De knop staat in de kop van het paneel, in de editor van het deck en bij elk bestand in de weergave van wijzigingen." }
         ]
@@ -442,7 +445,9 @@
           { "ul": [
             "**Hoogte**: sleep de greep boven de terminal. Een knop vergroot de terminal tot het hele paneel.",
             "**Levensduur**: de terminal blijft draaien als je hem verbergt of de pagina opnieuw laadt. Hij stopt samen met de sessie of het deck.",
-            "**Kleuren**: de terminal neemt het thema van de organisatie over."
+            "**Kleuren**: de terminal neemt het thema van de organisatie over.",
+            "**Tabbladen**: open tot 8 terminals met de knop +. Het potlood hernoemt een tabblad, het kruis sluit het en stopt de shell.",
+            "**Organisatie en werkruimte**: de terminalknop onder aan de sessielijst opent de terminals van de organisatiemap in een volledige weergave. Het menu van een werkruimte doet hetzelfde voor de map van die werkruimte. De balk toont de map waarin de actieve terminal staat."
           ] },
           { "note": "Deze terminal is van jou: Claude houdt zijn eigen tool om opdrachten uit te voeren. Met Docker opent de terminal in de container, niet op je machine." }
         ]

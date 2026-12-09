@@ -16,8 +16,10 @@ Marcel Deck is an independent project. It is not affiliated with Anthropic. "Cla
 - **State at a glance.** The outline of each pane shows the state: cyan when Claude works, amber when it waits for your answer, green when it is done.
 - **Organisations.** One per field of work (job, personal, a client). Each one has its projects folder, its sign-in, its theme, its alert sound and its sessions.
 - **Git, read only.** Branch and changed files on each pane, every commit and branch change in the conversation, and a full diff view.
-- **Files and terminal in each session.** A light editor on the session folder, a terminal in the pane, and a button that opens the file in VS Code, Cursor or another editor.
-- **Spend under control.** Cost per session, per turn and per model, plan limits, a budget per organisation.
+- **Files and terminals.** A light editor and terminals with tabs, in each session and on the folder of an organisation or a workspace. A button opens the file in VS Code, Cursor or another editor.
+- **Messages that wait.** Send a message while Claude works: it waits in a queue. Copy a message or a code block with one click.
+- **Context.** A text for an organisation, a workspace or a session, that Claude receives in its sessions.
+- **Spend under control.** Cost per session, per turn and per model, in the currency of the organisation, plan limits and a budget.
 - **10 interface languages.** The language Claude answers in is a separate setting.
 - **Local.** The deck runs on your machine and listens on `localhost` only. No telemetry.
 
@@ -109,7 +111,7 @@ The deck shows each shortcut with the keys of your keyboard: symbols on a Mac, w
 - The deck answers only to requests addressed to `localhost`, `127.0.0.1` or `[::1]` (the `Host` header). Other names get a 403 error: this stops a web page from reaching the deck through a DNS trick (DNS rebinding). If you put the deck behind a reverse proxy with its own name, list that name in `ALLOWED_HOSTS` (several names: separate them with commas), in `.env` with Docker or in the environment without Docker.
 - One server per data folder. A second server on the same folder stops with a message that says where the first one runs.
 - The deck stores tokens and keys unencrypted, in a file that only you can read (mode 600), in its data folder: `~/.marcel-deck` without Docker, the `deck-data` volume with Docker.
-- The file editor opens only files of the session folder; a link that leaves the folder is refused. The terminal of a session is a real shell with your rights.
+- The file editor opens only files of its folder (a session, a workspace or an organisation); a link that leaves the folder is refused. A terminal is a real shell with your rights.
 - Do not use the "Allow everything" mode without Docker, except on a project with no risk.
 
 To report a vulnerability, read [SECURITY.md](SECURITY.md).

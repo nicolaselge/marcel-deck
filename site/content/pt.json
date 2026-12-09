@@ -278,10 +278,11 @@
         "blocks": [
           { "p": "Uma organização separa uma área de trabalho: profissional, pessoal, um cliente. Clique no nome da organização, no canto superior esquerdo, para trocar de organização ou criar uma." },
           { "p": "Cada organização tem:" },
-          { "ul": ["sua pasta de projetos;", "sua conexão com o Claude;", "seu tema e seu som de alerta;", "seus espaços, suas grades e suas sessões."] },
+          { "ul": ["sua pasta de projetos;", "sua conexão com o Claude;", "seu tema e seu som de alerta;", "sua moeda, para os custos;", "seus espaços, suas grades e suas sessões."] },
           { "p": "Para abrir as configurações de uma organização, clique na engrenagem, no canto superior direito." },
           { "note": "Para uma separação completa, dê à organização sua própria pasta de configuração do Claude, na aba Geral. Ela terá então suas próprias skills, plugins, configurações e histórico." },
-          { "p": "A configuração “Editor de código” define o aplicativo que os botões “Abrir no editor de código” abrem: VS Code, Cursor ou outro editor. Para outro editor, digite o link dele, por exemplo `zed://file/{path}:{line}`." }
+          { "p": "A configuração “Editor de código” define o aplicativo que os botões “Abrir no editor de código” abrem: VS Code, Cursor ou outro editor. Para outro editor, digite o link dele, por exemplo `zed://file/{path}:{line}`." },
+          { "p": "A aba Contexto contém um texto que Claude recebe em cada sessão da organização. Um espaço e uma sessão podem adicionar o próprio contexto. Eles também podem usar a própria pasta, dentro da pasta do elemento superior." }
         ]
       },
       {
@@ -329,7 +330,7 @@
         "id": "budget",
         "title": "Orçamento e agentes otimizados",
         "blocks": [
-          { "p": "Na página de estatísticas, defina um orçamento por organização, na moeda que preferir. O deck avisa quando o gasto se aproxima do orçamento." },
+          { "p": "Os custos aparecem na moeda da organização: escolha a moeda nas configurações da organização, aba Geral. Na página de estatísticas, defina um orçamento por organização. O deck avisa quando o gasto se aproxima do orçamento." },
           { "p": "A configuração “Agentes otimizados”, na aba Geral, pede ao Claude que entregue cada subtarefa ao modelo mais barato que dê conta dela. Você gasta menos em sessões longas." }
         ]
       },
@@ -364,7 +365,8 @@
             "Inicie a sessão."
           ] },
           { "p": "Para retomar uma sessão iniciada no terminal ou no aplicativo do Claude, escolha-a na mesma janela." },
-          { "p": "Abaixo do campo de texto, uma etiqueta define o modelo e o esforço da sessão. Digite `/` para ver comandos e skills. [[enter]] envia a mensagem, [[shift+enter]] adiciona uma linha e [[esc]] interrompe o Claude." }
+          { "p": "Abaixo do campo de texto, uma etiqueta define o modelo e o esforço da sessão. Digite `/` para ver comandos e skills. [[enter]] envia a mensagem, [[shift+enter]] adiciona uma linha e [[esc]] interrompe o Claude." },
+          { "p": "Você pode enviar uma mensagem enquanto Claude trabalha: ela espera em uma fila e sai no fim do turno. Cada mensagem e cada bloco de código tem um botão para copiar. Para anexar um arquivo, o deck insere o caminho dele depois de `@`." }
         ]
       },
       {
@@ -429,7 +431,8 @@
             "**Lista de arquivos**: ela mostra a pasta da sessão. As pastas `.git` e `node_modules` ficam ocultas. Uma letra marca cada arquivo alterado.",
             "**Salvar**: [[mod+S]] salva o arquivo aberto.",
             "**Arquivo alterado no disco**: o editor recarrega o arquivo. Se você tem alterações não salvas, escolhe entre a sua versão e a do disco.",
-            "**Limites**: o editor abre arquivos de texto de até 1 MB. Ele não abre nenhum arquivo fora da pasta da sessão."
+            "**Limites**: o editor abre arquivos de texto de até 1 MB. Ele não abre nenhum arquivo fora da pasta da sessão.",
+            "**Organização e espaço**: o botão de código, no fim da lista de sessões, abre o editor na pasta da organização. O menu de um espaço faz o mesmo para a pasta dele."
           ] },
           { "p": "O botão “Abrir no editor de código” abre a pasta ou o arquivo no VS Code, no Cursor ou em outro editor. Ele fica no cabeçalho do painel, no editor do deck e em cada arquivo da visualização de alterações." }
         ]
@@ -442,7 +445,9 @@
           { "ul": [
             "**Altura**: arraste a alça acima do terminal. Um botão amplia o terminal para o painel inteiro.",
             "**Tempo de vida**: o terminal continua rodando quando você o oculta ou recarrega a página. Ele para com a sessão ou com o deck.",
-            "**Cores**: o terminal usa o tema da organização."
+            "**Cores**: o terminal usa o tema da organização.",
+            "**Abas**: abra até 8 terminais com o botão +. O lápis renomeia uma aba, a cruz fecha a aba e encerra o shell dela.",
+            "**Organização e espaço**: o botão de terminal, no fim da lista de sessões, abre os terminais da pasta da organização em uma visão completa. O menu de um espaço faz o mesmo para a pasta dele. A barra mostra a pasta em que o terminal ativo está."
           ] },
           { "note": "Este terminal é seu: o Claude mantém a própria ferramenta para executar comandos. Com Docker, o terminal abre no contêiner, não na sua máquina." }
         ]

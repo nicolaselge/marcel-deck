@@ -551,6 +551,7 @@
               "son dossier de projets ;",
               "sa connexion à Claude ;",
               "son thème et son son d'alerte ;",
+              "sa monnaie, pour les coûts ;",
               "ses espaces, ses grilles et ses sessions."
             ]
           },
@@ -562,6 +563,9 @@
           },
           {
             "p": "Le réglage « Éditeur de code » choisit l'application que les boutons « Ouvrir dans l'éditeur de code » ouvrent : VS Code, Cursor ou un autre éditeur. Pour un autre éditeur, écrivez son lien, par exemple `zed://file/{path}:{line}`."
+          },
+          {
+            "p": "L'onglet Contexte contient un texte que Claude reçoit dans chaque session de l'organisation. Un espace et une session peuvent ajouter leur propre contexte. Ils peuvent aussi utiliser leur propre dossier, à l'intérieur du dossier de leur parent."
           }
         ]
       },
@@ -641,7 +645,7 @@
         "title": "Budget et agents optimisés",
         "blocks": [
           {
-            "p": "Sur la page des statistiques, fixez un budget par organisation, dans la monnaie de votre choix. Le deck vous prévient quand la dépense approche du budget."
+            "p": "Les coûts s'affichent dans la monnaie de l'organisation : choisissez-la dans les réglages de l'organisation, onglet Général. Sur la page des statistiques, fixez un budget par organisation. Le deck vous prévient quand la dépense approche du budget."
           },
           {
             "p": "Le réglage « Agents optimisés », dans l'onglet Général, demande à Claude de donner chaque sous-tâche au modèle le moins cher qui suffit. Vous dépensez moins sur les longues sessions."
@@ -691,6 +695,9 @@
           },
           {
             "p": "Sous la zone de message, une pastille règle le modèle et l'effort de la session. Tapez `/` pour les commandes et les skills. [[enter]] envoie le message, [[shift+enter]] ajoute une ligne et [[esc]] arrête Claude."
+          },
+          {
+            "p": "Vous pouvez envoyer un message pendant que Claude travaille : il attend dans une file et part à la fin du tour. Chaque message et chaque bloc de code a un bouton pour le copier. Pour joindre un fichier, le deck insère son chemin après `@`."
           }
         ]
       },
@@ -811,7 +818,8 @@
               "**Liste des fichiers** : elle montre le dossier de la session. Les dossiers `.git` et `node_modules` sont masqués. Une lettre marque chaque fichier modifié.",
               "**Enregistrer** : [[mod+S]] enregistre le fichier ouvert.",
               "**Fichier changé sur le disque** : l'éditeur recharge le fichier. Si vous avez des modifications non enregistrées, vous choisissez entre votre version et celle du disque.",
-              "**Limites** : l'éditeur ouvre les fichiers texte de 1 Mo au plus. Il n'ouvre aucun fichier hors du dossier de la session."
+              "**Limites** : l'éditeur ouvre les fichiers texte de 1 Mo au plus. Il n'ouvre aucun fichier hors du dossier de la session.",
+              "**Organisation et espace** : le bouton code, en bas de la liste des sessions, ouvre l'éditeur sur le dossier de l'organisation. Le menu d'un espace fait de même pour son dossier."
             ]
           },
           {
@@ -830,7 +838,9 @@
             "ul": [
               "**Hauteur** : glissez la poignée au-dessus du terminal. Un bouton agrandit le terminal dans tout le panneau.",
               "**Durée de vie** : le terminal continue quand vous le masquez ou quand vous rechargez la page. Il s'arrête avec la session ou avec le deck.",
-              "**Couleurs** : le terminal prend le thème de l'organisation."
+              "**Couleurs** : le terminal prend le thème de l'organisation.",
+              "**Onglets** : ouvrez jusqu'à 8 terminaux avec le bouton +. Le crayon renomme un onglet, la croix le ferme et arrête son shell.",
+              "**Organisation et espace** : le bouton terminal, en bas de la liste des sessions, ouvre les terminaux du dossier de l'organisation dans une vue complète. Le menu d'un espace fait de même pour son dossier. La barre affiche le dossier où se trouve le terminal actif."
             ]
           },
           {
