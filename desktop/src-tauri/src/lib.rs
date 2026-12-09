@@ -461,7 +461,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "open" => show_window(app),
             "quit" => app.exit(0),
             #[cfg(feature = "updater")]
-            "update" => updater::check(app.clone(), false),
+            "update" => updater::ask(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -479,56 +479,168 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// What the interface knows about updates (web/desktop.js, web/update.js).
+/// `phase`: "idle", "available", "downloading", "installing" or "failed".
+#[derive(Serialize, Clone, Default)]
+struct UpdateInfo {
+    /// False when this build cannot update itself (no updater in the build, or a Linux package).
+    supported: bool,
+    current: String,
+    version: Option<String>,
+    notes: Option<String>,
+    phase: &'static str,
+    downloaded: u64,
+    total: Option<u64>,
+    error: Option<String>,
+}
+
+/// Looks for a newer version in the GitHub releases. Nothing is downloaded.
+#[tauri::command]
+async fn desktop_update_check(app: AppHandle) -> UpdateInfo {
+    updater::check(&app).await
+}
+
+/// Downloads and installs the version found by the last check, then restarts the app.
+/// Returns at once: `desktop_update_status` tells the progress.
+#[tauri::command]
+fn desktop_update_install(app: AppHandle) -> Result<(), String> {
+    updater::install(&app)
+}
+
+#[tauri::command]
+fn desktop_update_status(app: AppHandle) -> UpdateInfo {
+    updater::status(&app)
+}
+
+/// A build without the updater: the interface shows nothing about updates.
+#[cfg(not(feature = "updater"))]
+mod updater {
+    use super::*;
+
+    pub fn status(app: &AppHandle) -> UpdateInfo {
+        UpdateInfo { current: app.package_info().version.to_string(), phase: "idle", ..Default::default() }
+    }
+    pub async fn check(app: &AppHandle) -> UpdateInfo {
+        status(app)
+    }
+    pub fn install(_app: &AppHandle) -> Result<(), String> {
+        Err("This build has no updater.".into())
+    }
+}
+
 #[cfg(feature = "updater")]
 mod updater {
     //! Updates from the GitHub releases. Compiled only with the `updater` feature, which needs a
     //! signing key pair and its public key in the configuration (see desktop/README.md).
+    //! The interface asks and shows; this side checks the signature, downloads, installs and restarts.
     use super::*;
-    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
-    use tauri_plugin_updater::UpdaterExt;
+    use tauri_plugin_updater::{Update, UpdaterExt};
 
-    pub fn check(app: AppHandle, silent: bool) {
+    #[derive(Default)]
+    pub struct Updates {
+        info: Mutex<UpdateInfo>,
+        /// The update found by the last check, kept until the user installs it.
+        pending: Mutex<Option<Update>>,
+    }
+
+    /// On Linux only an AppImage can replace itself; a .deb or .rpm belongs to the package manager.
+    fn supported() -> bool {
+        !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some()
+    }
+
+    fn set(app: &AppHandle, change: impl FnOnce(&mut UpdateInfo)) -> UpdateInfo {
+        let state = app.state::<Updates>();
+        let mut info = state.info.lock().unwrap();
+        change(&mut info);
+        info.supported = supported();
+        info.current = app.package_info().version.to_string();
+        if info.phase.is_empty() {
+            info.phase = "idle";
+        }
+        info.clone()
+    }
+
+    pub fn status(app: &AppHandle) -> UpdateInfo {
+        set(app, |_| {})
+    }
+
+    pub async fn check(app: &AppHandle) -> UpdateInfo {
+        let now = status(app);
+        if !now.supported || now.phase == "downloading" || now.phase == "installing" {
+            return now;
+        }
+        // The server holds files of the bundle: stop it before the installer replaces them.
+        let stopper = app.clone();
+        let found = match app.updater_builder().on_before_exit(move || stopper.state::<Deck>().stop_server()).build() {
+            Ok(updater) => updater.check().await,
+            Err(e) => Err(e),
+        };
+        match found {
+            Ok(Some(update)) => {
+                let (version, notes) = (update.version.clone(), update.body.clone());
+                *app.state::<Updates>().pending.lock().unwrap() = Some(update);
+                set(app, |i| *i = UpdateInfo { version: Some(version), notes, phase: "available", ..Default::default() })
+            }
+            Ok(None) => {
+                *app.state::<Updates>().pending.lock().unwrap() = None;
+                set(app, |i| *i = UpdateInfo::default())
+            }
+            Err(e) => {
+                app.state::<Deck>().log.line(&format!("updater: {e}"));
+                set(app, |i| *i = UpdateInfo { error: Some(e.to_string()), ..Default::default() })
+            }
+        }
+    }
+
+    pub fn install(app: &AppHandle) -> Result<(), String> {
+        let update = app.state::<Updates>().pending.lock().unwrap().take().ok_or("No update to install: check first.")?;
+        app.state::<Deck>().log.line(&format!("updater: installing {}", update.version));
+        set(app, |i| {
+            i.phase = "downloading";
+            i.downloaded = 0;
+            i.total = None;
+            i.error = None;
+        });
+        let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            let s = app.state::<Deck>().strings;
-            let say = |text: &str, kind: MessageDialogKind| app.dialog().message(text).title("Marcel Deck").kind(kind).show(|_| {});
-            // The server holds files of the bundle: stop it before the installer replaces them.
-            let stopper = app.clone();
-            let updater = match app.updater_builder().on_before_exit(move || stopper.state::<Deck>().stop_server()).build() {
-                Ok(u) => u,
-                Err(e) => return app.state::<Deck>().log.line(&format!("updater: {e}")),
-            };
-            match updater.check().await {
-                Ok(Some(update)) => {
-                    let (asker, text) = (app.clone(), s.update_ask.replace("{version}", &update.version));
-                    let yes = tauri::async_runtime::spawn_blocking(move || {
-                        asker.dialog().message(text).title("Marcel Deck").buttons(MessageDialogButtons::OkCancel).blocking_show()
-                    })
-                    .await
-                    .unwrap_or(false);
-                    if !yes {
-                        return;
-                    }
-                    match update.download_and_install(|_, _| {}, || {}).await {
-                        Ok(()) => {
-                            app.state::<Deck>().stop_server();
-                            app.restart();
-                        }
-                        Err(e) => {
-                            app.state::<Deck>().log.line(&format!("updater: {e}"));
-                            say(s.update_failed, MessageDialogKind::Error);
-                        }
-                    }
+            let (on_chunk, on_done) = (app.clone(), app.clone());
+            let done = update
+                .download_and_install(
+                    move |chunk, total| {
+                        set(&on_chunk, |i| {
+                            i.downloaded += chunk as u64;
+                            i.total = total;
+                        });
+                    },
+                    move || {
+                        set(&on_done, |i| i.phase = "installing");
+                    },
+                )
+                .await;
+            match done {
+                Ok(()) => {
+                    app.state::<Deck>().log.line("updater: installed, restarting");
+                    app.state::<Deck>().stop_server();
+                    app.restart();
                 }
-                Ok(None) if !silent => say(s.update_none, MessageDialogKind::Info),
-                Ok(None) => {}
                 Err(e) => {
                     app.state::<Deck>().log.line(&format!("updater: {e}"));
-                    if !silent {
-                        say(s.update_failed, MessageDialogKind::Error);
-                    }
+                    set(&app, |i| {
+                        i.phase = "failed";
+                        i.error = Some(e.to_string());
+                    });
                 }
             }
         });
+        Ok(())
+    }
+
+    /// Tray menu: shows the window and asks the interface to check and to say the result.
+    pub fn ask(app: &AppHandle) {
+        show_window(app);
+        if let Some(w) = main_window(app) {
+            let _ = w.eval("window.dispatchEvent(new CustomEvent('marcel:update-check', { detail: { manual: true } }))");
+        }
     }
 }
 
@@ -542,7 +654,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init());
     #[cfg(feature = "updater")]
     {
-        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build()).manage(updater::Updates::default());
     }
     builder = builder
         .invoke_handler(tauri::generate_handler![
@@ -554,7 +666,10 @@ pub fn run() {
             desktop_notify,
             desktop_open,
             desktop_pick_folder,
-            desktop_pick_files
+            desktop_pick_files,
+            desktop_update_check,
+            desktop_update_install,
+            desktop_update_status
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -582,8 +697,6 @@ pub fn run() {
             }
             build_window(&handle)?;
             launch(&handle);
-            #[cfg(feature = "updater")]
-            updater::check(handle.clone(), true);
             Ok(())
         });
     let app = builder.build(tauri::generate_context!()).expect("error while building the Marcel Deck app");

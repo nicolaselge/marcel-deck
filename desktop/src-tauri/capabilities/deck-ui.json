@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "deck-ui",
-  "description": "The deck interface, served by the local server on a port chosen at start. It gets five narrow commands and no plugin permission: the Rust side checks each call (web or editor links only, folders or files chosen by the user only).",
+  "description": "The deck interface, served by the local server on a port chosen at start. It gets eight narrow commands and no plugin permission: the Rust side checks each call (web or editor links only, folders or files chosen by the user only).",
   "windows": ["main"],
   "local": false,
   "remote": {
@@ -12,6 +12,9 @@
     "allow-desktop-notify",
     "allow-desktop-open",
     "allow-desktop-pick-folder",
-    "allow-desktop-pick-files"
+    "allow-desktop-pick-files",
+    "allow-desktop-update-check",
+    "allow-desktop-update-install",
+    "allow-desktop-update-status"
   ]
 }

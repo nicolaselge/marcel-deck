@@ -44,7 +44,7 @@ Environment variables the app reads:
 
 ## What the interface may ask the app
 
-The interface is a remote page for Tauri (`http://127.0.0.1:<port>`). It gets no plugin permission. `capabilities/deck-ui.json` gives it four commands, each checked in Rust (`src/lib.rs`):
+The interface is a remote page for Tauri (`http://127.0.0.1:<port>`). It gets no plugin permission. `capabilities/deck-ui.json` gives it a few commands, each checked in Rust (`src/lib.rs`):
 
 - `desktop_notify`: show a system notification.
 - `desktop_open`: open a link outside the app. Only `http`, `https`, `mailto` and code editor links (`vscode://`, `cursor://`, `zed://`, JetBrains…). Never `file:`.
@@ -71,13 +71,26 @@ The builds are not signed.
 
 ## Updates
 
-The update code is in the app but it is off: the Tauri updater refuses to work without a signing key pair, and no key belongs in this repository. To turn it on:
+The app updates itself on macOS and Windows: it asks the latest GitHub release for `latest.json`, checks the signature of the download, installs it and restarts. On Linux the app ships as `.deb` and `.rpm`, which the system installs: the interface says so and sends to the website.
 
-1. `npx tauri signer generate` — keep the private key secret (CI secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`).
-2. Put the public key in `src-tauri/tauri.updater.conf.json`.
-3. Build with `npx tauri build --features updater --config src-tauri/tauri.updater.conf.json`.
+- Native side (`src/lib.rs`, module `updater`): `desktop_update_check`, `desktop_update_install` and `desktop_update_status`. A build without the `updater` feature answers "not supported".
+- Interface (`../web/update.js`): a button in the top bar when a version waits, the update window, and "Check for updates" in the command palette and in the tray menu. It checks 4 seconds after the start, then every 6 hours.
 
-The app then checks the latest GitHub release at start and from the tray menu. This path compiles but was never run.
+The updater needs a signing key pair, and no private key belongs in this repository. Until the keys exist, the builds have no updater. To turn it on:
+
+1. `npx tauri signer generate -w ~/.tauri/marcel-deck.key`. Keep the private key and its password: a lost key means the installed apps cannot update any more.
+2. Add the repository secrets `TAURI_SIGNING_PRIVATE_KEY` (the content of the key file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. Put the public key (the `.pub` file) in `src-tauri/tauri.updater.conf.json`.
+
+The workflow then builds with `--features updater --config src-tauri/tauri.updater.conf.json` by itself. By hand: the same arguments to `npx tauri build`, with `TAURI_SIGNING_PRIVATE_KEY` set to the content of the key.
+
+Tested on macOS with a throwaway key and a local `latest.json`: 0.2.0 found 0.2.1, installed it and restarted. Not tested on Windows.
+
+### What is new, in every language
+
+`release-notes.json` holds the notes of the next version: a list of items, each with a kind (`new`, `better`, `fixed`) and one text for each of the 10 languages. Write it before the tag, with `"version"` equal to the version of `server/package.json`.
+
+`scripts/release-body.mjs` turns it into the text of the release: the English notes, then all the languages in an HTML comment that GitHub does not show. The updater copies that text to `latest.json`, and the update window shows the notes in the language of the interface (`parseNotes` in `../web/update.js`). When the version does not match, the release has the plain text and the window shows no notes.
 
 ## Release
 

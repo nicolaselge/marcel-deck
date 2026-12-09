@@ -4,7 +4,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "REPLACE_WITH_THE_PUBLIC_KEY_FROM_tauri_signer_generate",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA3N0YxN0Q3NDI5NDQ2MTcKUldRWFJwUkMxeGQvQjJMN1owZ2NjTXI5L3NhZzBxYmVuMEpYMlBkTWhMK0dQTWd0R2VqbzZQMUwK",
       "endpoints": ["https://github.com/nicolaselge/marcel-deck/releases/latest/download/latest.json"]
     }
   }
