@@ -46,7 +46,8 @@ jobs:
           - name: Linux
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
-            bundles: deb,appimage   # the .deb first: it is uploaded even when the AppImage step fails
+            # No AppImage: linuxdeploy runs ldd on every binary of the bundle and stops on the embedded ones (Node.js, Claude Code).
+            bundles: deb,rpm
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     env:
@@ -93,8 +94,6 @@ jobs:
         if: env.WANTED == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # AppImage: linuxdeploy's own `strip` is too old for the binaries the bundle embeds (Node.js, Claude Code).
-          NO_STRIP: 'true'
           # --- macOS signing and notarization (off). Needs an Apple Developer ID certificate. ---
           # APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}                     # base64 of the .p12 file
           # APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -107,7 +106,7 @@ jobs:
           # TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: desktop
-          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ startsWith(matrix.os, 'ubuntu') && '--verbose' || '' }}
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
           # On a tag: that tag. By hand: "v" + the version of server/package.json.
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
           releaseName: Marcel Deck __VERSION__
