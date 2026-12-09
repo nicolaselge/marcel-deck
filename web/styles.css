@@ -75,7 +75,7 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { o
 
 /* ---------- App frame ---------- */
 
-.app { position: relative; z-index: 1; display: grid; grid-template-columns: 276px 1fr; grid-template-rows: 58px 1fr; height: 100dvh; transition: grid-template-columns .35s var(--ease-out); }
+.app { position: relative; z-index: 1; display: grid; grid-template-columns: var(--rail-w, 276px) 1fr; grid-template-rows: 58px 1fr; height: 100dvh; transition: grid-template-columns .35s var(--ease-out); }
 .app.rail-collapsed { grid-template-columns: 0 1fr; }
 .app.rail-collapsed .rail { opacity: 0; pointer-events: none; transform: translateX(-12px); visibility: hidden; }
 
@@ -302,10 +302,12 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { o
 /* ---------- Messages ---------- */
 
 .msg { margin: 0 0 14px; max-width: 76ch; }
-.msg.live { animation: msg-in .4s var(--ease-out); }
-.msg.user { margin-left: auto; width: fit-content; max-width: 85%; padding: 10px 14px; border-radius: 16px 16px 4px 16px; white-space: pre-wrap; overflow-wrap: anywhere; background: linear-gradient(135deg, color-mix(in oklab, var(--accent) 24%, var(--deck)), color-mix(in oklab, var(--accent2) 12%, var(--deck))); box-shadow: inset 0 0 0 1px var(--accent-line); }
-.msg.user.live { animation: launch .5s var(--spring); transform-origin: bottom right; }
+.msg.live, .msg-wrap.live { animation: msg-in .4s var(--ease-out); }
+.msg.user { margin-left: auto; width: fit-content; max-width: 100%; padding: 10px 14px; border-radius: 16px 16px 4px 16px; white-space: pre-wrap; overflow-wrap: anywhere; background: linear-gradient(135deg, color-mix(in oklab, var(--accent) 24%, var(--deck)), color-mix(in oklab, var(--accent2) 12%, var(--deck))); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.msg-wrap.user.live { animation: launch .5s var(--spring); transform-origin: bottom right; }
+/* Claude's messages sit in a bubble too, on the left; the user's on the right. */
 .msg.assistant { line-height: 1.62; overflow-wrap: anywhere; }
+.msg.assistant:not(.sub) { width: fit-content; max-width: 100%; padding: 10px 14px; border-radius: 16px 16px 16px 4px; background: color-mix(in oklab, var(--text) 4.5%, var(--deck)); box-shadow: inset 0 0 0 1px var(--line); }
 .msg.assistant > :first-child { margin-top: 0; }
 .msg.assistant > :last-child { margin-bottom: 0; }
 .msg.assistant p { margin: 0 0 10px; }
@@ -365,9 +367,10 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { o
 .opt b { display: block; font-weight: 600; }
 .opt span.d { font-size: 12.5px; color: var(--muted); }
 
-.result-line { display: flex; justify-content: center; gap: 8px; margin: 4px 0 18px; font-size: 11.5px; color: var(--faint); }
-.result-line span { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); }
-.result-line.bad span { color: var(--err); }
+.result-line { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 4px 0 18px; font-size: 11.5px; color: var(--faint); }
+/* Only the outer span is a pill: the text span inside it has no frame of its own. */
+.result-line > span { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); }
+.result-line.bad > span { color: var(--err); }
 
 .typing { display: flex; align-items: center; gap: 10px; padding: 4px 0 12px; font-size: 12.5px; color: var(--muted); min-width: 0; }
 .typing .dots i { width: 6px; height: 6px; animation: hop 1.1s ease-in-out infinite; background: var(--run); }
@@ -708,7 +711,7 @@ html[data-motion=calm] .org-tile::after { animation: none; }
   .dialog.wide { height: 92dvh; }
   .scrim.closing .dialog { animation: sheet-out .2s ease-in forwards; }
   .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  .settings-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px 12px 10px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .settings-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 4px 12px 10px; border-right: 0; border-bottom: 1px solid var(--line); }
   .settings-nav button { flex-direction: column; justify-content: center; gap: 3px; height: 54px; padding: 0 4px; font-size: 11.5px; text-align: center; }
   .settings-nav button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Footer: the two main actions share one row; a destructive action sits apart, below. */
@@ -902,7 +905,6 @@ html[data-motion=calm] .org-tile::after { animation: none; }
 .st-live { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
 .st-live .orb { width: 7px; height: 7px; }
 .st-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; min-width: 0; }
-.st-tools .dd.cur { max-width: 96px; }
 .st-body { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .st-main { container: stmain / inline-size; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding-bottom: 12px; scrollbar-width: thin; }
 .st-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
@@ -1137,3 +1139,88 @@ kbd {
 .composer-meta .hint .keys { margin-right: 2px; }
 /* A phone or a tablet without a keyboard has no use for shortcuts. */
 @media (hover: none) and (pointer: coarse) { .keys { display: none; } }
+
+/* ---------- Messages: wrapper, actions, copy ---------- */
+.msg-wrap { position: relative; display: flex; flex-direction: column; align-items: flex-start; margin: 0 0 6px; min-width: 0; }
+.msg-wrap > .msg { margin: 0; }
+.msg-wrap.user { align-items: flex-end; margin-left: auto; max-width: 85%; }
+.msg-wrap.assistant { max-width: min(100%, 82ch); }
+.msg-wrap.assistant > .msg.assistant:not(.sub) { max-width: 100%; }
+.msg-actions { display: flex; gap: 2px; height: 26px; margin-top: 2px; opacity: 0; transition: opacity .15s; }
+.msg-wrap:hover .msg-actions, .msg-wrap:focus-within .msg-actions { opacity: 1; }
+@media (hover: none) { .msg-actions { opacity: .7; } }
+.copy-btn { display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 8px; color: var(--faint); font-size: 14px; transition: color .15s, background .15s, transform .15s; }
+.copy-btn:hover { color: var(--text); background: var(--hover); }
+.copy-btn:active { transform: scale(.9); }
+.copy-btn.done { color: var(--done); }
+.copy-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--accent); opacity: 1; }
+/* A code block keeps its copy button in its corner while its content scrolls. */
+.code { position: relative; min-width: 0; }
+.msg .code { margin: 0 0 10px; }
+.msg .code > pre { margin: 0; }
+.code > .copy-btn { position: absolute; top: 6px; right: 6px; background: color-mix(in oklab, var(--sunken) 85%, transparent); box-shadow: inset 0 0 0 1px var(--line); opacity: 0; }
+.code:hover > .copy-btn, .code > .copy-btn:focus-visible, .code > .copy-btn.done { opacity: 1; }
+@media (hover: none) { .code > .copy-btn { opacity: .85; } }
+.fold-block .code > .copy-btn { top: 8px; }
+.ask .code > pre { margin-bottom: 12px; }
+
+/* ---------- Composer: files, queue ---------- */
+.composer-box { padding-left: 6px; }
+.composer-box .attach { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 11px; color: var(--faint); font-size: 18px; transition: color .15s, background .15s; }
+.composer-box .attach:hover { color: var(--text); background: var(--hover); }
+.composer-box .attach:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--accent); }
+.upload-pill { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.upload-pill .ph-circle-notch { animation: spin 1s linear infinite; }
+.pane.drop-files::before { background: var(--accent2); }
+.pane.drop-files .composer-box { box-shadow: inset 0 0 0 1px var(--accent2), 0 0 28px -10px var(--accent2); }
+.queue { display: grid; gap: 4px; margin: 0 0 8px; padding: 8px; border-radius: 14px; background: color-mix(in oklab, var(--text) 3%, transparent); box-shadow: inset 0 0 0 1px var(--line); max-height: 180px; overflow-y: auto; }
+.queue[hidden] { display: none; }
+.queue-head { display: flex; align-items: center; gap: 6px; padding: 0 4px 2px; font-size: 11.5px; color: var(--muted); }
+.queue-head > span { flex: 1; min-width: 0; }
+.queue-head .ph { font-size: 14px; color: var(--accent); }
+.queue-item { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border-radius: 10px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); }
+.queue-item .qt { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------- Rail: width, folder actions ---------- */
+.app.rail-resizing { transition: none; cursor: col-resize; user-select: none; -webkit-user-select: none; }
+.rail-grip { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; z-index: 6; cursor: col-resize; touch-action: none; }
+.rail-grip::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 1px; background: transparent; transition: background .15s; }
+.rail-grip:hover::after, .rail-grip:focus-visible::after, .app.rail-resizing .rail-grip::after { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.rail-grip:focus-visible { outline: none; }
+.app.rail-collapsed .rail-grip { display: none; }
+@media (max-width: 1100px) { .rail-grip { display: none; } }
+.rail-foot { gap: 6px; }
+.rail-foot .foot-acts { display: flex; gap: 0; flex: none; }
+.rail-foot .foot-acts .ibtn.sm { width: 26px; height: 26px; font-size: 14px; }
+
+/* ---------- Folder picker ---------- */
+.folder-field .path em { font-style: normal; color: var(--muted); font-family: var(--font-ui); font-size: 13px; }
+.folder-field .path .dim, .browser-head .dim { color: var(--faint); }
+.folder-field .path span { unicode-bidi: plaintext; }
+.browser-row { display: flex; align-items: center; gap: 2px; border-radius: 8px; }
+.browser-row:hover { background: var(--accent-soft); }
+.browser-list .browser-row button.enter { flex: 1; min-width: 0; }
+.browser-list .browser-row button.enter:hover { background: none; }
+.browser-row .enter span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browser-row .enter .ph-caret-right { color: var(--faint); font-size: 12px; }
+.browser-list .browser-row .ibtn.pick { width: 28px; padding: 0; justify-content: center; opacity: .55; }
+.browser-row:hover .ibtn.pick, .browser-row .ibtn.pick:focus-visible { opacity: 1; }
+.browser-foot { align-items: center; flex-wrap: wrap; }
+.browser-foot .grow { flex: 1; }
+/* The field keeps room for its longest placeholder (German); on a narrow dialog the button goes under it. */
+.mk-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 8px; border-top: 1px solid var(--line); }
+.mk-row .field-input { flex: 1 1 200px; min-width: 0; }
+/* The narrowest phones: equal halves cut the longest label (German). Each footer button takes the width of its text. */
+@media (max-width: 340px) { .dialog footer .btn { flex: 1 1 auto; padding-inline: 10px; } }
+.browser-head .ibtn:disabled { opacity: .35; pointer-events: none; }
+
+/* ---------- Context fields, mid dialogs ---------- */
+.dialog.mid { width: min(640px, 100%); }
+textarea.context-input { height: auto; resize: vertical; min-height: 72px; max-height: 50dvh; line-height: 1.5; padding-block: 9px; font-size: 13.5px; }
+/* A narrow rail (dragged under its default width): the button keeps its icon, the runtime tag goes. */
+.rail { container: rail / inline-size; }
+@container rail (max-width: 268px) {
+  .rail-head #newSession { padding-inline: 11px; }
+  .rail-head #newSession span { display: none; }
+  .rail-foot .tag { display: none; }
+}

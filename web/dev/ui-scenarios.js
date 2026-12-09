@@ -60,11 +60,43 @@ export async function run({ layouts = true, only } = {}) {
   await check('palette', () => click($('#openPalette'))); await closeDialogs();
 
   await check('new session', () => click($('#newSession') || $('.dock .add'), 900));
-  await check('new session: project list', () => click($('.dialog .dd.full')));
+  await check('new session: folder browser', async () => { if (!$('.dialog .browser')) await click($('.dialog .dir-picker [data-a=browse]'), 700); return !!$('.dialog .browser'); });
+  await check('new session: new folder field', () => click($('.dialog .browser [data-a=mk]'), 400));
+  await check('new session: model list', () => click($$('.dialog .dd.full')[1]));
   await esc(); await closeDialogs();
 
+  // Space: its menu, its settings (folder browser open), its folder terminal.
+  await check('space menu', async () => {
+    const tab = $('.board-tab[data-id]') || $('.board-fold');
+    if (!tab) return false;
+    if (tab.classList.contains('board-fold')) return click(tab);
+    tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: tab.getBoundingClientRect().left + 10, clientY: 30 }));
+    await settle(400);
+  });
+  await check('space settings', async () => { const mi = $$('.popover .mi').find(b => b.querySelector('.ph-sliders-horizontal')); return click(mi, 700); });
+  await check('space settings: folder browser', () => click($('.dialog .dir-picker [data-a=browse]'), 900));
+  await closeDialogs();
+  await check('organization terminal', async () => { await openRail(); const ok = await click($('#railFoot [data-a=term]'), 2000); return ok && !!$('#termView'); });
+  await closeRail();
+  // Several shells in the same folder: the tabs of the terminal, and the field that renames one.
+  await check('organization terminal: tabs', async () => { const d = $('#termView'); if (!d) return false; if ($$('.term-tab', d).length < 2) await click($('[data-a=new]', d), 1500); return $$('.term-tab', d).length >= 2; });
+  await check('organization terminal: rename a tab', async () => { const d = $('#termView'); if (!d) return false; await click($('.term-tab.on [data-a=rename]', d), 400); return !!$('.tt-input', d); });
+  if ($('#termView .tt-input')) { $('#termView .tt-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle(300); }
+  if ($('#termView')) await click($('#termView [data-a=close]'), 500);
+  // The file editor on the folder of the organization or the space.
+  await check('organization editor', async () => { await openRail(); const ok = await click($('#railFoot [data-a=files]'), 1800); return ok && !!$('#editorView'); });
+  if ($('#editorView')) await click($('#editorView [data-a=close]'), 500);
+  await closeRail();
+  await check('session settings', async () => {
+    await openRail();
+    const m = $('.srow .more'); if (!m) return false;
+    m.style.display = 'grid'; await click(m);
+    return click($$('.popover .mi').find(b => b.querySelector('.ph-sliders-horizontal')), 700);
+  });
+  await closeDialogs(); await closeRail();
+
   await click($('#openSettings'), 700);
-  for (const t of ['general', 'auth', 'theme', 'alerts']) {
+  for (const t of ['general', 'context', 'auth', 'theme', 'alerts']) {
     await check(`settings: ${t}`, () => click($(`.settings-nav button[data-t=${t}]`), 600));
     if (t === 'general') await check('settings: folder browser', async () => { const ok = await click($('.folder-field .btn'), 900); return ok; });
     if (t === 'auth') await check('settings: API key login', () => click($$('.seg button').find(b => b.dataset.v === 'api')));
@@ -82,14 +114,13 @@ export async function run({ layouts = true, only } = {}) {
   await closeDialogs(); await closeRail();
   $$('.srow .more').forEach(m => { m.style.display = ''; });
 
-  // Stats view: list, detail of a session, currency menu, budget dialog.
+  // Stats view: list, detail of a session, budget dialog.
   await check('statistics', () => click($('#openStats'), 1200));
-  await check('statistics: currency', () => click($('.stats .dd.cur')));
-  await esc();
   await check('statistics: 30 days', () => click($$('.st-history .seg button').find(b => b.dataset.v === '30d'), 500));
   await check('statistics: session detail', () => click($('.st-row[data-id]'), 1200));
   if ($('.st-detail [data-a=back]') && innerWidth < 1280) await click($('.st-detail [data-a=back]'), 400);
-  await check('statistics: budget', async () => { const b = $('[data-budget]'); return b ? click(b, 700) : false; });
+  // Only an organization with an API key has a budget.
+  if ($('[data-budget]')) await check('statistics: budget', () => click($('[data-budget]'), 700));
   await closeDialogs();
   if ($('#statsView')) await click($('#statsView [data-a=close]'), 400);
 
@@ -124,7 +155,7 @@ export async function run({ layouts = true, only } = {}) {
       return !!$('#editorView .monaco-editor .view-line');
     });
     await check('editor: list toggled', () => click($('#editorView [data-a=tree]'), 500));
-    if (mobile !== $('#editorView').classList.contains('tree-show')) await click($('#editorView [data-a=tree]'), 500);
+    if ($('#editorView') && mobile !== $('#editorView').classList.contains('tree-show')) await click($('#editorView [data-a=tree]'), 500);
     await check('editor: search', async () => {
       const input = $('#editorView .ed-side input');
       if (!input) return false;

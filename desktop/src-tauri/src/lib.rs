@@ -23,7 +23,7 @@ use serde::Serialize;
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, DragDropEvent, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
@@ -373,6 +373,24 @@ async fn desktop_pick_folder(app: AppHandle, window: WebviewWindow, start: Optio
     dialog.blocking_pick_folder().and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().into_owned())
 }
 
+/// Files to attach to a message: their paths go into the message (`@path`), the files themselves are not sent.
+#[tauri::command]
+async fn desktop_pick_files(app: AppHandle, window: WebviewWindow) -> Vec<String> {
+    let title = app.state::<Deck>().strings.pick_files;
+    app.dialog().file().set_title(title).set_parent(&window).blocking_pick_files()
+        .unwrap_or_default().into_iter().filter_map(|p| p.into_path().ok()).map(|p| p.to_string_lossy().into_owned()).collect()
+}
+
+/// Files dropped on the window: the page gets their real paths (web/desktop.js), in CSS pixels.
+fn drop_to_page(w: &WebviewWindow, kind: &str, paths: Option<&[PathBuf]>, pos: Option<tauri::PhysicalPosition<f64>>) {
+    let scale = w.scale_factor().unwrap_or(1.0);
+    let detail = serde_json::json!({
+        "paths": paths.map(|p| p.iter().map(|x| x.to_string_lossy().into_owned()).collect::<Vec<_>>()),
+        "x": pos.map(|p| p.x / scale), "y": pos.map(|p| p.y / scale),
+    });
+    let _ = w.eval(&format!("window.dispatchEvent(new CustomEvent({}, {{ detail: {} }}))", serde_json::json!(kind), detail));
+}
+
 // ---------- Window, tray, life cycle ----------
 
 /// The window shows the app's own page and the local server, nothing else.
@@ -404,6 +422,15 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
     // Closing the window keeps the app (and the sessions) alive behind the tray icon.
     let (handle, w) = (app.clone(), window.clone());
     window.on_window_event(move |event| {
+        if let WindowEvent::DragDrop(drop) = event {
+            match drop {
+                DragDropEvent::Enter { position, .. } | DragDropEvent::Over { position } => drop_to_page(&w, "marcel:drag-over", None, Some(*position)),
+                DragDropEvent::Drop { paths, position } => drop_to_page(&w, "marcel:drop-paths", Some(paths), Some(*position)),
+                DragDropEvent::Leave => drop_to_page(&w, "marcel:drag-leave", None, None),
+                _ => {}
+            }
+            return;
+        }
         if let WindowEvent::CloseRequested { api, .. } = event {
             if handle.state::<Deck>().has_tray.load(Ordering::SeqCst) {
                 api.prevent_close();
@@ -526,7 +553,8 @@ pub fn run() {
             desktop_hello,
             desktop_notify,
             desktop_open,
-            desktop_pick_folder
+            desktop_pick_folder,
+            desktop_pick_files
         ])
         .setup(|app| {
             let handle = app.handle().clone();

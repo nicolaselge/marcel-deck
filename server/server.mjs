@@ -12,9 +12,10 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { gitInfo, gitBrief, gitBranches, gitCheckout, gitDiff, gitFilePatch, gitReflog, userError } from './git.mjs';
-import { termMessage, termDetach, killTerminal, killAllTerminals } from './terminal.mjs';
+import { termMessage, termDetach, killTerminalsWhere, killAllTerminals } from './terminal.mjs';
 import { fsTree, fsFind, fsRead, fsWrite, watchSession, unwatchSession, closeWatch, cleanEditor } from './files.mjs';
 import { initUsage, ledgerSeed, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, DECK_AGENTS, COST_POLICY, family } from './usage.mjs';
 
@@ -29,6 +30,9 @@ const DATA_DIR = path.resolve(process.env.DATA_DIR || (!fs.existsSync(DEFAULT_DA
 const PUBLIC_DIR = path.resolve(process.env.PUBLIC_DIR || path.join(__dirname, '..', 'web'));
 const RUNTIME = process.env.DECK_RUNTIME || 'native';
 const LOG_DIR = path.join(DATA_DIR, 'logs');
+// Files the user attaches to a message from a browser: the browser gives no path, so the file is copied here
+// and the message names this copy (the desktop app names the original file).
+const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 const UI_FILE = path.join(DATA_DIR, 'ui.json');
@@ -93,6 +97,7 @@ async function lockOwner() {
 const usageInit = initUsage(DATA_DIR);
 // Session ids are UUIDs made by the server; keep only safe characters anyway.
 const logPath = id => path.join(LOG_DIR, String(id).replace(/[^\w-]/g, '') + '.jsonl');
+const uploadDir = id => path.join(UPLOAD_DIR, String(id).replace(/[^\w-]/g, ''));
 
 // ---------- Persistence ----------
 
@@ -102,6 +107,8 @@ const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(f
 const sessions = new Map();
 for (const s of readJson(SESSIONS_FILE, [])) {
   if (s.status === 'running' || s.status === 'waiting') s.status = 'idle';
+  // Messages queued for a turn that the last stop of the server cut: they are kept, the user sends them again.
+  if (s.queue?.length) s.queuePaused = 'restart';
   sessions.set(s.id, s);
 }
 if (usageInit.fresh) ledgerSeed([...sessions.values()]);
@@ -131,6 +138,34 @@ for (const s of sessions.values()) if (!s.orgId || !store.orgs.some(o => o.id ==
 
 const getOrg = id => { const o = store.orgs.find(x => x.id === id); if (!o) throw new Error('Unknown organization'); return o; };
 const expandHome = p => String(p || '').trim().replace(/^~(?=$|[\\/])/, os.homedir());
+const inside = (root, p) => p === root || p.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
+// The same test after links are followed: a symbolic link inside root that points out of it is outside.
+const isDir = p => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+const realOf = p => { try { return fs.realpathSync(p); } catch { return p; } };
+const insideReal = (root, p) => inside(root, p) && inside(realOf(root), realOf(p));
+const MAX_CONTEXT = 20000;   // characters of context per organization, space or session
+const cleanContext = v => String(v ?? '').replace(/\r\n?/g, '\n').trim().slice(0, MAX_CONTEXT);
+
+// Spaces: the server keeps what a turn needs (folder, context, name). Their layout and panes stay in the interface state.
+// space.dir is relative to the organization folder: '' = the organization folder itself.
+const getSpace = (org, id) => (org.spaces || []).find(x => x.id === id) || null;
+/** Folder of a space (absolute). A space without a folder uses the organization folder. */
+function spaceBase(org, spaceId) {
+  const root = path.resolve(org.root);
+  const sp = getSpace(org, spaceId);
+  if (!sp?.dir) return root;
+  const dir = path.resolve(root, sp.dir);
+  return insideReal(root, dir) && isDir(dir) ? dir : root;   // a folder that is gone: the organization folder
+}
+/** A folder inside `base`, from a path relative to it or absolute. '' gives base. Throws when it goes out of base or does not exist. */
+function folderIn(base, p) {
+  base = path.resolve(base);
+  const raw = expandHome(p);
+  const dir = raw ? path.resolve(base, raw) : base;
+  if (!insideReal(base, dir)) throw userError('Ce dossier est en dehors de {path}.', { path: base });
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw userError('Dossier introuvable : {path}', { path: dir });
+  return dir;
+}
 
 /** Environment for the Claude Code process of one organization. */
 // Keys and tokens never contain whitespace. `claude setup-token` prints the token on two lines,
@@ -307,6 +342,18 @@ function watchGit(s) {
 }
 const LANG_POLICY = lang => `Response language (set by the user in Marcel Deck, the app that runs this session): write every message to the user in ${lang}, whatever language the user writes in. This is the user's explicit choice: it overrides any other instruction about the response language, including rules from skills, plugins, output styles or CLAUDE.md files that say to answer in the user's language or in another language. Keep code, commands, file names and quoted text as they are.`;
 
+/** The contexts the user wrote for the organization, the space and the session, for the system prompt. */
+function contextPolicy(org, s) {
+  const sp = getSpace(org, s.spaceId);
+  const parts = [
+    org.context && `### Organization "${org.name}"\n${org.context}`,
+    sp?.context && `### Space "${sp.name || 'space'}"\n${sp.context}`,
+    s.context && `### Session "${s.title}"\n${s.context}`,
+  ].filter(Boolean);
+  if (!parts.length) return '';
+  return `Context written by the user in Marcel Deck (the app that runs this session). It applies to the whole session: keep it in mind for every answer. When two parts disagree, the most specific one wins (session, then space, then organization).\n\n${parts.join('\n\n')}`;
+}
+
 const LANG_NOTE = lang => `<deck-setting>Response language chosen by the user in Marcel Deck: ${lang}. Write your messages to the user in ${lang}.</deck-setting>`;
 const stripNote = t => String(t).replace(/\n*<deck-setting>[\s\S]*?<\/deck-setting>\s*$/, '');
 
@@ -320,7 +367,7 @@ async function runTurn(s, text) {
   const org = getOrg(s.orgId);
   const tracker = new TurnTracker(s, text);
   const smart = org.smartAgents !== false;
-  const append = [smart ? COST_POLICY : '', org.claudeLang ? LANG_POLICY(org.claudeLang) : ''].filter(Boolean).join('\n\n');
+  const append = [smart ? COST_POLICY : '', org.claudeLang ? LANG_POLICY(org.claudeLang) : '', contextPolicy(org, s)].filter(Boolean).join('\n\n');
   refreshGit(s, { quiet: true });   // the position before Claude works: moves made outside the turn are not Claude's
 
   // Every tool that needs the user goes through here, including AskUserQuestion.
@@ -342,6 +389,8 @@ async function runTurn(s, text) {
     prompt: org.claudeLang ? `${text}\n\n${LANG_NOTE(org.claudeLang)}` : text,
     options: {
       cwd: s.cwd,
+      // Files attached from a browser are copied outside the project: Claude may read them without asking.
+      ...(fs.existsSync(uploadDir(s.id)) ? { additionalDirectories: [uploadDir(s.id)] } : {}),
       resume: s.sdkSessionId || undefined,
       permissionMode: s.permissionMode,
       allowDangerouslySkipPermissions: s.permissionMode === 'bypassPermissions',
@@ -362,7 +411,8 @@ async function runTurn(s, text) {
       stderr: line => process.stderr.write(`[${s.id.slice(0, 8)}] ${line}`),
     },
   });
-  running.set(s.id, { q, abort });
+  const run = { q, abort, stopped: false };
+  running.set(s.id, run);
 
   try {
     for await (const m of q) {
@@ -379,8 +429,12 @@ async function runTurn(s, text) {
         for (const e of toEvents(m)) if (e.kind !== 'user') emit(s, e);
         if (m.type === 'user') watchGit(s);   // a tool just ran: the branch, HEAD or files may have moved
       } else if (m.type === 'result') {
-        emit(s, { kind: 'result', ok: !m.is_error, subtype: m.subtype, cost: m.total_cost_usd, ms: m.duration_ms, turns: m.num_turns,
-          text: m.is_error ? (m.result || (m.errors || []).join('\n')) : undefined });
+        // The user stopped the turn: the SDK reports it as an error ("error_during_execution" and a diagnostic line). It is not one.
+        const halted = run.stopped && !!m.is_error;
+        if (halted) run.saidStopped = true;
+        emit(s, { kind: 'result', ok: !m.is_error, stopped: halted || undefined, subtype: m.subtype, cost: m.total_cost_usd, ms: m.duration_ms, turns: m.num_turns,
+          text: m.is_error && !halted ? (m.result || (m.errors || []).join('\n')) : undefined });
+        if (m.is_error && s.queue?.length && !run.stopped) s.queuePaused = 'error';   // the next messages wait: they would fail the same way
         const spent = tracker.finish(m);
         if (spent) ledgerAdd(s.orgId, spent);
         update(s, { cost: ensureStats(s).cost });
@@ -390,23 +444,61 @@ async function runTurn(s, text) {
     update(s, { status: 'idle', unread: true });
   } catch (err) {
     const aborted = abort.signal.aborted;
-    emit(s, { kind: aborted ? 'info' : 'error', text: aborted ? 'Arrêté.' : String(err?.message || err) });
-    update(s, { status: aborted ? 'idle' : 'error', unread: true });
+    if (!aborted && !run.stopped && s.queue?.length) s.queuePaused = 'error';   // the next messages wait: they would fail the same way
+    // A stop of the user is never a failure, also when the SDK process ends with an error because of it.
+    const halted = aborted || run.stopped;
+    if (!halted) emit(s, { kind: 'error', text: String(err?.message || err) });
+    else if (!run.saidStopped) emit(s, { kind: 'info', text: 'Arrêté.' });   // the result line already says it
+    update(s, { status: halted ? 'idle' : 'error', unread: true });
   } finally {
     const spent = tracker.finish(null);   // no result (stopped, error): keep the estimated spend
     if (spent) { ledgerAdd(s.orgId, spent); update(s, { cost: ensureStats(s).cost }); }
+    // Questions left of this turn end with it, before a next turn can ask its own.
+    for (const [id, p] of pending) if (p.sessionId === s.id) { pending.delete(id); p.resolve({ behavior: 'deny', message: 'Turn ended.' }); }
     running.delete(s.id);
     clearTimeout(gitTimers.get(s.id)); gitTimers.delete(s.id);
     await refreshGit(s).catch(() => {});
     broadcast({ type: 'fs', sessionId: s.id });   // the turn is over: an open editor reads the files again
-    for (const [id, p] of pending) if (p.sessionId === s.id) { pending.delete(id); p.resolve({ behavior: 'deny', message: 'Turn ended.' }); }
-    if (s.status === 'waiting' || s.status === 'running') update(s, { status: 'idle' });
+    // A next turn may already run (a message sent during the git refresh above): its status is its own.
+    if (!running.has(s.id) && (s.status === 'waiting' || s.status === 'running')) update(s, { status: 'idle' });
+    if (!run.stopped) setTimeout(() => drainQueue(s), 0);
   }
 }
 
-async function stopTurn(s) {
+// ---------- Message queue ----------
+
+// A message sent while Claude works waits in the session's queue. Each one starts its own turn when the
+// previous turn ends. Stopping Claude empties the queue: its messages go back to the composer of the user who stopped.
+const MAX_QUEUE = 50;
+function enqueue(s, text) {
+  s.queue ||= [];
+  if (s.queue.length >= MAX_QUEUE) throw userError("La file d'attente est pleine.");
+  s.queue.push({ id: crypto.randomUUID(), text, at: Date.now() });
+  saveSessions(); pushSessions();
+}
+function drainQueue(s) {
+  if (!sessions.has(s.id) || running.has(s.id) || !s.queue?.length || s.queuePaused) return;
+  const next = s.queue.shift();
+  runTurn(s, next.text).catch(e => emit(s, { kind: 'error', text: String(e?.message || e) }));
+}
+/** Sends a message: at once when the session is free, else at the end of the queue. */
+function sendMessage(s, text) {
+  if (running.has(s.id)) return enqueue(s, text);
+  if (s.queue?.length) { enqueue(s, text); s.queuePaused = false; return drainQueue(s); }
+  return runTurn(s, text);
+}
+
+// keepQueue: the server stops. The queued messages stay on disk; the next start shows them paused ('restart').
+async function stopTurn(s, ws, { keepQueue = false } = {}) {
   const r = running.get(s.id);
   if (!r) return;
+  r.stopped = true;
+  if (s.queue?.length && !keepQueue) {
+    const texts = s.queue.map(q => q.text);
+    s.queue = []; s.queuePaused = false;
+    saveSessions(); pushSessions();
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'requeue', sessionId: s.id, texts }));
+  }
   try { await Promise.race([r.q.interrupt(), new Promise(res => setTimeout(res, 3000))]); } catch { /* ignore */ }
   if (running.has(s.id)) r.abort.abort();
 }
@@ -459,7 +551,7 @@ const REPORT_LANGS = ['French', 'English', 'Spanish', 'German', 'Italian', 'Port
 const getSession = id => { const s = sessions.get(id); if (!s) throw new Error('Unknown session'); return s; };
 
 app.get('/api/info', (req, res) => res.json({
-  runtime: RUNTIME, modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), orgs: store.orgs.map(publicOrg),
+  runtime: RUNTIME, modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), sep: path.sep, orgs: store.orgs.map(publicOrg),
 }));
 
 // Per-organization sounds, synthesized in the browser. Orgs saved before this have no `sound`:
@@ -487,7 +579,11 @@ function applyOrgPatch(o, body) {
   if (body.root !== undefined) {
     const root = path.resolve(expandHome(body.root));
     if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw userError('Dossier introuvable : {path}', { path: root });
+    const moved = root !== path.resolve(o.root || '');
     o.root = root;
+    // A space keeps its folder only when the same relative folder exists in the new organization folder. If not, it follows its parent.
+    if (moved) { closeWatch('org:' + o.id); for (const sp of o.spaces || []) closeWatch(`org:${o.id}:${sp.id}`); }
+    if (moved) for (const sp of o.spaces || []) if (sp.dir && !(insideReal(root, path.resolve(root, sp.dir)) && isDir(path.resolve(root, sp.dir)))) sp.dir = '';
   }
   if (body.auth) { if (!['account', 'api'].includes(body.auth)) throw new Error('Unknown auth mode'); o.auth = body.auth; }
   if (body.apiKey === null) delete o.apiKey; else if (typeof body.apiKey === 'string' && cleanSecret(body.apiKey)) o.apiKey = cleanSecret(body.apiKey);
@@ -496,10 +592,13 @@ function applyOrgPatch(o, body) {
   if (body.theme && typeof body.theme === 'object') o.theme = { ...o.theme, ...body.theme };
   if (body.sound && typeof body.sound === 'object' && !Array.isArray(body.sound)) o.sound = mergeSound(o.sound, body.sound);
   if (typeof body.smartAgents === 'boolean') o.smartAgents = body.smartAgents;
+  if (typeof body.context === 'string') o.context = cleanContext(body.context) || undefined;
   // Code editor that "Open in editor" links target. The link is opened by the browser: no command runs here.
   if (body.editor !== undefined) o.editor = cleanEditor(body.editor);
   // Language Claude answers in. '' = Claude follows the user's language.
   if (typeof body.claudeLang === 'string') { const l = body.claudeLang.trim().slice(0, 40); if (l && !/^[\p{L} ()-]+$/u.test(l)) throw new Error('Invalid language name'); o.claudeLang = l || undefined; }
+  // Currency the costs of this organization are shown in.
+  if (typeof body.currency === 'string' && /^[A-Za-z]{3}$/.test(body.currency)) o.currency = body.currency.toUpperCase();
   // Monthly budget, in the currency the user typed it in. null removes it.
   if (body.budget === null) delete o.budget;
   else if (body.budget && typeof body.budget === 'object') {
@@ -529,6 +628,42 @@ app.delete('/api/orgs/:id', wrap(async (req, res) => {
   const n = [...sessions.values()].filter(s => s.orgId === o.id).length;
   if (n) throw userError(n > 1 ? "Cette organisation a encore {n} sessions. Supprimez-les d'abord." : "Cette organisation a encore {n} session. Supprimez-la d'abord.", { n });
   store.orgs = store.orgs.filter(x => x !== o); saveSettings(); pushOrgs();
+  killTerminalsWhere(id => id === 'org:' + o.id || id.startsWith('org:' + o.id + ':') || id.startsWith('org:' + o.id + '~'));
+  closeWatch('org:' + o.id);
+  res.json({ ok: true });
+}));
+
+// Spaces of an organization: folder (inside the organization folder), context and name.
+app.put('/api/orgs/:id/spaces/:space', wrap(async (req, res) => {
+  const o = getOrg(req.params.id);
+  const id = String(req.params.space).replace(/[^\w-]/g, '').slice(0, 40);
+  if (!id) throw new Error('Invalid space id');
+  o.spaces ||= [];
+  let sp = getSpace(o, id);
+  if (!sp) { sp = { id }; o.spaces.push(sp); }
+  if (typeof req.body.name === 'string' && req.body.name.trim()) sp.name = req.body.name.trim().slice(0, 60);
+  if (req.body.dir !== undefined) {
+    const root = path.resolve(o.root);
+    closeWatch(`org:${o.id}:${sp.id}`);
+    sp.dir = req.body.dir ? path.relative(root, folderIn(root, req.body.dir)) : '';
+    if (!sp.dir) delete sp.dir;
+  }
+  if (typeof req.body.context === 'string') { sp.context = cleanContext(req.body.context); if (!sp.context) delete sp.context; }
+  saveSettings(); pushOrgs();
+  res.json(publicOrg(o));
+}));
+// A deleted space gives its sessions to another space of the same organization.
+app.delete('/api/orgs/:id/spaces/:space', wrap(async (req, res) => {
+  const o = getOrg(req.params.id);
+  const asked = String(req.query.to || '');
+  const to = asked !== req.params.space && getSpace(o, asked) ? asked : '';   // an unknown space: the sessions go back to the organization
+  let moved = false;
+  for (const s of sessions.values()) if (s.orgId === o.id && s.spaceId === req.params.space) { s.spaceId = to || undefined; moved = true; }
+  if (moved) { saveSessions(); pushSessions(); }
+  o.spaces = (o.spaces || []).filter(x => x.id !== req.params.space);
+  killTerminalsWhere(id => id === `org:${o.id}:${req.params.space}` || id.startsWith(`org:${o.id}:${req.params.space}~`));
+  closeWatch(`org:${o.id}:${req.params.space}`);
+  saveSettings(); pushOrgs();
   res.json({ ok: true });
 }));
 
@@ -637,12 +772,15 @@ app.post('/api/orgs/:id/check', wrap(async (req, res) => {
   res.json(publicOrg(org));
 }));
 
-// Folder browser for choosing an organization's projects folder.
+// Folder browser: an organization's folder (anywhere), or a space or session folder (`root`: never above it).
 app.get('/api/fs/dirs', wrap(async (req, res) => {
-  const dir = path.resolve(expandHome(req.query.path || os.homedir()));
+  const root = req.query.root ? path.resolve(expandHome(req.query.root)) : null;
+  let dir = path.resolve(expandHome(req.query.path || root || os.homedir()));
+  if (root && !inside(root, dir)) dir = root;
   const entries = await fsp.readdir(dir, { withFileTypes: true });
+  const up = path.dirname(dir) !== dir && (!root || dir !== root) ? path.dirname(dir) : null;
   res.json({
-    path: dir, parent: path.dirname(dir) !== dir ? path.dirname(dir) : null, sep: path.sep,
+    path: dir, parent: up, sep: path.sep, root,
     dirs: entries.filter(e => e.isDirectory() && !e.name.startsWith('.')).map(e => e.name).sort((a, b) => a.localeCompare(b)),
   });
 }));
@@ -651,6 +789,16 @@ app.get('/api/ui', (req, res) => res.json(readJson(UI_FILE, {})));
 app.put('/api/ui', wrap(async (req, res) => { await fsp.writeFile(UI_FILE, JSON.stringify(req.body)); res.json({ ok: true }); }));
 
 app.get('/api/orgs/:id/projects', wrap(async (req, res) => res.json(await listProjects(getOrg(req.params.id)))));
+// New folder inside an organization's folder. `parent`: absolute, or relative to the organization folder.
+app.post('/api/orgs/:id/dirs', wrap(async (req, res) => {
+  const org = getOrg(req.params.id);
+  const name = String(req.body.name || '').trim();
+  if (!/^[\w.\- ]+$/.test(name) || /^\.+$/.test(name)) throw userError('Lettres, chiffres, espaces, points, tirets ou _ seulement.');
+  const parent = folderIn(org.root, req.body.parent || '');
+  const dir = path.join(parent, name);
+  await fsp.mkdir(dir, { recursive: true });
+  res.json({ path: dir });
+}));
 app.post('/api/orgs/:id/projects', wrap(async (req, res) => {
   const org = getOrg(req.params.id);
   const name = String(req.body.name || '').trim();
@@ -659,10 +807,10 @@ app.post('/api/orgs/:id/projects', wrap(async (req, res) => {
   res.json(await listProjects(org));
 }));
 
-// Existing Claude Code sessions of a project (from the desktop app, the CLI, …).
-app.get('/api/orgs/:id/projects/:name/claude-sessions', wrap(async (req, res) => {
+// Existing Claude Code sessions of a folder (from the desktop app, the CLI, …). `path`: absolute or relative to the organization folder.
+app.get('/api/orgs/:id/claude-sessions', wrap(async (req, res) => {
   const org = getOrg(req.params.id);
-  const dir = projectDir(org, req.params.name);
+  const dir = folderIn(org.root, String(req.query.path || ''));
   const known = new Set([...sessions.values()].map(s => s.sdkSessionId));
   const list = await withConfigDir(org, () => listSessions({ dir, limit: 30 })).catch(() => []);
   res.json(list.filter(x => !x.archived).map(x => ({
@@ -674,14 +822,19 @@ app.get('/api/orgs/:id/projects/:name/claude-sessions', wrap(async (req, res) =>
 app.get('/api/sessions', (req, res) => res.json(allSessions()));
 
 app.post('/api/sessions', wrap(async (req, res) => {
-  const { orgId, project, title, permissionMode = 'default', model = '', effort = '', ultracode = false, resumeId } = req.body;
+  const { orgId, title, permissionMode = 'default', model = '', effort = '', ultracode = false, resumeId } = req.body;
   const org = getOrg(orgId);
-  const cwd = projectDir(org, project);
-  if (!fs.existsSync(cwd)) throw new Error('Unknown project');
+  const spaceId = typeof req.body.spaceId === 'string' ? req.body.spaceId.replace(/[^\w-]/g, '').slice(0, 40) : '';
+  // The session folder: inside its space's folder ('' = that folder itself). `project` is the older field (a folder name).
+  const base = spaceBase(org, spaceId);
+  const cwd = folderIn(base, req.body.dir ?? req.body.project ?? '');
+  const root = path.resolve(org.root);
+  const project = path.relative(root, cwd).split(path.sep).join('/') || path.basename(root) || root;
   if (!MODES.includes(permissionMode)) throw new Error('Unknown permission mode');
   if (!EFFORTS.includes(effort)) throw new Error('Unknown effort level');
   const s = {
-    id: crypto.randomUUID(), orgId: org.id, title: title?.trim() || 'Nouvelle session', project, cwd,
+    id: crypto.randomUUID(), orgId: org.id, ...(spaceId ? { spaceId } : {}), title: title?.trim() || 'Nouvelle session', project, cwd,
+    ...(cleanContext(req.body.context) ? { context: cleanContext(req.body.context) } : {}),
     permissionMode, model, effort, ultracode: !!ultracode, sdkSessionId: resumeId || null, status: 'idle', unread: false, cost: 0,
     createdAt: Date.now(), updatedAt: Date.now(),
   };
@@ -702,6 +855,9 @@ app.patch('/api/sessions/:id', wrap(async (req, res) => {
   const patch = {};
   if (typeof req.body.title === 'string') patch.title = req.body.title.trim() || s.title;
   if (typeof req.body.pinned === 'boolean') patch.pinned = req.body.pinned;
+  if (typeof req.body.context === 'string') patch.context = cleanContext(req.body.context);
+  // Moving a session to another space of its organization. Its folder stays: Claude Code's history is tied to it.
+  if (typeof req.body.spaceId === 'string') patch.spaceId = req.body.spaceId.replace(/[^\w-]/g, '').slice(0, 40);
   if (typeof req.body.model === 'string') {
     patch.model = req.body.model.trim();
     const r = running.get(s.id);
@@ -734,10 +890,11 @@ app.patch('/api/sessions/:id', wrap(async (req, res) => {
 app.delete('/api/sessions/:id', wrap(async (req, res) => {
   const s = getSession(req.params.id);
   await stopTurn(s);
-  killTerminal(s.id);
+  killTerminalsWhere(id => id === s.id || id.startsWith(s.id + '~'));
   closeWatch(s.id);
   sessions.delete(s.id);
   await fsp.rm(logPath(s.id), { force: true });
+  await fsp.rm(uploadDir(s.id), { recursive: true, force: true });
   saveSessions(); pushSessions();
   res.json({ ok: true });
 }));
@@ -747,6 +904,22 @@ app.get('/api/sessions/:id/log', wrap(async (req, res) => {
   let raw = '';
   try { raw = await fsp.readFile(logPath(req.params.id), 'utf8'); } catch { /* empty */ }
   res.json(raw.split('\n').filter(Boolean).map(l => JSON.parse(l)));
+}));
+
+// A file attached to a message from a browser. The body is the raw file (no size limit: it streams to disk).
+// Answers with the path of the copy, that the message then names with @.
+app.post('/api/sessions/:id/upload', wrap(async (req, res) => {
+  const s = getSession(req.params.id);
+  const raw = path.basename(String(req.query.name || 'file')).replace(/[\u0000-\u001f<>:"/\\|?*]/g, '_').trim() || 'file';
+  const name = raw.length > 120 ? raw.slice(0, 60) + '…' + raw.slice(-59) : raw;
+  const dir = uploadDir(s.id);
+  await fsp.mkdir(dir, { recursive: true });
+  const ext = path.extname(name), stem = name.slice(0, name.length - ext.length);
+  let file = path.join(dir, name);
+  for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${stem} (${n})${ext}`);
+  try { await pipeline(req, fs.createWriteStream(file, { flags: 'wx' })); }
+  catch (e) { await fsp.rm(file, { force: true }); throw e; }
+  res.json({ path: file });
 }));
 
 // ---------- Git ----------
@@ -779,16 +952,23 @@ app.get('/api/sessions/:id/git/file', wrap(async (req, res) => {
 
 // ---------- Files (light editor) ----------
 
-app.get('/api/sessions/:id/fs/tree', wrap(async (req, res) => res.json(await fsTree(getSession(req.params.id).cwd, String(req.query.path || '')))));
-app.get('/api/sessions/:id/fs/find', wrap(async (req, res) => res.json(await fsFind(getSession(req.params.id).cwd, String(req.query.q || '')))));
-app.get('/api/sessions/:id/fs/file', wrap(async (req, res) => res.json(await fsRead(getSession(req.params.id).cwd, String(req.query.path || ''), { statOnly: req.query.stat === '1' }))));
-app.put('/api/sessions/:id/fs/file', (req, res) => Promise.resolve().then(() => fsWrite(getSession(req.params.id).cwd, req.body || {})).then(r => res.json(r),
+// The editor opens the folder of a session, of an organization ("org:<org>") or of a space ("org:<org>:<space>"): the ids of termTarget.
+function fsCwd(id) {
+  const target = /~\d$/.test(id) ? null : termTarget(id);
+  if (!target) throw new Error('Unknown session');
+  return target.cwd;
+}
+
+app.get('/api/sessions/:id/fs/tree', wrap(async (req, res) => res.json(await fsTree(fsCwd(req.params.id), String(req.query.path || '')))));
+app.get('/api/sessions/:id/fs/find', wrap(async (req, res) => res.json(await fsFind(fsCwd(req.params.id), String(req.query.q || '')))));
+app.get('/api/sessions/:id/fs/file', wrap(async (req, res) => res.json(await fsRead(fsCwd(req.params.id), String(req.query.path || ''), { statOnly: req.query.stat === '1' }))));
+app.put('/api/sessions/:id/fs/file', (req, res) => Promise.resolve().then(() => fsWrite(fsCwd(req.params.id), req.body || {})).then(r => res.json(r),
   // 409: the file changed on disk since the client read it. The editor then offers to reload or to keep its version.
   e => res.status(e.conflict ? 409 : 400).json({ error: e.message, key: e.key, vars: e.vars, conflict: !!e.conflict, mtime: e.mtime })));
 // An open editor holds a lease on the watcher of its session and renews it. Changes arrive as { type: 'fs' } messages.
 app.post('/api/sessions/:id/fs/watch', wrap(async (req, res) => {
-  const s = getSession(req.params.id);
-  res.json({ ok: watchSession(s.id, s.cwd, String(req.body?.client || ''), id => broadcast({ type: 'fs', sessionId: id })) });
+  const id = req.params.id;
+  res.json({ ok: watchSession(id, fsCwd(id), String(req.body?.client || ''), id => broadcast({ type: 'fs', sessionId: id })) });
 }));
 app.delete('/api/sessions/:id/fs/watch', wrap(async (req, res) => { unwatchSession(req.params.id, String(req.query.client || '')); res.json({ ok: true }); }));
 
@@ -852,6 +1032,17 @@ One to five bullets per section. Invent nothing: if the log does not say a thing
 
 // ---------- WebSocket ----------
 
+// A terminal opens in a session folder, an organization folder ("org:<org>") or a space folder ("org:<org>:<space>").
+// "<id>~<n>" (n = 2 to 8) is one more shell in the same folder: a tab of the terminal.
+function termTarget(id) {
+  id = String(id).replace(/~[2-8]$/, '');
+  const s = sessions.get(id);
+  if (s) return { cwd: s.cwd };
+  const m = /^org:([\w-]+)(?::([\w-]+))?$/.exec(id);
+  const o = m && store.orgs.find(x => x.id === m[1]);
+  return o ? { cwd: m[2] ? spaceBase(o, m[2]) : path.resolve(o.root) } : null;
+}
+
 const server = createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws',
   // Same Host rule as HTTP, before the upgrade.
@@ -873,10 +1064,19 @@ wss.on('connection', (ws, req) => {
       if (msg.type === 'send') {
         const s = getSession(msg.sessionId);
         const text = String(msg.text || '').trim();
-        if (text) runTurn(s, text).catch(e => ws.send(JSON.stringify({ type: 'toast', level: 'error', text: e.message, key: e.key, vars: e.vars })));
-      } else if (msg.type === 'stop') await stopTurn(getSession(msg.sessionId));
+        if (text) Promise.resolve(sendMessage(s, text)).catch(e => ws.send(JSON.stringify({ type: 'toast', level: 'error', text: e.message, key: e.key, vars: e.vars })));
+      } else if (msg.type === 'stop') await stopTurn(getSession(msg.sessionId), ws);
+      else if (msg.type === 'unqueue') {
+        const s = getSession(msg.sessionId);
+        s.queue = (s.queue || []).filter(q => q.id !== msg.id);
+        if (!s.queue.length) s.queuePaused = false;
+        saveSessions(); pushSessions();
+      } else if (msg.type === 'queue.resume') {
+        const s = getSession(msg.sessionId);
+        s.queuePaused = false; saveSessions(); pushSessions(); drainQueue(s);
+      }
       else if (msg.type === 'answer') answer(msg.id, msg);
-      else if (typeof msg.type === 'string' && msg.type.startsWith('term.')) termMessage(ws, msg, sessions);
+      else if (typeof msg.type === 'string' && msg.type.startsWith('term.')) termMessage(ws, msg, termTarget);
     } catch (e) {
       ws.send(JSON.stringify({ type: 'toast', level: 'error', text: e.message, key: e.key, vars: e.vars }));
     }
@@ -893,7 +1093,7 @@ async function shutdown(code = 0) {
   shuttingDown = true;
   setTimeout(() => process.exit(code), 5000).unref();   // never hang on a turn that does not stop
   await killAllTerminals(600);
-  await Promise.allSettled([...running.keys()].map(id => stopTurn(sessions.get(id))));
+  await Promise.allSettled([...running.keys()].map(id => stopTurn(sessions.get(id), null, { keepQueue: true })));
   for (const ws of clients) ws.close(1001, 'Server stopped');
   server.close();
   releaseLock();

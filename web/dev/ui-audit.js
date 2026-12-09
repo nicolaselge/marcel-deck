@@ -53,7 +53,8 @@ export function audit({ root = document.body, log = true } = {}) {
       const c = audit.cx || (audit.cx = document.createElement('canvas').getContext('2d'));
       c.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
       const need = c.measureText(el.placeholder).width + (parseFloat(cs.letterSpacing) || 0) * el.placeholder.length;
-      const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      // offsetWidth, not clientWidth: for a text field Chrome gives clientWidth without the padding.
+      const room = el.offsetWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       if (need > room + 1) add('placeholder cut off', el, `"${el.placeholder}": ${Math.round(need)} > ${Math.round(room)}px`);
     }
 

@@ -1,10 +1,11 @@
-// Marcel Deck — one terminal per session: the user's shell in a pty, in the session folder.
+// Marcel Deck — one terminal per session, organization or space: the user's shell in a pty, in that folder.
 // The pty lives on the server: a page reload or a second window joins the same shell and gets the tail of its output.
 // Messages ride on the deck's WebSocket (`term.*`). Output goes only to the sockets that opened the terminal.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
 import { userError } from './git.mjs';
 
 // Native module (prebuilt binaries, no compiler). When it is missing or does not load, the server still runs
@@ -26,7 +27,7 @@ const FLUSH_MS = 16;             // output is sent in batches
 const HIGH_WATER = 1024 * 1024;  // bytes waiting in a socket above which the pty is paused
 const validSize = (cols, rows) => Number.isInteger(cols) && Number.isInteger(rows) && cols >= 2 && cols <= 500 && rows >= 1 && rows <= 300;
 
-/** @type {Map<string, any>} deck session id -> terminal */
+/** @type {Map<string, any>} terminal id (a session id, or "org:<org>" / "org:<org>:<space>") -> terminal */
 const terms = new Map();
 
 function shellOf() {
@@ -55,6 +56,28 @@ function drain(t) {
   if (!t.exit) try { t.proc.resume(); } catch { /* gone */ }
 }
 
+// The folder a shell is in now (it moves with `cd`). Linux reads it from /proc, macOS asks lsof; Windows has no cheap way: the start folder stays.
+function readCwd(pid) {
+  if (process.platform === 'linux') return fs.promises.readlink(`/proc/${pid}/cwd`).catch(() => null);
+  if (process.platform !== 'darwin') return Promise.resolve(null);
+  return new Promise(res => execFile('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'], { timeout: 1500 }, (err, out) => {
+    const line = err ? null : String(out).split('\n').find(l => l.startsWith('n'));
+    res(line ? line.slice(1) : null);
+  }));
+}
+// Asked a moment after the shell wrote something (a command just ended, the prompt is back), once per second at most.
+function watchCwd(t, proc) {
+  if (t.cwdTimer) return;
+  t.cwdTimer = setTimeout(async () => {
+    const dir = await readCwd(proc.pid);
+    setTimeout(() => { t.cwdTimer = null; }, 600);
+    if (t.proc !== proc || t.exit || !dir || dir === t.cwd) return;
+    t.cwd = dir;
+    if (terms.get(t.id) === t) for (const ws of t.subs) sendTo(ws, { type: 'term.cwd', sessionId: t.id, cwd: dir });
+  }, 400);
+  t.cwdTimer.unref?.();
+}
+
 function spawn(t, cwd, cols, rows) {
   if (!fs.existsSync(cwd)) throw userError('Dossier introuvable : {path}', { path: cwd });
   const { file, args } = shellOf();
@@ -64,7 +87,7 @@ function spawn(t, cwd, cols, rows) {
   } catch (e) {
     throw userError('Le terminal ne démarre pas : {message}', { message: String(e?.message || e) });
   }
-  Object.assign(t, { proc, gen: Math.random().toString(36).slice(2, 10), shell: file, cols, rows, tail: '', total: 0, out: '', exit: null, paused: false });
+  Object.assign(t, { proc, cwd, gen: Math.random().toString(36).slice(2, 10), shell: file, cols, rows, tail: '', total: 0, out: '', exit: null, paused: false });
   proc.onData(data => {
     if (t.proc !== proc) return;
     t.total += data.length;
@@ -77,6 +100,7 @@ function spawn(t, cwd, cols, rows) {
     }
     t.out += data;
     t.timer ||= setTimeout(() => flush(t), FLUSH_MS);
+    watchCwd(t, proc);
   });
   proc.onExit(({ exitCode, signal }) => {
     if (t.proc !== proc) return;
@@ -106,7 +130,7 @@ function state(t, since, gen) {
   const missed = t.total - since;
   const partial = gen === t.gen && Number.isInteger(since) && missed >= 0 && missed <= t.tail.length;
   return {
-    type: 'term.state', sessionId: t.id, status: t.exit ? 'exited' : 'running', gen: t.gen, shell: t.shell, cols: t.cols, rows: t.rows,
+    type: 'term.state', sessionId: t.id, status: t.exit ? 'exited' : 'running', gen: t.gen, shell: t.shell, cwd: t.cwd, cols: t.cols, rows: t.rows,
     reset: !partial, replay: partial ? t.tail.slice(t.tail.length - missed) : t.tail, total: t.total, ...(t.exit || {}),
   };
 }
@@ -143,12 +167,13 @@ function shellEnv() {
 }
 
 /**
- * Handles one `term.*` message of a socket. Messages for an unknown session, with a wrong size or too long are ignored.
- * Throws a userError when the shell cannot start.
+ * Handles one `term.*` message of a socket. Messages for an unknown target, with a wrong size or too long are ignored.
+ * `resolve(id)` gives { cwd } for a terminal id, or null. Throws a userError when the shell cannot start.
  */
-export function termMessage(ws, msg, sessions) {
-  const s = sessions.get(msg.sessionId);
-  if (!s) return;
+export function termMessage(ws, msg, resolve) {
+  const target = typeof msg.sessionId === 'string' ? resolve(msg.sessionId) : null;
+  if (!target) return;
+  const s = { id: msg.sessionId, cwd: target.cwd };
   if (!pty) { if (msg.type === 'term.open') sendTo(ws, { type: 'term.state', sessionId: s.id, status: 'unavailable' }); return; }
   let t = terms.get(s.id);
 
@@ -169,6 +194,8 @@ export function termMessage(ws, msg, sessions) {
   }
   if (!t || !t.subs.has(ws)) return;
   if (msg.type === 'term.close') { t.subs.delete(ws); return; }
+  // The user closed this tab: its shell stops, for every window that shows it.
+  if (msg.type === 'term.kill') { for (const other of t.subs) if (other !== ws) sendTo(other, { type: 'term.gone', sessionId: t.id }); killTerminal(t.id); return; }
   if (t.exit) return;
   if (msg.type === 'term.input') {
     if (typeof msg.data !== 'string' || !msg.data || msg.data.length > MAX_INPUT) return;
@@ -182,6 +209,11 @@ export function termMessage(ws, msg, sessions) {
 /** A socket closed: it no longer gets output. The shells keep running. */
 export function termDetach(ws) {
   for (const t of terms.values()) t.subs.delete(ws);
+}
+
+/** Stops the terminals whose id passes the test (an organization is deleted). */
+export function killTerminalsWhere(test) {
+  for (const id of [...terms.keys()]) if (test(id)) killTerminal(id);
 }
 
 /** Stops the terminal of a session (the session is deleted). */

@@ -31,7 +31,15 @@ const norm = p => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '');
 const splitPath = p => { const i = p.lastIndexOf('/'); return i < 0 ? ['', p] : [p.slice(0, i + 1), p.slice(i + 1)]; };
 const narrow = () => !!view && view.el.clientWidth <= 860;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'calm';
-const orgOf = sid => { const s = x.state.sessions.get(sid); return x.state.orgs.find(o => o.id === s?.orgId); };
+// What the editor shows: the folder of a session, or a folder of an organization or a space (openFolderEditor).
+const folders = new Map();   // "org:<org>[:<space>]" -> { title, path, orgId }
+const srcOf = sid => {
+  const s = x.state.sessions.get(sid);
+  if (s) return { title: `${s.title}  /  ${s.project}`, cwd: s.cwd, orgId: s.orgId, git: s.git, session: true };
+  const f = folders.get(sid);
+  return f ? { title: f.title, cwd: f.path, orgId: f.orgId, git: null, session: false } : null;
+};
+const orgOf = sid => x.state.orgs.find(o => o.id === srcOf(sid)?.orgId);
 const editorName = o => o?.editor?.kind === 'cursor' ? 'Cursor' : o?.editor?.kind === 'custom' ? '' : 'VS Code';
 const extLabel = sid => { const n = editorName(orgOf(sid)); return n ? t('Ouvrir dans {editor}', { editor: n }) : t("Ouvrir dans l'éditeur de code"); };
 const size = n => n >= 1048576 ? t('{n} Mo', { n: num(Math.round(n / 104857.6) / 10) }) : t('{n} ko', { n: num(Math.max(1, Math.round(n / 1024))) });
@@ -166,8 +174,17 @@ function languageOf(name) {
 
 // ---------- View ----------
 
+/** Opens the editor on the folder of an organization or a space. `id` is the id of its terminal: "org:<org>" or "org:<org>:<space>". */
+export function openFolderEditor(id, { title, path, orgId }) {
+  const was = folders.get(id);
+  // The folder of the organization or the space changed since the last visit: the remembered tree is of another folder.
+  if (was && was.path !== path) { memory.delete(id); if (view?.sid === id) dropView(); }
+  folders.set(id, { title, path, orgId });
+  return openEditor(id);
+}
+
 export async function openEditor(sid, { path = '', line = 0 } = {}) {
-  const s = x.state.sessions.get(sid);
+  const s = srcOf(sid);
   if (!s) return;
   if (view && view.sid !== sid && !(await leaveFile())) return;
   x.beforeView?.();
@@ -209,7 +226,7 @@ export async function openEditor(sid, { path = '', line = 0 } = {}) {
     $('[data-a=save]', el).onclick = () => save();
     $('[data-a=diff]', el).onclick = () => { if (v.file) x.openGitView(v.sid, { scope: 'work', file: v.marks.get(v.file.path)?.repoPath || '' }); };
     $('[data-a=ext]', el).onclick = () => {
-      const cur = x.state.sessions.get(v.sid);
+      const cur = srcOf(v.sid);
       if (v.file?.abs) openOutside(v.sid, v.file.abs, v.editor && v.model ? v.editor.getPosition()?.lineNumber : undefined);
       else if (cur) openOutside(v.sid, cur.cwd);
     };
@@ -243,7 +260,7 @@ export async function openEditor(sid, { path = '', line = 0 } = {}) {
     hold(); v.lease = setInterval(hold, 40e3);
   }
   const v = view;
-  $('.ed-s', v.el).textContent = `${s.title}  /  ${s.project}`;
+  $('.ed-s', v.el).textContent = s.title;
   const ext = $('[data-a=ext]', v.el);
   ext.setAttribute('aria-label', extLabel(sid)); ext.dataset.tip = extLabel(sid);
   $('[data-a=diff]', v.el).hidden = !s.git;
@@ -251,7 +268,7 @@ export async function openEditor(sid, { path = '', line = 0 } = {}) {
   if (first) {
     const mem = memory.get(sid);
     for (const d of mem?.open || []) v.open.add(d);
-    showMessage('folder-open', t('Choisissez un fichier'), t('La liste montre le dossier de la session. Les dossiers .git et node_modules sont masqués.'));
+    showMessage('folder-open', t('Choisissez un fichier'), s.session ? t('La liste montre le dossier de la session. Les dossiers .git et node_modules sont masqués.') : t('La liste montre ce dossier. Les dossiers .git et node_modules sont masqués.'));
     // On a narrow screen the list is a drawer: it starts open, there is nothing else to see yet.
     v.el.classList.add('tree-show');
     paintTreeButton();
@@ -372,7 +389,7 @@ export function onFs(sid) {
 
 /** Files that git sees as changed, from the diff of the working tree. At most one read every 1.5 s. */
 async function loadMarks(now) {
-  const v = view, s = x.state.sessions.get(v.sid);
+  const v = view, s = srcOf(v.sid);
   if (!s?.git) { if (v.marks.size) { v.marks = new Map(); v.dirMarks = new Set(); paintTree(); } return; }
   if (!now && Date.now() - v.marksAt < 1500) { clearTimeout(v.marksTimer); v.marksTimer = setTimeout(() => view === v && loadMarks(true), 1500); return; }
   v.marksAt = Date.now();

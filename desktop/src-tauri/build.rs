@@ -13,6 +13,7 @@ fn main() {
             "desktop_notify",
             "desktop_open",
             "desktop_pick_folder",
+            "desktop_pick_files",
         ]),
     ))
     .expect("failed to run tauri-build");

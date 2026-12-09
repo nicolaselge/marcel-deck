@@ -3,8 +3,9 @@
 import { t, lang, locale, LANGS, setLang, many, comma, pct, sep } from './i18n.js';
 import { kbd, keyText, isMac } from './keys.js';
 import { initGit, paintGit, onGit, gitEvent, openGitView, closeGitView, gitOpen, branchPicker } from './git.js';
-import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pruneTerminals, setTerminal, toggleTerminal, terminalOpen, termKey } from './terminal.js';
-import { initEditor, openEditor, closeEditor, requestClose, editorOpen, editorButtons, onFs, openOutside } from './editor.js';
+import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pruneTerminals, setTerminal, toggleTerminal, terminalOpen, termKey, openFolderTerminal, closeFolderTerminal, folderTerminalOpen } from './terminal.js';
+import { openInEditor } from './external.js';
+import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButtons, onFs, openOutside } from './editor.js';
 import { initStats, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf } from './stats.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -166,12 +167,13 @@ const CURRENCIES = [
   ['SEK', t('Couronne suédoise')], ['NOK', t('Couronne norvégienne')], ['DKK', t('Couronne danoise')], ['PLN', t('Złoty')], ['MXN', t('Peso mexicain')],
 ];
 let fx = { rates: { USD: 1 } };
-const currency = () => state.ui?.currency || 'USD';
+// The currency is a setting of the organization. An older version kept one choice for the whole app: it stays the fallback.
+const currency = () => (state.orgs?.length && activeOrg()?.currency) || state.ui?.currency || 'USD';
 const money = (usd, { digits } = {}) => {
   const c = fx.rates[currency()] ? currency() : 'USD';
   const v = (usd || 0) * (fx.rates[c] || 1);
   const d = digits ?? (c === 'JPY' ? 0 : v !== 0 && Math.abs(v) < 0.1 ? 3 : 2);
-  // « $ » rather than « $US »: shorter, and the chosen currency is shown in the stats view.
+  // « $ » rather than « $US »: shorter.
   return new Intl.NumberFormat(locale(), { style: 'currency', currency: c, currencyDisplay: c === 'USD' ? 'narrowSymbol' : 'symbol', minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
 };
 const fmtTok = n => !n ? '0' : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', comma() ? ',' : '.')} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n);
@@ -185,11 +187,6 @@ function modelLabel(orgId, id) {
 }
 async function loadRates() {
   try { fx = await api('GET', '/api/rates'); } catch { /* keep the last rates */ }
-  repaintMoney();
-}
-function setCurrency(c) {
-  state.ui.currency = c; saveUi();
-  if (!fx.rates[c]) toast(t('Taux de change indisponible pour cette monnaie : les montants restent en dollars.'), 'info', 'currency-circle-dollar');
   repaintMoney();
 }
 function repaintMoney() {
@@ -422,6 +419,19 @@ function orgSound(o) {
 }
 
 let audio, noiseBuf;
+// WebKit (Safari, the web view of the desktop app on macOS) starts an AudioContext only inside a user gesture:
+// one made when a session ends stays silent for ever. The first click or key opens it; a later one reopens it
+// when the system interrupted it (sleep, a call).
+function unlockAudio() {
+  try {
+    audio ||= new AudioContext();
+    if (audio.state === 'running') return;
+    audio.resume();
+    const src = audio.createBufferSource();
+    src.buffer = audio.createBuffer(1, 1, 22050); src.connect(audio.destination); src.start(0);
+  } catch { /* no audio on this machine */ }
+}
+for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, unlockAudio, { capture: true, passive: true });
 /** Plays one event for an org. preview: ignores the on/off switches (settings buttons). pack/volume: overrides. */
 function chime(kind, o, { preview = false, pack, volume } = {}) {
   const cfg = orgSound(o);
@@ -537,7 +547,7 @@ function popover(anchor, content, { onClose, minWidth } = {}) {
   const pop = h('<div class="popover"></div>');
   pop.append(content);
   document.body.append(pop);
-  if (minWidth) pop.style.minWidth = minWidth + 'px';
+  if (minWidth) pop.style.minWidth = `min(${minWidth}px, calc(100vw - 16px))`;   // never wider than a narrow screen
   if (innerWidth <= 760) pop.classList.add('sheet');
   else {
     const r = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
@@ -784,6 +794,7 @@ function dialog(inner, { className = '', onClose, scrimClass = '' } = {}) {
   };
   const onKey = e => {
     if (e.key !== 'Escape' || openPop) return;
+    if (e.target.closest?.('.term-view')) return;   // Escape belongs to the program in the terminal
     if (scrim !== $$('.scrim:not(.closing)').at(-1)) return;   // only the top dialog
     e.stopPropagation(); close();
   };
@@ -822,6 +833,7 @@ function connect() {
     else if (msg.type === 'limit') onLimit(msg.orgId, msg.info);
     else if (msg.type === 'git') onGit(msg.sessionId, msg.git);
     else if (msg.type === 'fs') onFs(msg.sessionId);
+    else if (msg.type === 'requeue') onRequeue(msg.sessionId, msg.texts);
     else if (msg.type.startsWith('term.')) onTermMessage(msg);
   };
   ws.onopen = termSocket;   // open terminals join their shell again
@@ -833,7 +845,7 @@ function onOrgs(list) {
   state.orgs = list;
   if (!org(state.ui.activeOrg)) state.ui.activeOrg = list[0].id;
   if (!state.draftTheme) applyTheme(activeOrg().theme);
-  renderOrgSwitch(); renderRail();
+  renderOrgSwitch(); repaintMoney();
 }
 
 function onSessions(list) {
@@ -852,6 +864,7 @@ function onSessions(list) {
   for (const u of Object.values(state.ui.orgs || {})) for (const b of u.boards || []) b.panes = b.panes.map(id => id && next.has(id) ? id : null);
   const hadNone = orgSessions().length === 0;
   state.sessions = next;
+  adoptSessions();
   pruneTerminals();
   renderOrgSwitch(); renderTop(); renderRail();
   if (hadNone !== (orgSessions().length === 0) || !$('.grid')) renderStage(true); else syncPanes();
@@ -899,6 +912,87 @@ function orgCounts(id) {
 
 const shortPath = p => (state.info?.home && p?.startsWith(state.info.home)) ? '~' + p.slice(state.info.home.length) : (p || '');
 
+// ---------- Spaces: folder, context, sessions ----------
+
+// A space is a tab of the organization (layout and panes, in the interface state) and, on the server,
+// a folder inside the organization folder and a context. Each session belongs to one space.
+const pathSep = () => state.info?.sep || '/';
+const joinPath = (a, b) => b ? a.replace(/[\\/]+$/, '') + pathSep() + b : a;
+const spaceOf = (o, id) => (o?.spaces || []).find(x => x.id === id) || null;
+/** Folder of a space: its own, else the organization folder. */
+const spaceBase = (o, id) => { const sp = spaceOf(o, id); return sp?.dir ? joinPath(o.root, sp.dir) : o.root; };
+/** Sessions of the active space. */
+// A session whose space this page does not know (made in another window since it loaded) shows in the first space.
+const spaceSessions = () => {
+  const u = orgUi(), id = board().id, first = u.boards[0].id === id;
+  return orgSessions().filter(s => s.spaceId === id || (first && !u.boards.some(b => b.id === s.spaceId)));
+};
+const boardOfSession = s => s && orgUi(s.orgId).boards.find(b => b.id === s.spaceId);
+
+// Sessions made before spaces had sessions: each goes to the space that shows it, else to the first space.
+// Only sessions without a space: another window may know spaces this page does not have yet.
+const adopting = new Set();
+function adoptSessions() {
+  for (const s of state.sessions.values()) {
+    if (s.spaceId || !org(s.orgId) || adopting.has(s.id)) continue;
+    const u = orgUi(s.orgId);
+    const to = (u.boards.find(b => b.panes.includes(s.id)) || u.boards[0]).id;
+    s.spaceId = to;
+    adopting.add(s.id);
+    api('PATCH', `/api/sessions/${s.id}`, { spaceId: to }).catch(() => {}).finally(() => adopting.delete(s.id));
+  }
+}
+
+/** Saves the name of a space on the server too: Claude reads it with the space's context. */
+const syncSpaceName = (b, o = activeOrg()) => api('PUT', `/api/orgs/${o.id}/spaces/${b.id}`, { name: b.name }).then(upsertOrg).catch(() => {});
+
+// ---------- Copy to the clipboard ----------
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* not a secure page (http on the network): old way */ }
+  const ta = h('<textarea style="position:fixed;left:-9999px;top:0" aria-hidden="true"></textarea>');
+  ta.value = text; document.body.append(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch { /* refused */ }
+  ta.remove();
+  return ok;
+}
+const copyBtn = (cls = '') => `<button type="button" class="copy-btn ${cls}" aria-label="${t('Copier')}" data-tip="${t('Copier')}">${ico('copy')}</button>`;
+// One handler for every copy button: a code block copies its code, a message copies its text as written.
+document.addEventListener('click', async e => {
+  const b = e.target.closest?.('.copy-btn');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const host = b.closest('.msg-wrap');
+  const text = b.classList.contains('msg-copy') ? (host?._raw ?? '') : (b.parentElement.querySelector('pre')?.textContent ?? '');
+  const ok = await copyText(text);
+  if (!ok) return toast(t('Copie impossible.'), 'error');
+  b.classList.add('done'); b.innerHTML = ico('check'); b.dataset.tip = t('Copié');
+  setTimeout(() => { b.classList.remove('done'); b.innerHTML = ico('copy'); b.dataset.tip = t('Copier'); }, 1400);
+});
+/** A block of text or code with a copy button. */
+const copyable = (preHtml, cls = '') => `<div class="code ${cls}">${preHtml}${copyBtn()}</div>`;
+
+// ---------- Folders: terminal, file manager, code editor ----------
+
+/** Where the folder actions act: the organization folder, or a space folder. */
+function folderScope(o, spaceId) {
+  const sp = spaceId && spaceOf(o, spaceId);
+  const path = spaceId ? spaceBase(o, spaceId) : o.root;
+  const b = spaceId && orgUi(o.id).boards.find(x => x.id === spaceId);
+  return { path, term: spaceId && sp?.dir ? `org:${o.id}:${spaceId}` : `org:${o.id}`, title: b && sp?.dir ? `${o.name} / ${b.name}` : o.name };
+}
+function folderItems(o, spaceId) {
+  const f = folderScope(o, spaceId);
+  return [
+    { icon: 'ph ph-terminal-window', label: t('Ouvrir un terminal ici'), sub: shortPath(f.path), run: () => openFolderTerminal(f.term, { title: f.title, path: f.path }) },
+    { icon: 'ph ph-code', label: t("Ouvrir l'éditeur de fichiers"), run: () => openFolderEditor(f.term, { title: f.title, path: f.path, orgId: o.id }) },
+    { icon: 'ph ph-arrow-square-out', label: t("Ouvrir dans l'éditeur de code"), run: () => openIde(o, f.path) },
+  ];
+}
+function openIde(o, path) {
+  if (!openInEditor(o.editor, path)) toast(t("Le lien de l'éditeur de code n'est pas valide. Corrigez-le dans les réglages de l'organisation."), 'error');
+}
+
 function renderOrgSwitch() {
   const o = activeOrg();
   const btn = $('#orgSwitch');
@@ -920,7 +1014,8 @@ function openOrgMenu() {
     const pills = (c.waiting ? `<span class="badge">${c.waiting}</span>` : '') + (i < 9 ? kbd(`alt+${i + 1}`) : '');
     items.push({ iconHtml: miniTile(o), label: o.name, sub: `${o.root.split(/[\\/]/).filter(Boolean).pop() || o.root}, ${o.auth === 'api' ? t('clé API') : t('compte Claude')}`, hintHtml: `<span style="display:flex;gap:6px;align-items:center">${pills}</span>`, selected: o.id === activeOrg().id, run: () => switchOrg(o.id) });
   });
-  items.push({ sep: true },
+  items.push({ sep: true }, { heading: t('Dossier de « {name} »', { name: activeOrg().name }) }, ...folderItems(activeOrg()),
+    { sep: true },
     { icon: 'ph ph-plus-circle', label: t('Nouvelle organisation'), run: createOrg },
     { icon: 'ph ph-gear-six', label: t('Réglages de « {name} »', { name: activeOrg().name }), run: () => settingsDialog() });
   openMenu(btn, items, { onClose: () => btn.classList.remove('open'), minWidth: 320 });
@@ -1026,6 +1121,7 @@ function fitBoards() {
     { sep: true },
     { icon: 'ph ph-plus', label: t('Nouvel espace'), run: newBoard },
     { icon: 'ph ph-pencil-simple', label: t('Renommer « {name} »', { name: b.name }), run: () => renameBoard(null, b) },
+    { icon: 'ph ph-sliders-horizontal', label: t('Réglages de « {name} »', { name: b.name }), run: () => spaceDialog(b) },
   ], { minWidth: 240 });
   nav.append(btn);
 }
@@ -1069,22 +1165,32 @@ function selectBoard(id) {
 function boardMenu(anchor, b, el) {
   openMenu(anchor, [
     { icon: 'ph ph-pencil-simple', label: t('Renommer'), run: () => renameBoard(el || $(`.board-tab[data-id="${b.id}"]`), b) },
+    { icon: 'ph ph-sliders-horizontal', label: t("Réglages de l'espace"), sub: t('Dossier et contexte'), run: () => spaceDialog(b) },
+    { sep: true }, ...folderItems(activeOrg(), b.id),
     { sep: true },
-    { icon: 'ph ph-trash', label: t("Supprimer l'espace"), danger: true, run: async () => {
-      const u = orgUi();
-      if (u.boards.length === 1) return toast(t('Gardez au moins un espace.'), 'info', 'info');
-      if (await confirmBox({ title: t('Supprimer « {name} » ?', { name: b.name }), text: t('Les sessions restent dans la liste.'), ok: t('Supprimer'), danger: true, icon: 'trash' })) {
-        u.boards = u.boards.filter(x => x !== b); u.active = u.boards[0].id; saveUi(); renderTop(); renderRail(); renderStage(true);
-      }
-    } },
+    { icon: 'ph ph-trash', label: t("Supprimer l'espace"), danger: true, run: () => deleteBoard(b) },
   ]);
+}
+
+async function deleteBoard(b) {
+  const u = orgUi(), o = activeOrg();
+  if (u.boards.length === 1) return toast(t('Gardez au moins un espace.'), 'info', 'info');
+  const heir = u.boards.find(x => x !== b);
+  const n = orgSessions().filter(s => s.spaceId === b.id).length;
+  const text = !n ? '' : many(n) ? t('Ses {n} sessions passent dans « {name} ».', { n, name: heir.name }) : t('Sa session passe dans « {name} ».', { name: heir.name });
+  if (!(await confirmBox({ title: t('Supprimer « {name} » ?', { name: b.name }), text, ok: t('Supprimer'), danger: true, icon: 'trash' }))) return;
+  try { await api('DELETE', `/api/orgs/${o.id}/spaces/${b.id}?to=${encodeURIComponent(heir.id)}`); }
+  catch (e) { return toast(e.message, 'error'); }
+  for (const s of orgSessions()) if (s.spaceId === b.id) s.spaceId = heir.id;
+  for (const id of b.panes) if (id && !heir.panes.includes(id)) { const free = heir.panes.indexOf(null); if (free >= 0) heir.panes[free] = id; }
+  u.boards = u.boards.filter(x => x !== b); u.active = heir.id; saveUi(); renderTop(); renderRail(); renderStage(true);
 }
 
 function renameBoard(el, b) {
   if (!el || innerWidth <= 760) {
     const { el: d, close } = dialog(`<header><h2>${ico('pencil-simple', 'duotone')} ${t("Renommer l'espace")}</h2></header><div class="body"><input class="field-input" value="${esc(b.name)}" aria-label="${t("Nom de l'espace")}"></div><footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="ok">${t('Renommer')}</button></footer>`, { className: 'small' });
     const input = $('input', d); setTimeout(() => { input.focus(); input.select(); }, 30);
-    const ok = () => { b.name = input.value.trim() || b.name; saveUi(); renderTop(); renderRail(); close(); };
+    const ok = () => { b.name = input.value.trim() || b.name; saveUi(); syncSpaceName(b); renderTop(); renderRail(); close(); };
     $('[data-a=ok]', d).onclick = ok; $('[data-a=no]', d).onclick = close;
     input.onkeydown = e => { if (e.key === 'Enter') ok(); };
     return;
@@ -1092,7 +1198,7 @@ function renameBoard(el, b) {
   el.innerHTML = '';
   const input = h(`<input value="${esc(b.name)}" aria-label="${t("Nom de l'espace")}">`);
   el.append(input); input.focus(); input.select();
-  const done = () => { b.name = input.value.trim() || b.name; saveUi(); renderTop(); };
+  const done = () => { b.name = input.value.trim() || b.name; saveUi(); syncSpaceName(b); renderTop(); renderRail(); };
   input.onblur = done;
   input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') { input.value = b.name; input.blur(); } };
 }
@@ -1128,7 +1234,7 @@ function renderRail() {
   const o = activeOrg();
   const filter = $('#railFilter').value.trim().toLowerCase();
   const visible = visibleIds();
-  const list = orgSessions().filter(s => !filter || (s.title + ' ' + s.project).toLowerCase().includes(filter)).sort((a, b) => b.createdAt - a.createdAt);
+  const list = spaceSessions().filter(s => !filter || (s.title + ' ' + s.project).toLowerCase().includes(filter)).sort((a, b) => b.createdAt - a.createdAt);
   const groups = new Map();
   const pinned = list.filter(s => s.pinned);
   if (pinned.length) groups.set('__pinned', pinned);
@@ -1138,7 +1244,7 @@ function renderRail() {
 
   const root = $('#railList');
   root.innerHTML = '';
-  if (!list.length) root.append(h(`<p class="rail-empty">${filter ? t('Aucune session ne correspond.') : t('Aucune session dans {name}. Créez-en une avec « Nouvelle ».', { name: esc(o.name) })}</p>`));
+  if (!list.length) root.append(h(`<p class="rail-empty">${filter ? t('Aucune session ne correspond.') : t('Aucune session dans {name}. Créez-en une avec « Nouvelle ».', { name: esc(board().name) })}</p>`));
   for (const key of keys) {
     const items = groups.get(key);
     const closed = u.closed.includes(key) && !filter;
@@ -1148,7 +1254,7 @@ function renderRail() {
       ${key === '__pinned' ? '' : `<button class="ibtn sm add" data-tip="${esc(t('Nouvelle session dans {name}', { name: key }))}" aria-label="${esc(t('Nouvelle session dans {name}', { name: key }))}">${ico('plus')}</button>`}</div>
       <div class="group-body"><div></div></div></section>`);
     $('.fold', g).onclick = () => { u.closed = closed ? u.closed.filter(x => x !== key) : [...u.closed, key]; saveUi(); renderRail(); };
-    const add = $('.add', g); if (add) add.onclick = () => newSessionDialog(key);
+    const add = $('.add', g); if (add) add.onclick = () => newSessionDialog({ cwd: items[0].cwd });
     const body = $('.group-body > div', g);
     for (const s of items) body.append(sessionRow(s, visible.has(s.id)));
     root.append(g);
@@ -1167,7 +1273,15 @@ function renderRail() {
   const addB = h(`<button class="chip" aria-label="${t('Nouvel espace')}">${ico('plus')}</button>`);
   addB.onclick = newBoard; rb.append(addB);
 
-  $('#railFoot').innerHTML = `${ico(o.rootOk === false ? 'warning' : 'folder-simple')}<span class="path" data-tip="${esc(o.root)}"><bdi dir="ltr">${esc(shortPath(o.root))}</bdi></span><span class="tag">${state.info?.runtime === 'docker' ? 'Docker' : state.info?.runtime === 'desktop' ? t('App de bureau') : t('Natif')}</span>`;
+  // The folder of the active space (the organization folder when the space has none), and what opens it.
+  const f = folderScope(o, board().id);
+  const foot = $('#railFoot');
+  foot.innerHTML = `${ico(o.rootOk === false ? 'warning' : 'folder-simple')}<span class="path" data-tip="${esc(f.path)}"><bdi dir="ltr">${esc(shortPath(f.path))}</bdi></span>
+    <span class="foot-acts"><button class="ibtn sm" data-a="term" aria-label="${t('Ouvrir un terminal ici')}" data-tip="${t('Ouvrir un terminal ici')}">${ico('terminal-window')}</button><button class="ibtn sm" data-a="files" aria-label="${t("Ouvrir l'éditeur de fichiers")}" data-tip="${t("Ouvrir l'éditeur de fichiers")}">${ico('code')}</button><button class="ibtn sm" data-a="ide" aria-label="${t("Ouvrir dans l'éditeur de code")}" data-tip="${t("Ouvrir dans l'éditeur de code")}">${ico('arrow-square-out')}</button></span>
+    <span class="tag">${state.info?.runtime === 'docker' ? 'Docker' : state.info?.runtime === 'desktop' ? t('App de bureau') : t('Natif')}</span>`;
+  $('[data-a=term]', foot).onclick = () => { closeDrawer(); openFolderTerminal(f.term, { title: f.title, path: f.path }); };
+  $('[data-a=files]', foot).onclick = () => { closeDrawer(); openFolderEditor(f.term, { title: f.title, path: f.path, orgId: o.id }); };
+  $('[data-a=ide]', foot).onclick = () => openIde(o, f.path);
 }
 
 function sessionRow(s, isVisible) {
@@ -1194,6 +1308,8 @@ function sessionMenu(anchor, s) {
   openMenu(anchor, [
     { icon: 'ph ph-arrow-square-out', label: visible ? t('Aller au panneau') : t('Ouvrir dans un panneau'), run: () => openSession(s.id) },
     { icon: 'ph ph-pencil-simple', label: t('Renommer'), run: () => renameSession(s) },
+    { icon: 'ph ph-sliders-horizontal', label: t('Réglages de la session'), sub: t('Titre et contexte'), run: () => sessionDialog(s) },
+    ...(orgUi(s.orgId).boards.length > 1 ? [{ icon: 'ph ph-arrows-left-right', label: t("Déplacer vers l'espace…"), run: () => moveSessionMenu(anchor, s) }] : []),
     { icon: 'ph ph-code', label: t("Ouvrir l'éditeur de fichiers"), keys: 'alt+E', run: () => openEditor(s.id) },
     { icon: 'ph ph-arrow-square-out', label: t("Ouvrir le dossier dans l'éditeur de code"), run: () => openOutside(s.id, s.cwd) },
     ...(s.git ? [{ icon: 'ph ph-git-diff', label: t('Voir les modifications'), keys: 'alt+G', run: () => openGitView(s.id, { scope: s.git.changed ? 'work' : 'branch' }) }, { icon: 'ph ph-swap', label: t('Changer de branche'), run: () => branchPicker(anchor, s.id) }] : []),
@@ -1205,9 +1321,48 @@ function sessionMenu(anchor, s) {
   ]);
 }
 
+/** Moves a session to another space of its organization: it leaves the panes of its old space. */
+function moveSessionMenu(anchor, s) {
+  const u = orgUi(s.orgId);
+  openMenu(anchor, [{ heading: t("Déplacer vers l'espace…") }, ...u.boards.map(b => ({ icon: 'ph ph-squares-four', label: b.name, selected: b.id === s.spaceId, run: async () => {
+    if (b.id === s.spaceId) return;
+    try { await api('PATCH', `/api/sessions/${s.id}`, { spaceId: b.id }); } catch (e) { return toast(e.message, 'error'); }
+    const cur = state.sessions.get(s.id); if (cur) cur.spaceId = b.id;
+    for (const x of u.boards) if (x !== b) x.panes = x.panes.map(id => id === s.id ? null : id);
+    saveUi(); renderTop(); renderRail(); syncPanes();
+    toast(t('« {title} » est maintenant dans « {name} ».', { title: s.title, name: b.name }), 'info', 'arrows-left-right');
+  } }))], { minWidth: 220 });
+}
+
+/** Edits a session title in place in its pane header. */
+function editPaneTitle(pane, s) {
+  const title = $('.pane-title .t', pane);
+  if (!title) return false;
+  hideTip();
+  title.contentEditable = 'true'; title.focus();
+  document.getSelection().selectAllChildren(title);
+  let done = false;
+  const save = () => {
+    if (done) return; done = true;
+    title.contentEditable = 'false';
+    const v = title.textContent.trim(), cur = state.sessions.get(s.id)?.title ?? s.title;
+    if (v && v !== cur) api('PATCH', `/api/sessions/${s.id}`, { title: v }).catch(e => toast(e.message, 'error'));
+    else title.textContent = cur;
+  };
+  title.onblur = save;
+  title.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); title.blur(); } if (e.key === 'Escape') { title.textContent = s.title; title.blur(); } };
+  return true;
+}
+const onScreen = el => { if (!el?.isConnected) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; };
+const railShown = () => !state.ui.railHidden && (!isDrawerMode() || $('#app').classList.contains('drawer-open'));
+
+// Rename where the user looks: the pane title when the session is on screen, else the rail row when the rail
+// is shown, else a small dialog. Never in a place that is hidden.
 function renameSession(s) {
-  const row = $(`.srow[data-id="${s.id}"] .title`);
-  if (!row || innerWidth <= 1100) {
+  const pane = $$(`.grid > .pane[data-sid="${s.id}"]`).find(p => onScreen($('.pane-title .t', p)));
+  if (pane && editPaneTitle(pane, s)) return;
+  const row = railShown() && $(`.srow[data-id="${s.id}"] .title`);
+  if (!row || !onScreen(row)) {
     const { el: d, close } = dialog(`<header><h2>${ico('pencil-simple', 'duotone')} ${t('Renommer la session')}</h2></header><div class="body"><input class="field-input" value="${esc(s.title)}" aria-label="${t('Titre de la session')}"></div><footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="ok">${t('Renommer')}</button></footer>`, { className: 'small' });
     const input = $('input', d); setTimeout(() => { input.focus(); input.select(); }, 30);
     const ok = () => { const t = input.value.trim(); if (t) api('PATCH', `/api/sessions/${s.id}`, { title: t }); close(); };
@@ -1248,6 +1403,40 @@ function openDrawer() {
   $('#app').append(scrim);
 }
 function closeDrawer() { $('#app').classList.remove('drawer-open'); $('.drawer-scrim')?.remove(); }
+
+// The rail's width: drag its right edge (or use the arrow keys on it). Double-click gives the default back.
+const RAIL_W = 276, RAIL_MIN = 220;
+const railMax = () => Math.max(RAIL_MIN, Math.min(560, Math.round(innerWidth * 0.45)));
+function setRailWidth(w, save = true) {
+  const v = w ? Math.round(Math.min(Math.max(w, RAIL_MIN), railMax())) : null;
+  if (v && v !== RAIL_W) $('#app').style.setProperty('--rail-w', v + 'px'); else $('#app').style.removeProperty('--rail-w');
+  const g = $('.rail-grip');
+  if (g) { g.setAttribute('aria-valuenow', v || RAIL_W); g.setAttribute('aria-valuemax', railMax()); }
+  state.ui.railWidth = v && v !== RAIL_W ? v : undefined;
+  if (save) saveUi();
+}
+function initRailGrip() {
+  const grip = h(`<div class="rail-grip" role="separator" aria-orientation="vertical" tabindex="0" aria-valuemin="${RAIL_MIN}" aria-label="${t('Largeur du panneau latéral')}" data-tip="${t('Glisser pour changer la largeur')}"></div>`);
+  $('#rail').append(grip);
+  let from = null;
+  grip.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    e.preventDefault(); grip.setPointerCapture(e.pointerId);
+    from = { x: e.clientX, w: $('#rail').offsetWidth };
+    $('#app').classList.add('rail-resizing');
+  });
+  grip.addEventListener('pointermove', e => { if (from) setRailWidth(from.w + e.clientX - from.x, false); });
+  const end = () => { if (!from) return; from = null; $('#app').classList.remove('rail-resizing'); saveUi(); };
+  grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end); grip.addEventListener('lostpointercapture', end);
+  grip.addEventListener('dblclick', () => setRailWidth(null));
+  grip.addEventListener('keydown', e => {
+    const step = e.shiftKey ? 48 : 16, now = state.ui.railWidth || RAIL_W;   // not offsetWidth: it moves during the transition
+    const to = { ArrowRight: now + step, ArrowLeft: now - step, Home: RAIL_MIN, End: railMax() }[e.key];
+    if (to === undefined) return;
+    e.preventDefault(); setRailWidth(to);
+  });
+  setRailWidth(state.ui.railWidth, false);
+}
 
 // ---------- Stage & panes ----------
 
@@ -1331,9 +1520,18 @@ function buildPane(sid, idx) {
   const focused = idx === orgUi().focus;
   const pane = h(`<section class="pane ${focused ? 'focused' : ''}" data-idx="${idx}" ${s ? `data-sid="${s.id}"` : ''} data-s="${status(s)}"></section>`);
   pane.addEventListener('pointerdown', () => focusPane(idx), true);
-  pane.ondragover = e => { if (e.dataTransfer.types.includes('text/deck-session')) { e.preventDefault(); pane.classList.add('drop-target'); } };
-  pane.ondragleave = () => pane.classList.remove('drop-target');
-  pane.ondrop = e => { e.preventDefault(); pane.classList.remove('drop-target'); const id = e.dataTransfer.getData('text/deck-session'); if (id) placeSession(id, idx); };
+  const filesIn = e => !!s && e.dataTransfer.types.includes('Files');
+  pane.ondragover = e => {
+    if (e.dataTransfer.types.includes('text/deck-session')) { e.preventDefault(); pane.classList.add('drop-target'); }
+    else if (filesIn(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; pane.classList.add('drop-files'); }
+  };
+  pane.ondragleave = e => { if (!pane.contains(e.relatedTarget)) pane.classList.remove('drop-target', 'drop-files'); };
+  pane.ondrop = e => {
+    e.preventDefault(); pane.classList.remove('drop-target', 'drop-files');
+    const id = e.dataTransfer.getData('text/deck-session');
+    if (id) return placeSession(id, idx);
+    if (filesIn(e) && !window.__MARCEL_NATIVE_DROP__) attachFiles(pane, droppedFiles(e.dataTransfer));   // the desktop app gives real paths itself
+  };
 
   if (!s) {
     pane.append(h(`<div class="pane-empty"><div>
@@ -1370,14 +1568,7 @@ function buildPane(sid, idx) {
   pane.append(buildComposer(s));
   mountTerminal(pane, s);
 
-  const title = $('.pane-title .t', pane);
-  title.ondblclick = () => {
-    title.contentEditable = 'true'; title.focus();
-    document.getSelection().selectAllChildren(title);
-    const done = () => { title.contentEditable = 'false'; const t = title.textContent.trim(); if (t && t !== s.title) api('PATCH', `/api/sessions/${s.id}`, { title: t }); };
-    title.onblur = done;
-    title.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); title.blur(); } if (e.key === 'Escape') { title.textContent = s.title; title.blur(); } };
-  };
+  $('.pane-title .t', pane).ondblclick = () => editPaneTitle(pane, state.sessions.get(s.id) || s);
 
   updatePane(pane, s);
   loadLog(s.id).then(events => {
@@ -1403,8 +1594,11 @@ function updatePane(pane, s) {
   $('.pane-title .p', pane).textContent = [s.project, s.activeModel || s.model].filter(Boolean).join('  /  ');
   pane._mode?.setValue(s.permissionMode);
   const busy = s.status === 'running' || s.status === 'waiting';
-  $('.send', pane).hidden = busy;
+  // While Claude works, a message goes to the queue: the send button stays, the stop button comes beside it.
   $('.stop', pane).hidden = !busy;
+  const sendB = $('.send', pane), qLabel = busy ? t("Mettre en file d'attente") : t('Envoyer');
+  if (sendB.dataset.tip !== qLabel) { sendB.dataset.tip = qLabel; sendB.setAttribute('aria-label', qLabel); }
+  paintQueue(pane, s);
   paintUsage(pane, s);
   paintGit(pane, s);
   const lv = Math.max(0, EFFORTS.findIndex(o => o.value === (s.effort || '')));
@@ -1456,7 +1650,7 @@ function placeSession(id, idx) {
   b.panes[idx] = id;
   orgUi().focus = idx;
   saveUi(); syncPanes(); paintFocus(idx); renderRail(); renderTop(); markVisibleRead();
-  setTimeout(() => { if (innerWidth > 760) $('.pane.focused textarea')?.focus(); }, 60);
+  setTimeout(() => { if (innerWidth > 760) $('.pane.focused .composer textarea')?.focus(); }, 60);
 }
 
 async function openSession(id) {
@@ -1464,14 +1658,20 @@ async function openSession(id) {
   if (!s) return;
   if (statsOpen()) closeStats();
   if (gitOpen()) closeGitView();
-  closeEditor();
+  closeEditor(); closeFolderTerminal();
   if (s.orgId !== activeOrg().id) await switchOrg(s.orgId);
   const u = orgUi();
+  // A session opens in its own space.
+  const home = boardOfSession(s);
+  if (home && home.id !== u.active) {
+    u.active = home.id; saveUi();
+    const at = home.panes.indexOf(id);
+    if (at >= 0) { u.focus = at; saveUi(); renderTop(); renderRail(); renderStage(true); markVisibleRead(); return; }
+    renderTop(); renderRail(); renderStage(true);
+  }
   const b = board();
   let idx = b.panes.indexOf(id);
   if (idx < 0) {
-    const other = u.boards.find(x => x.panes.includes(id));
-    if (other) { u.active = other.id; u.focus = other.panes.indexOf(id); saveUi(); renderTop(); renderRail(); renderStage(true); markVisibleRead(); return; }
     idx = b.panes.indexOf(null);
     if (idx < 0) idx = u.focus;
   }
@@ -1533,13 +1733,13 @@ function appendEvent(pane, ev, live) {
   const add = el => { if (live) el.classList.add('live'); typing ? body.insertBefore(el, typing) : body.append(el); stickBottom(body, ev.kind === 'user' || ev.kind === 'approval' || ev.kind === 'question'); };
 
   switch (ev.kind) {
-    case 'user': add(h(`<div class="msg user">${esc(ev.text)}</div>`)); break;
+    case 'user': add(msgWrap('user', `<div class="msg user">${esc(ev.text)}</div>`, ev.text)); break;
     case 'git': add(gitEvent(ev, pane.dataset.sid)); break;
-    case 'assistant': add(h(`<div class="msg assistant ${ev.sub ? 'sub' : ''}">${md(ev.text)}</div>`)); pane._activity = t('Claude écrit…'); break;
-    case 'thinking': add(h(`<details class="fold-block thinking"><summary>${ico('caret-right')}${ico('brain')}<span>${t('Réflexion')}</span></summary><pre>${esc(ev.text)}</pre></details>`)); pane._activity = t('Claude réfléchit…'); break;
+    case 'assistant': add(msgWrap(`assistant ${ev.sub ? 'sub' : ''}`, `<div class="msg assistant ${ev.sub ? 'sub' : ''}">${md(ev.text)}</div>`, ev.text)); pane._activity = t('Claude écrit…'); break;
+    case 'thinking': add(h(`<details class="fold-block thinking"><summary>${ico('caret-right')}${ico('brain')}<span>${t('Réflexion')}</span></summary>${copyable(`<pre>${esc(ev.text)}</pre>`)}</details>`)); pane._activity = t('Claude réfléchit…'); break;
     case 'tool': {
       const arg = toolArg(ev.input);
-      const el = h(`<details class="fold-block tool ${ev.imported ? '' : 'pending'} ${ev.sub ? 'sub' : ''}"><summary>${ico('caret-right')}<span class="st"></span>${ico(TOOL_ICONS[ev.name] || (ev.name.startsWith('mcp__') ? 'plugs-connected' : 'wrench'))}<span class="name">${esc(ev.name.replace(/^mcp__/, '').replace(/__/g, ' / '))}</span><span class="arg">${esc(arg)}</span></summary><pre>${esc(ev.input)}</pre></details>`);
+      const el = h(`<details class="fold-block tool ${ev.imported ? '' : 'pending'} ${ev.sub ? 'sub' : ''}"><summary>${ico('caret-right')}<span class="st"></span>${ico(TOOL_ICONS[ev.name] || (ev.name.startsWith('mcp__') ? 'plugs-connected' : 'wrench'))}<span class="name">${esc(ev.name.replace(/^mcp__/, '').replace(/__/g, ' / '))}</span><span class="arg">${esc(arg)}</span></summary>${copyable(`<pre>${esc(ev.input)}</pre>`)}</details>`);
       pane._tools.set(ev.id, el);
       pane._activity = `${ev.name.replace(/^mcp__/, '')}  ${arg}`;
       add(el);
@@ -1549,19 +1749,20 @@ function appendEvent(pane, ev, live) {
       const el = pane._tools.get(ev.id);
       if (!el) break;
       el.classList.remove('pending'); el.classList.add(ev.error ? 'err' : 'ok');
-      if (ev.text) el.append(h(`<pre class="result">${esc(ev.text)}</pre>`));
+      if (ev.text) el.append(h(copyable(`<pre class="result">${esc(ev.text)}</pre>`, 'result')));
       break;
     }
     case 'approval': add(approvalCard(pane, ev, live)); break;
     case 'question': add(questionCard(pane, ev, live)); break;
     case 'answered': { const card = $(`.ask[data-id="${ev.id}"]`, body); if (card) closeCard(card, ev); break; }
     case 'result': {
-      const parts = [[ev.ok ? 'check-circle' : 'x-circle', ev.ok ? t('Terminé') : t('Échec : {reason}', { reason: ev.subtype })]];
+      // A turn the user stopped is not a failure: no red line, no error text.
+      const parts = [ev.stopped ? ['stop-circle', t('Arrêté.')] : [ev.ok ? 'check-circle' : 'x-circle', ev.ok ? t('Terminé') : t('Échec : {reason}', { reason: ev.subtype })]];
       if (ev.ms) parts.push(['timer', `${(ev.ms / 1000).toFixed(1)} s`]);
       if (ev.cost) parts.push(['coins', money(ev.cost), ev.cost]);
-      add(h(`<div class="result-line ${ev.ok ? '' : 'bad'}">${parts.map(([i, p, usd]) => `<span>${ico(i)}<span ${usd != null ? `data-usd="${usd}"` : ''}>${esc(p)}</span></span>`).join('')}</div>`));
+      add(h(`<div class="result-line ${ev.ok || ev.stopped ? '' : 'bad'}">${parts.map(([i, p, usd]) => `<span>${ico(i)}<span ${usd != null ? `data-usd="${usd}"` : ''}>${esc(p)}</span></span>`).join('')}</div>`));
       if (live) refreshLedger();
-      if (!ev.ok && ev.text) add(h(`<div class="msg error">${esc(ev.text)}</div>`));
+      if (!ev.ok && !ev.stopped && ev.text) add(h(`<div class="msg error">${esc(ev.text)}</div>`));
       pane._activity = null;
       break;
     }
@@ -1569,6 +1770,13 @@ function appendEvent(pane, ev, live) {
     case 'info': add(h(`<div class="msg info">${esc(t(ev.text))}</div>`)); break;
   }
   if (live && pane._activity) { const w = $('.typing .what', body); if (w) w.textContent = pane._activity; }
+}
+
+/** A message of the transcript, with its actions under it (copy the text as written). */
+function msgWrap(kind, inner, raw) {
+  const el = h(`<div class="msg-wrap ${kind}">${inner}<div class="msg-actions">${copyBtn('msg-copy')}</div></div>`);
+  el._raw = raw;
+  return el;
 }
 
 function isPending(pane, id) { return !!state.sessions.get(pane.dataset.sid)?.pending?.some(p => p.id === id); }
@@ -1581,7 +1789,7 @@ function approvalCard(pane, ev, live) {
   else if (ev.toolName === 'Write' && i.file_path) detail = `${i.file_path}\n\n${String(i.content ?? '').slice(0, 900)}`;
   const card = h(`<div class="ask" data-id="${ev.id}">
     <h4>${ico('shield-warning', 'duotone')} ${t('Claude veut utiliser {tool}', { tool: esc(ev.toolName) })}</h4>
-    <pre>${esc(detail)}</pre>
+    ${copyable(`<pre>${esc(detail)}</pre>`)}
     <div class="actions">
       <button class="btn warn sm" data-d="allow">${ico('check')} ${t('Autoriser')}</button>
       ${ev.canAlways ? `<button class="btn sm" data-d="always">${ico('checks')} ${t('Toujours pour cette session')}</button>` : ''}
@@ -1649,7 +1857,7 @@ function closeCard(card, ev) {
 // Small Markdown renderer: code blocks, headings, lists, tables, inline code, bold, italic, links.
 function md(src) {
   const blocks = [];
-  src = src.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => { blocks.push(`<pre><code>${esc(code.replace(/\n$/, ''))}</code></pre>`); return `\u0000${blocks.length - 1}\u0000`; });
+  src = src.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => { blocks.push(copyable(`<pre><code>${esc(code.replace(/\n$/, ''))}</code></pre>`)); return `\u0000${blocks.length - 1}\u0000`; });
   const inline = t => esc(t)
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
@@ -1684,19 +1892,92 @@ function md(src) {
 
 // ---------- Composer ----------
 
+/** The messages that wait for the end of Claude's turn, above the composer. */
+function paintQueue(pane, s) {
+  const box = $('.queue', pane);
+  if (!box) return;
+  const q = s.queue || [];
+  const key = JSON.stringify([q.map(x => x.id), s.queuePaused || false]);
+  if (box.dataset.k === key) return;
+  box.dataset.k = key;
+  box.hidden = !q.length;
+  box.innerHTML = q.length ? `<div class="queue-head">${ico(s.queuePaused ? 'pause-circle' : 'clock-countdown')}<span>${s.queuePaused ? (s.queuePaused === 'restart' ? t('En pause : le deck a redémarré') : t('En pause : le tour précédent a échoué')) : many(q.length) ? t('{n} messages en attente', { n: q.length }) : t('{n} message en attente', { n: q.length })}</span>${s.queuePaused ? `<button type="button" class="btn sm" data-a="resume">${ico('play')} ${t('Reprendre')}</button>` : ''}</div>` : '';
+  for (const item of q) {
+    const row = h(`<div class="queue-item"><span class="qt"></span><button type="button" class="ibtn sm" aria-label="${t('Retirer de la file')}" data-tip="${t('Retirer de la file')}">${ico('x')}</button></div>`);
+    $('.qt', row).textContent = item.text;
+    $('button', row).onclick = () => send({ type: 'unqueue', sessionId: s.id, id: item.id });
+    box.append(row);
+  }
+  const resume = $('[data-a=resume]', box);
+  if (resume) resume.onclick = () => send({ type: 'queue.resume', sessionId: s.id });
+}
+
+/** Claude was stopped: the queued messages come back into the composer of the page that stopped it. */
+function onRequeue(sid, texts) {
+  if (!texts?.length) return;
+  const ta = $(`.pane[data-sid="${sid}"] .composer textarea`);
+  if (!ta) return;
+  ta.value = [...texts, ta.value.trim()].filter(Boolean).join('\n\n');
+  ta.dispatchEvent(new Event('input'));
+  ta.focus();
+  toast(many(texts.length) ? t('Les {n} messages en attente sont revenus dans la zone de saisie.', { n: texts.length }) : t('Le message en attente est revenu dans la zone de saisie.'), 'info', 'arrow-u-up-left');
+}
+
+// ---------- Attached files ----------
+
+// A file is never sent as such: the message names it with @ and its path, and Claude reads it. Same rule for
+// every file, whatever its size. The desktop app gives the real path; a browser gives none, so the file is
+// first copied to the deck's data folder (server) and the message names the copy.
+const atRef = p => /[\s"'`]/.test(p) ? `@"${p.replace(/"/g, '\\"')}"` : `@${p}`;
+function insertRefs(ta, paths) {
+  if (!paths.length) return;
+  const refs = paths.map(atRef).join(' ');
+  const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a;
+  const before = ta.value.slice(0, a), after = ta.value.slice(b);
+  const pre = before && !/\s$/.test(before) ? ' ' : '', post = after && /^\S/.test(after) ? ' ' : ' ';
+  ta.value = before + pre + refs + post + after;
+  const at = (before + pre + refs + post).length;
+  ta.setSelectionRange(at, at);
+  ta.dispatchEvent(new Event('input'));
+  ta.focus();
+}
+async function attachFiles(pane, files) {
+  const sid = pane?.dataset.sid, ta = pane && $('.composer textarea', pane);
+  if (!sid || !ta || !files?.length) return;
+  const pill = $('.upload-pill', pane);
+  pane._uploads = (pane._uploads || 0) + files.length;
+  const paintPill = () => { pill.hidden = !pane._uploads; pill.innerHTML = `${ico('circle-notch')}<span>${many(pane._uploads) ? t('{n} fichiers en cours de copie', { n: pane._uploads }) : t('{n} fichier en cours de copie', { n: pane._uploads })}</span>`; };
+  paintPill();
+  const paths = [];
+  for (const f of files) {
+    try {
+      const r = await fetch(`/api/sessions/${sid}/upload?name=${encodeURIComponent(f.name || 'file')}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: f });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.key ? t(data.key, data.vars) : data.error || t('Erreur {status}', { status: r.status }));
+      paths.push(data.path);
+    } catch (e) { toast(t('« {name} » : {message}', { name: f.name, message: e.message }), 'error'); }
+    pane._uploads--; paintPill();
+  }
+  insertRefs(ta, paths);
+}
+/** The paths a drop or a paste carries: the desktop app gives them, a browser gives files. */
+const droppedFiles = dt => [...(dt?.files || [])].filter(f => f.size > 0 || f.type);
+
 function buildComposer(s) {
   const c = h(`<div class="composer">
+    <div class="queue" hidden></div>
     <div class="composer-box">
+      <button type="button" class="attach" aria-label="${t('Joindre des fichiers')}" data-tip="${t('Joindre des fichiers (par leur chemin)')}">${ico('paperclip')}</button>
       <textarea rows="1" placeholder="${t('Écrivez à Claude…')}" aria-label="${t('Message pour Claude')}"></textarea>
       <button class="send" aria-label="${t('Envoyer')}" data-tip="${t('Envoyer')}" data-kbd="enter" disabled>${ico('paper-plane-tilt', 'fill')}</button>
       <button class="stop" aria-label="${t('Arrêter')}" data-tip="${t('Arrêter Claude')}" data-kbd="esc" hidden>${ico('stop', 'fill')}</button>
     </div>
-    <div class="composer-meta"><button type="button" class="agent-pill" aria-haspopup="dialog" data-tip="${t('Modèle, effort et ultracode de cette session')}"></button><span class="hint">${t('{slash} commandes et skills, {keys} nouvelle ligne', { slash: kbd('/'), keys: kbd('shift+enter') })}</span><span class="grow"></span><button type="button" class="subs-pill" hidden></button><button type="button" class="usage" aria-label="${t('Consommation de la session')}" data-tip="${t('Coût, tokens et contexte. Ouvre le détail dans les statistiques.')}"></button></div>
+    <div class="composer-meta"><button type="button" class="agent-pill" aria-haspopup="dialog" data-tip="${t('Modèle, effort et ultracode de cette session')}"></button><span class="hint">${t('{slash} commandes et skills, {keys} nouvelle ligne', { slash: kbd('/'), keys: kbd('shift+enter') })}</span><span class="grow"></span><span class="upload-pill" hidden></span><button type="button" class="subs-pill" hidden></button><button type="button" class="usage" aria-label="${t('Consommation de la session')}" data-tip="${t('Coût, tokens et contexte. Ouvre le détail dans les statistiques.')}"></button></div>
   </div>`);
   const ta = $('textarea', c), sendBtn = $('.send', c), stopBtn = $('.stop', c);
   $('.agent-pill', c).onclick = e => agentPanel(e.currentTarget, s.id);
-  $('.usage', c).onclick = () => { closeGitView(); closeEditor(); openStats(s.id); };
-  $('.subs-pill', c).onclick = () => { closeGitView(); closeEditor(); openStats(s.id); };
+  $('.usage', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(s.id); };
+  $('.subs-pill', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(s.id); };
   let menu = null, sel = 0, matches = [];
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 200) + 'px'; sendBtn.disabled = !ta.value.trim(); };
   const closeMenu = () => { menu?.remove(); menu = null; };
@@ -1716,8 +1997,8 @@ function buildComposer(s) {
   const submit = () => {
     const text = ta.value.trim();
     if (!text) return;
-    const cur = state.sessions.get(s.id);
-    if (cur && (cur.status === 'running' || cur.status === 'waiting')) return toast(t('Claude travaille encore. Attendez la fin ou arrêtez-le avec {key}.', { key: keyText('esc') }), 'info', 'hourglass');
+    if (c.closest('.pane')?._uploads) return toast(t('Attendez la fin de la copie des fichiers.'), 'info', 'hourglass');
+    // While Claude works, the server puts the message in the session's queue.
     send({ type: 'send', sessionId: s.id, text });
     sendBtn.classList.remove('burst'); void sendBtn.offsetWidth; sendBtn.classList.add('burst');
     ta.value = ''; grow(); closeMenu();
@@ -1736,42 +2017,62 @@ function buildComposer(s) {
   ta.onblur = () => setTimeout(closeMenu, 100);
   sendBtn.onclick = submit;
   stopBtn.onclick = () => send({ type: 'stop', sessionId: s.id });
+  // Files: the clip button, a paste of files, a drop on the pane (see buildPane).
+  $('.attach', c).onclick = async () => {
+    const pane = c.closest('.pane');
+    if (window.__MARCEL_PICK_FILES__) {   // desktop app: the system chooser gives real paths
+      try { insertRefs(ta, (await window.__MARCEL_PICK_FILES__()) || []); } catch (e) { toast(String(e?.message || e), 'error'); }
+      return;
+    }
+    const input = h('<input type="file" multiple hidden>');
+    input.onchange = () => { attachFiles(pane, [...input.files]); input.remove(); };
+    document.body.append(input); input.click();
+    setTimeout(() => input.remove(), 60e3);
+  };
+  ta.addEventListener('paste', e => {
+    const files = droppedFiles(e.clipboardData);
+    if (!files.length) return;
+    e.preventDefault();
+    attachFiles(c.closest('.pane'), files);
+  });
   return c;
 }
 
 // ---------- New session ----------
 
-async function newSessionDialog(project, paneIdx) {
-  const o = activeOrg();
-  let projects = await api('GET', `/api/orgs/${o.id}/projects`).catch(() => []);
+/** A folder of a session: `preset.cwd` preselects one. The folder is chosen inside the folder of the active space. */
+async function newSessionDialog(preset, paneIdx) {
+  const o = activeOrg(), b = board();
+  const base = spaceBase(o, b.id);
   const last = JSON.parse(localStorage.getItem('deck.last.' + o.id) || '{}');
-  let proj = project || last.project || projects[0] || '__new';
-  if (proj !== '__new' && !projects.includes(proj)) proj = projects[0] || '__new';
+  const under = p => p && (p === base || p.startsWith(base.replace(/[\\/]+$/, '') + pathSep()));
+  // The folder starts on its parent, the folder of the space. Only an explicit preset ("new session in this folder") moves it:
+  // a remembered folder would go stale as soon as the folder of the space or of the organization changes.
+  let dir = under(preset?.cwd) ? preset.cwd : '';
   const { el, close } = dialog(`
-    <header><h2>${miniTile(o)} ${t('Nouvelle session')}</h2><p>${t('Un agent Claude Code dans un dossier de projet de {name}.', { name: esc(o.name) })}</p></header>
+    <header><h2>${miniTile(o)} ${t('Nouvelle session')}</h2><p>${t('Un agent Claude Code dans l\'espace « {space} » de {name}.', { space: esc(b.name), name: esc(o.name) })}</p></header>
     <div class="body">
-      <div class="field"><span class="field-label">${t('Projet')}</span><div data-slot="project"></div><input class="field-input" id="ns-newproj" placeholder="${t('Nom du nouveau dossier')}" hidden></div>
-      <div class="field"><span class="field-label">${t('Titre')}</span><input class="field-input" id="ns-title" placeholder="${t('Par exemple : corriger la page de connexion')}"></div>
+      <div class="field"><span class="field-label">${t('Dossier')}</span><div data-slot="folder"></div></div>
+      <div class="field"><span class="field-label">${t('Titre')}</span><input class="field-input" id="ns-title" placeholder="${t('Par exemple : corriger la connexion')}"></div>
       <div class="row2">
         <div class="field"><span class="field-label">${t('Permissions')}</span><div data-slot="mode"></div></div>
         <div class="field"><span class="field-label">${t('Modèle')}</span><div data-slot="model"></div></div>
       </div>
       <div class="field"><span class="field-label">${t('Effort')}</span><div data-slot="effort"></div></div>
       <div class="field" data-slot="ultra"></div>
+      <div class="field"><span class="field-label">${t('Contexte de la session (facultatif)')}</span><textarea class="field-input context-input" id="ns-context" rows="3" placeholder="${t('Ce que Claude doit savoir pendant toute cette session')}"></textarea></div>
       <div class="field" id="ns-resume-f" hidden><span class="field-label">${t('Reprendre une conversation')}</span><div id="ns-resume"></div></div>
     </div>
     <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="create">${ico('rocket-launch')} ${t('Lancer la session')}</button></footer>`);
-  const newProj = $('#ns-newproj', el), title = $('#ns-title', el);
-  const projOptions = () => [...projects.map(p => ({ value: p, label: p, icon: 'ph ph-folder-simple' })), { value: '__new', label: t('Créer un dossier…'), icon: 'ph ph-folder-plus' }];
+  const title = $('#ns-title', el);
   let resumeId = null;
   const loadResume = async () => {
     resumeId = null;
     // The field shows only when Claude Code has conversations for this folder (from any tool): nothing to read otherwise.
-    const box = $('#ns-resume', el), field = $('#ns-resume-f', el), asked = proj;
+    const box = $('#ns-resume', el), field = $('#ns-resume-f', el), asked = dir;
     field.hidden = true; box.innerHTML = '';
-    if (proj === '__new') return;
-    const list = await api('GET', `/api/orgs/${o.id}/projects/${encodeURIComponent(proj)}/claude-sessions`).catch(() => []);
-    if (asked !== proj || !list.length) return;
+    const list = await api('GET', `/api/orgs/${o.id}/claude-sessions?path=${encodeURIComponent(dir || base)}`).catch(() => []);
+    if (asked !== dir || !list.length) return;
     field.hidden = false;
     box.className = 'resume-list';
     box.setAttribute('role', 'radiogroup');
@@ -1795,41 +2096,157 @@ async function newSessionDialog(project, paneIdx) {
       box.append(b);
     }
   };
-  const projDd = dropdown({ value: proj, options: projOptions(), label: t('Projet'), className: 'full', onChange: v => { proj = v; newProj.hidden = v !== '__new'; if (!newProj.hidden) newProj.focus(); loadResume(); } });
+  $('[data-slot=folder]', el).replaceWith(dirPicker({ orgId: o.id, root: base, value: dir, noneLabel: t("Dossier de l'espace"), open: !dir, onChange: v => { dir = v; loadResume(); } }));
   const modeDd = dropdown({ value: last.mode || 'default', options: MODES, label: t('Permissions'), className: 'full' });
   const modelDd = dropdown({ value: last.model ?? '', options: modelOptions(modelsNow(o.id), last.model), label: t('Modèle'), className: 'full' });
   loadModels(o.id).then(list => modelDd.setOptions(modelOptions(list, modelDd.getValue())));
-  $('[data-slot=project]', el).replaceWith(projDd);
   $('[data-slot=mode]', el).replaceWith(modeDd);
   $('[data-slot=model]', el).replaceWith(modelDd);
   let effort = last.effort ?? '', ultracode = !!last.ultracode;
   $('[data-slot=effort]', el).replaceWith(effortMeter({ value: effort, onChange: v => effort = v }));
   $('[data-slot=ultra]', el).append(toggle({ checked: ultracode, label: t('Ultracode'), sub: ULTRACODE_SUB, onChange: v => ultracode = v }));
-  newProj.hidden = proj !== '__new';
   loadResume();
-  setTimeout(() => (newProj.hidden ? title : newProj).focus(), 60);
+  setTimeout(() => title.focus(), 60);
   $('[data-a=cancel]', el).onclick = close;
   const create = async () => {
     try {
-      let p = proj;
-      if (p === '__new') {
-        p = newProj.value.trim();
-        if (!p) return toast(t('Donnez un nom au dossier.'), 'info', 'folder-plus');
-        projects = await api('POST', `/api/orgs/${o.id}/projects`, { name: p });
-      }
       const mode = modeDd.getValue(), model = modelDd.getValue();
-      const s = await api('POST', '/api/sessions', { orgId: o.id, project: p, title: title.value, permissionMode: mode, model, effort, ultracode, resumeId });
-      localStorage.setItem('deck.last.' + o.id, JSON.stringify({ project: p, mode, model, effort, ultracode }));
+      const s = await api('POST', '/api/sessions', { orgId: o.id, spaceId: b.id, dir: dir || '', title: title.value, context: $('#ns-context', el).value, permissionMode: mode, model, effort, ultracode, resumeId });
+      localStorage.setItem('deck.last.' + o.id, JSON.stringify({ mode, model, effort, ultracode }));
       close();
       state.sessions.set(s.id, s);
       if (!$('.grid')) renderStage(true);
-      const b = board();
-      const idx = paneIdx ?? (b.panes.indexOf(null) >= 0 ? b.panes.indexOf(null) : orgUi().focus);
+      const bb = board();
+      const idx = paneIdx ?? (bb.panes.indexOf(null) >= 0 ? bb.panes.indexOf(null) : orgUi().focus);
       placeSession(s.id, idx);
     } catch (e) { toast(e.message, 'error'); }
   };
   $('[data-a=create]', el).onclick = create;
-  el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') create(); });
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.id === 'ns-title') create(); });
+}
+
+/**
+ * Chooses a folder inside `root`: the browser never goes above it, and goes down into any subfolder.
+ * value: an absolute path, or '' for "no folder of its own" (the parent's folder, `noneLabel`).
+ * The browser can also make a new folder. onChange(value) gets the absolute path, or ''.
+ */
+function dirPicker({ orgId, root, value = '', noneLabel, open = false, onChange }) {
+  const wrap = h(`<div class="dir-picker"><div class="folder-field"><div class="path">${ico('folder-simple', 'fill')}<span></span></div>
+    ${noneLabel ? `<button class="ibtn sm" type="button" data-a="none" aria-label="${esc(noneLabel)}" data-tip="${esc(t('Aucun dossier : {label}', { label: noneLabel }))}">${ico('x')}</button>` : ''}
+    <button class="btn" type="button" data-a="browse">${ico('folder-open')} <span>${t('Parcourir')}</span></button></div><div class="browser-slot"></div></div>`);
+  const rel = p => { const r = p.slice(root.replace(/[\\/]+$/, '').length).replace(/^[\\/]+/, ''); return r; };
+  const paint = () => {
+    const span = $('.path span', wrap);
+    span.innerHTML = value && value !== root
+      ? `<bdi dir="ltr">${esc(rel(value))}</bdi>`
+      : `<em>${esc(noneLabel || '')}</em> <bdi dir="ltr" class="dim">${esc(shortPath(root))}</bdi>`;
+    const n = $('[data-a=none]', wrap); if (n) n.hidden = !value || value === root;
+  };
+  const set = v => { value = v === root ? '' : v; paint(); onChange?.(value); };
+  paint();
+  const slot = $('.browser-slot', wrap);
+  const none = $('[data-a=none]', wrap); if (none) none.onclick = () => set('');
+  const browse = () => {
+    if (slot.firstChild) { slot.innerHTML = ''; return; }
+    const br = h(`<div class="browser"><div class="browser-head"><button class="ibtn sm" type="button" data-a="up" aria-label="${t('Dossier parent')}" data-tip="${t('Dossier parent')}">${ico('arrow-up')}</button><span></span></div><div class="browser-list"></div>
+      <div class="browser-foot"><button class="btn ghost sm" type="button" data-a="mk">${ico('folder-plus')} <span>${t('Nouveau dossier')}</span></button><span class="grow"></span><button class="btn ghost sm" type="button" data-a="no">${t('Annuler')}</button><button class="btn accent sm" type="button" data-a="ok">${ico('check')} ${t('Choisir ce dossier')}</button></div></div>`);
+    slot.append(br);
+    let cur = value || root, parent = null;
+    const go = async p => {
+      try {
+        const d = await api('GET', `/api/fs/dirs?root=${encodeURIComponent(root)}&path=${encodeURIComponent(p)}`);
+        cur = d.path; parent = d.parent;
+        $('[data-a=up]', br).disabled = !parent;
+        $('.browser-head span', br).innerHTML = `<bdi dir="ltr">${cur === root ? esc(shortPath(root)) : `<span class="dim">${esc(shortPath(root))}</span>${esc(pathSep() + rel(cur))}`}</bdi>`;
+        const list = $('.browser-list', br);
+        list.innerHTML = d.dirs.length ? '' : `<p class="help" style="padding:8px;margin:0">${t('Aucun sous-dossier.')}</p>`;
+        for (const name of d.dirs) {
+          const full = cur.replace(/[\\/]$/, '') + (d.sep || '/') + name;
+          const row = h(`<div class="browser-row"><button type="button" class="enter">${ico('folder-simple', 'fill')}<span>${esc(name)}</span>${ico('caret-right')}</button><button type="button" class="ibtn sm pick" aria-label="${esc(t('Choisir {name}', { name }))}" data-tip="${t('Choisir ce dossier')}">${ico('check')}</button></div>`);
+          $('.enter', row).onclick = () => go(full);
+          $('.pick', row).onclick = () => { set(full); slot.innerHTML = ''; };
+          list.append(row);
+        }
+      } catch (e) { toast(e.message, 'error'); }
+    };
+    $('[data-a=up]', br).onclick = () => parent && go(parent);
+    $('[data-a=no]', br).onclick = () => { slot.innerHTML = ''; };
+    $('[data-a=ok]', br).onclick = () => { set(cur); slot.innerHTML = ''; };
+    $('[data-a=mk]', br).onclick = () => {
+      const foot = $('.browser-foot', br);
+      if ($('.mk-row', br)) return $('.mk-row input', br).focus();
+      const row = h(`<div class="mk-row"><input class="field-input" placeholder="${t('Nom du nouveau dossier')}" aria-label="${t('Nom du nouveau dossier')}"><button class="btn sm accent" type="button">${ico('folder-plus')} ${t('Créer')}</button></div>`);
+      foot.before(row);
+      const input = $('input', row);
+      const make = async () => {
+        const name = input.value.trim();
+        if (!name) return input.focus();
+        try { const r = await api('POST', `/api/orgs/${orgId}/dirs`, { parent: cur, name }); row.remove(); await go(r.path); }
+        catch (e) { toast(e.message, 'error'); }
+      };
+      $('button', row).onclick = make;
+      input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); make(); } if (e.key === 'Escape') { e.stopPropagation(); row.remove(); } };
+      input.focus();
+    };
+    go(cur).then(() => br.scrollIntoView({ block: 'nearest', behavior: motionOn() ? 'smooth' : 'auto' }));
+  };
+  $('[data-a=browse]', wrap).onclick = browse;
+  if (open) setTimeout(browse, 0);
+  wrap.setRoot = r => { root = r; if (value && !value.startsWith(r)) value = ''; slot.innerHTML = ''; paint(); };
+  return wrap;
+}
+
+// ---------- Space and session settings ----------
+
+/** Settings of a space: name, folder (inside the organization folder) and context for all its sessions. */
+function spaceDialog(b) {
+  const o = activeOrg();
+  const sp = spaceOf(o, b.id) || {};
+  let dir = sp.dir ? joinPath(o.root, sp.dir) : '';
+  const { el, close } = dialog(`
+    <header><h2>${ico('squares-four', 'duotone')} <span class="dn"></span></h2><p>${t("Le dossier et le contexte de l'espace valent pour toutes ses sessions.")}</p></header>
+    <div class="body">
+      <div class="field"><span class="field-label">${t('Nom')}</span><input class="field-input" id="sp-name" value="${esc(b.name)}"></div>
+      <div class="field"><span class="field-label">${t("Dossier de l'espace")}</span><div data-slot="folder"></div><span class="help">${t("Les nouvelles sessions de l'espace choisissent leur dossier à l'intérieur. Sans dossier, l'espace utilise celui de l'organisation.")}</span></div>
+      <div class="field"><span class="field-label">${t("Contexte de l'espace")}</span><textarea class="field-input context-input" id="sp-context" rows="7" placeholder="${t("Par exemple : le client, les règles du projet, les noms à connaître…")}">${esc(sp.context || '')}</textarea><span class="help">${t("Claude le lit au début de chaque message, dans toutes les sessions de l'espace. Il s'ajoute au contexte de l'organisation.")}</span></div>
+    </div>
+    <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="save">${ico('floppy-disk')} ${t('Enregistrer')}</button></footer>`, { className: 'mid' });
+  $('.dn', el).textContent = t('Réglages de « {name} »', { name: b.name });
+  $('[data-slot=folder]', el).replaceWith(dirPicker({ orgId: o.id, root: o.root, value: dir, noneLabel: t("Dossier de l'organisation"), onChange: v => { dir = v; } }));
+  $('[data-a=cancel]', el).onclick = close;
+  $('[data-a=save]', el).onclick = async () => {
+    const name = $('#sp-name', el).value.trim() || b.name;
+    try {
+      const r = await api('PUT', `/api/orgs/${o.id}/spaces/${b.id}`, { name, dir, context: $('#sp-context', el).value });
+      upsertOrg(r);
+      b.name = name; saveUi();
+      close(); renderTop(); renderRail();
+      toast(t('{name} est enregistré.', { name }), 'info', 'check-circle');
+    } catch (e) { toast(e.message, 'error'); }
+  };
+  setTimeout(() => $('#sp-name', el).focus(), 60);
+}
+
+/** Settings of a session: title and context. Its folder is fixed: Claude Code's history is tied to it. */
+function sessionDialog(s0) {
+  const s = state.sessions.get(s0.id) || s0;
+  const { el, close } = dialog(`
+    <header><h2>${ico('sliders-horizontal', 'duotone')} ${t('Réglages de la session')}</h2></header>
+    <div class="body">
+      <div class="field"><span class="field-label">${t('Titre')}</span><input class="field-input" id="ss-title" value="${esc(s.title)}"></div>
+      <div class="field"><span class="field-label">${t('Dossier')}</span><div class="folder-field"><div class="path">${ico('folder-simple', 'fill')}<span><bdi dir="ltr">${esc(shortPath(s.cwd))}</bdi></span></div></div><span class="help">${t('Le dossier d\'une session ne change pas : son historique Claude Code y est lié.')}</span></div>
+      <div class="field"><span class="field-label">${t('Contexte de la session')}</span><textarea class="field-input context-input" id="ss-context" rows="7" placeholder="${t('Ce que Claude doit savoir pendant toute cette session')}">${esc(s.context || '')}</textarea><span class="help">${t("Claude le lit au début de chaque message de cette session, en plus des contextes de l'organisation et de l'espace.")}</span></div>
+    </div>
+    <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="save">${ico('floppy-disk')} ${t('Enregistrer')}</button></footer>`, { className: 'mid' });
+  $('[data-a=cancel]', el).onclick = close;
+  $('[data-a=save]', el).onclick = async () => {
+    try {
+      await api('PATCH', `/api/sessions/${s.id}`, { title: $('#ss-title', el).value.trim() || s.title, context: $('#ss-context', el).value });
+      close();
+      toast(t('Session enregistrée.'), 'info', 'check-circle');
+    } catch (e) { toast(e.message, 'error'); }
+  };
+  setTimeout(() => $('#ss-context', el).focus(), 60);
 }
 
 // ---------- Organization settings ----------
@@ -1881,7 +2298,7 @@ function secretField({ label, placeholder, isSet, onInput, onClear }) {
 
 function settingsDialog({ tab = 'general', isNew = false } = {}) {
   const o = activeOrg();
-  const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', smartAgents: o.smartAgents !== false, claudeLang: o.claudeLang || '', editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, theme: { ...(o.theme || { preset: 'nebula' }) } };
+  const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', smartAgents: o.smartAgents !== false, claudeLang: o.claudeLang || '', currency: currency(), editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, context: o.context || '', theme: { ...(o.theme || { preset: 'nebula' }) } };
   { const cur = orgSound(o); draft.sound = { ...cur, events: { ...cur.events } }; }
   const secrets = {};
   let saved = false;
@@ -1896,7 +2313,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   $('.dn', shell).textContent = draft.name;
   const { el, close } = dialog(shell, { className: 'wide', onClose: () => { state.draftTheme = null; state.draftSound = null; if (!saved) applyTheme(activeOrg().theme); } });
   const body = $('.settings .body', el), nav = $('.settings-nav', el);
-  const tabs = [['general', t('Général'), 'buildings'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing']];
+  const tabs = [['general', t('Général'), 'buildings'], ['context', t('Contexte'), 'note-pencil'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing']];
   for (const [id, label, icon] of tabs) {
     const b = h(`<button type="button" data-t="${id}">${ico(icon)}<span>${label}</span></button>`);
     b.onclick = () => show(id);
@@ -1914,6 +2331,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
         <div class="field" data-slot="smart"></div>
         <div class="field"><span class="field-label">${t("Langue de l'interface")}</span><div data-slot="uilang"></div><span class="help">${t("S'applique à tout le deck, pas seulement à cette organisation.")}</span></div>
         <div class="field"><span class="field-label">${t('Langue de Claude')}</span><div data-slot="claudelang"></div><span class="help">${t("Claude répond dans cette langue dans les sessions de cette organisation. Indépendant de la langue de l'interface.")}</span></div>
+        <div class="field"><span class="field-label">${t('Monnaie')}</span><div data-slot="currency"></div><span class="help">${t("Les coûts de cette organisation s'affichent dans cette monnaie, au taux du jour.")}</span></div>
         <div class="field"><span class="field-label">${t('Éditeur de code')}</span><div data-slot="editor"></div>
           <input class="field-input" id="og-edtpl" value="${esc(draft.editor.template)}" autocomplete="off" spellcheck="false" aria-label="${t("Lien de l'éditeur de code")}" placeholder="zed://file/{path}:{line}">
           <span class="help" id="og-edhelp"></span></div>
@@ -1921,6 +2339,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
       $('[data-slot=smart]', p).append(toggle({ checked: draft.smartAgents, label: t('Agents optimisés'), sub: t('Claude confie chaque sous-tâche au modèle le moins cher qui la fait bien : Haiku pour chercher et vérifier, Sonnet pour coder, Opus pour concevoir. La qualité ne baisse pas : si un agent échoue, Claude reprend avec un modèle plus fort.'), onChange: v => { draft.smartAgents = v; } }));
       // The interface language is global to the deck: picking one reloads the page.
       $('[data-slot=uilang]', p).replaceWith(dropdown({ value: lang(), options: LANGS.map(l => ({ value: l.id, label: l.name })), label: t("Langue de l'interface"), className: 'full', onChange: v => setLang(v) }));
+      $('[data-slot=currency]', p).replaceWith(dropdown({ value: draft.currency, options: CURRENCIES.map(([c, n]) => ({ value: c, label: `${n} (${c})` })), label: t('Monnaie'), className: 'full', onChange: v => { draft.currency = v; if (!fx.rates[v]) toast(t('Taux de change indisponible pour cette monnaie : les montants restent en dollars.'), 'info', 'currency-circle-dollar'); } }));
       $('[data-slot=claudelang]', p).replaceWith(dropdown({ value: draft.claudeLang, options: CLAUDE_LANGS(), label: t('Langue de Claude'), className: 'full', onChange: v => { draft.claudeLang = v; } }));
       // The code editor that the "Open in editor" buttons target. Only a link is opened: no command runs.
       const edTpl = $('#og-edtpl', p);
@@ -1947,6 +2366,16 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
       $('[data-slot=folder]', p).replaceWith(ff);
       if (o.rootOk === false) ff.paint(false);
       if (isNew) setTimeout(() => { name.focus(); name.select(); }, 80);
+      return p;
+    },
+    context() {
+      const p = h(`<div class="tab-pane">
+        <div class="field"><span class="field-label">${t("Contexte de l'organisation")}</span><textarea class="field-input context-input" id="og-context" rows="12" placeholder="${t('Par exemple : qui vous êtes, vos clients, vos conventions de code, ce que Claude doit toujours savoir…')}"></textarea>
+          <span class="help">${t("Claude le lit au début de chaque message, dans toutes les sessions de tous les espaces de l'organisation. Chaque espace et chaque session peut ajouter le sien.")}</span></div>
+      </div>`);
+      const ta = $('#og-context', p);
+      ta.value = draft.context;
+      ta.oninput = () => { draft.context = ta.value; };
       return p;
     },
     auth() {
@@ -2090,12 +2519,12 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   show(tab);
 
   async function save(closeAfter = true) {
-    const patch = { name: draft.name.trim() || o.name, icon: draft.icon, root: draft.root, auth: draft.auth, configDir: draft.configDir.trim(), smartAgents: draft.smartAgents, claudeLang: draft.claudeLang, editor: draft.editor.kind === 'custom' ? { kind: 'custom', template: draft.editor.template.trim() } : { kind: draft.editor.kind }, theme: draft.theme, sound: draft.sound, ...secrets };
+    const patch = { name: draft.name.trim() || o.name, icon: draft.icon, root: draft.root, auth: draft.auth, configDir: draft.configDir.trim(), smartAgents: draft.smartAgents, claudeLang: draft.claudeLang, currency: draft.currency, context: draft.context, editor: draft.editor.kind === 'custom' ? { kind: 'custom', template: draft.editor.template.trim() } : { kind: draft.editor.kind }, theme: draft.theme, sound: draft.sound, ...secrets };
     const r = await api('PATCH', `/api/orgs/${o.id}`, patch);
     modelLists.delete(o.id);
     upsertOrg(r);
     for (const k of Object.keys(secrets)) delete secrets[k];
-    if (closeAfter) { saved = true; close(); applyTheme(r.theme); renderAll(); toast(t('{name} est enregistrée.', { name: r.name }), 'info', 'check-circle'); }
+    if (closeAfter) { saved = true; close(); applyTheme(r.theme); renderAll(); repaintMoney(); toast(t('{name} est enregistrée.', { name: r.name }), 'info', 'check-circle'); }
   }
   $('[data-a=save]', el).onclick = () => save().catch(e => toast(e.message, 'error'));
   $('[data-a=cancel]', el).onclick = close;
@@ -2124,7 +2553,9 @@ function palette() {
   const actions = [
     { t: t('Nouvelle session'), keys: 'alt+N', ic: ico('plus'), run: () => newSessionDialog() },
     { t: t('Nouvel espace'), ic: ico('squares-four'), run: newBoard },
-    { t: t('Statistiques et dépenses'), keys: 'alt+S', ic: ico('chart-line-up'), run: () => { closeGitView(); closeEditor(); openStats(); } },
+    { t: t('Réglages de « {name} »', { name: board().name }), ic: ico('sliders-horizontal'), run: () => spaceDialog(board()) },
+    ...folderItems(activeOrg()).map(i => ({ t: `${i.label} (${activeOrg().name})`, ic: `<i class="${i.icon}"></i>`, run: i.run })),
+    { t: t('Statistiques et dépenses'), keys: 'alt+S', ic: ico('chart-line-up'), run: () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(); } },
     { t: t('Nouvelle organisation'), ic: ico('plus-circle'), run: createOrg },
     { t: t('Aller à la prochaine session qui attend'), keys: 'mod+J', ic: ico('bell-ringing'), run: () => jumpTo('waiting') },
     { t: t('Réglages de « {name} »', { name: activeOrg().name }), ic: ico('gear-six'), run: () => settingsDialog() },
@@ -2172,18 +2603,18 @@ document.addEventListener('keydown', e => {
   else if (mod && k === 'j') { e.preventDefault(); jumpTo([...state.sessions.values()].some(s => status(s) === 'waiting') ? 'waiting' : 'unread'); }
   else if (mod && k === 'b') { e.preventDefault(); toggleRail(); }
   else if (e.altKey && e.code === 'KeyN') { e.preventDefault(); newSessionDialog(); }
-  else if (e.altKey && e.code === 'KeyS') { e.preventDefault(); closeGitView(); closeEditor(); statsOpen() ? closeStats() : openStats(); }
-  else if (termKey(e)) { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id) && !statsOpen() && !gitOpen() && !editorOpen()) { e.preventDefault(); toggleTerminal(id); } }
+  else if (e.altKey && e.code === 'KeyS') { e.preventDefault(); closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(); }
+  else if (termKey(e)) { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id) && !statsOpen() && !gitOpen() && !editorOpen() && !folderTerminalOpen()) { e.preventDefault(); toggleTerminal(id); } }
   else if (e.altKey && e.code === 'KeyE') { const id = board().panes[orgUi().focus]; if (editorOpen()) { e.preventDefault(); requestClose(); } else if (id && state.sessions.get(id)) { e.preventDefault(); openEditor(id); } }
   else if (e.altKey && e.code === 'KeyG') { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id)?.git) { e.preventDefault(); gitOpen() ? closeGitView() : openGitView(id); } }
   else if (e.altKey && /^Digit[1-9]$/.test(e.code)) { const o = state.orgs[+e.code.slice(5) - 1]; if (o) { e.preventDefault(); switchOrg(o.id); } }
   else if (mod && /^[1-9]$/.test(e.key)) {
     const idx = +e.key - 1;
-    if (idx < board().panes.length) { e.preventDefault(); focusPane(idx); $(`.pane[data-idx="${idx}"] textarea`)?.focus(); }
+    if (idx < board().panes.length) { e.preventDefault(); focusPane(idx); $(`.pane[data-idx="${idx}"] .composer textarea`)?.focus(); }
   }
 });
 
-addEventListener('resize', debounce(() => { if (state.ui && !isDrawerMode()) closeDrawer(); if (state.ui) renderTop(); }, 120));
+addEventListener('resize', debounce(() => { if (state.ui && !isDrawerMode()) closeDrawer(); if (state.ui) { renderTop(); if (state.ui.railWidth) setRailWidth(state.ui.railWidth, false); } }, 120));
 // The stage changes size with the window and with the rail: refit the grid each time.
 new ResizeObserver(debounce(() => { if (state.ui) { renderLayoutPick(); applyGrid(); } }, 60)).observe($('#stage'));
 
@@ -2220,15 +2651,31 @@ async function boot() {
   $('#openPalette').onclick = palette;
   $('#openSettings').onclick = () => settingsDialog();
   $('#orgSwitch').onclick = () => $('#orgSwitch').classList.contains('open') ? closePopover() : openOrgMenu();
-  $('#openStats').onclick = () => { closeGitView(); closeEditor(); statsOpen() ? closeStats() : openStats(); };
-  initTerminal({ h, esc, ico, state, saveUi, motionOn });
+  $('#openStats').onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(); };
+  initTerminal({ h, esc, ico, state, saveUi, motionOn, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closePopover(); } });
+  initRailGrip();
+  // Desktop app: files dropped on the window come with their real path (desktop.js). The pane under the pointer takes them.
+  addEventListener('marcel:drop-paths', e => {
+    const { paths, x, y } = e.detail || {};
+    $$('.pane.drop-files').forEach(p => p.classList.remove('drop-files'));
+    const pane = document.elementFromPoint(x, y)?.closest('.pane[data-sid]') || $('.pane.focused[data-sid]');
+    const ta = pane && $('.composer textarea', pane);
+    if (ta && Array.isArray(paths)) insertRefs(ta, paths.map(String));
+  });
+  addEventListener('marcel:drag-over', e => {
+    const { x, y } = e.detail || {};
+    const pane = document.elementFromPoint(x, y)?.closest('.pane[data-sid]');
+    $$('.pane.drop-files').forEach(p => { if (p !== pane) p.classList.remove('drop-files'); });
+    pane?.classList.add('drop-files');
+  });
+  addEventListener('marcel:drag-leave', () => $$('.pane.drop-files').forEach(p => p.classList.remove('drop-files')));
   // Desktop app: it opens web links and the links of known code editors only.
   addEventListener('marcel:open-refused', e => toast(t("L'app de bureau n'ouvre pas les liens « {scheme} ».", { scheme: String(e.detail?.scheme || '').slice(0, 30) }), 'error'));
-  initGit({ h, esc, ico, api, state, status, toast, popover, segmented, dropdown, visibleSessions: () => [...visibleIds()], beforeView: () => { if (statsOpen()) closeStats(); closeEditor(); closePopover(); } });
-  initEditor({ h, esc, ico, api, state, toast, confirmBox, openGitView, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closePopover(); } });
+  initGit({ h, esc, ico, api, state, status, toast, popover, segmented, dropdown, visibleSessions: () => [...visibleIds()], beforeView: () => { if (statsOpen()) closeStats(); closeEditor(); closeFolderTerminal(); closePopover(); } });
+  initEditor({ h, esc, ico, api, state, toast, confirmBox, openGitView, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeFolderTerminal(); closePopover(); } });
   initStats({
     h, esc, ico, api, state, org, activeOrg, status, saveUi, toast, dialog, dropdown, segmented, md, shortPath, miniTile,
-    money, fmtTok, currency, setCurrency, CURRENCIES, modelName, modelLabel, effortLabel,
+    money, fmtTok, currency, CURRENCIES, modelName, modelLabel, effortLabel,
     openSession: id => openSession(id),
     markStatsButton: on => { $('#openStats').classList.toggle('on', on); $('#openStats').setAttribute('aria-pressed', on); },
   });
@@ -2242,6 +2689,7 @@ async function boot() {
     setTimeout(resolve, 3000);
   });
   await wait(Math.max(0, 1000 - (performance.now() - started)));
+  adoptSessions();
   renderOrgSwitch(); renderTop(); renderRail();
   $('#boot').classList.add('gone');
   setTimeout(() => $('#boot')?.remove(), 700);

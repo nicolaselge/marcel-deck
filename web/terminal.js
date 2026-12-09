@@ -130,6 +130,141 @@ function loadLib() {
   return lib;
 }
 
+// ---------- Tabs: several shells in the same folder ----------
+
+// The first shell of a session or a folder has its id; the others are "<id>~2" … "<id>~8" (the server knows this form).
+const MAX_TABS = 8;
+const baseOf = id => id.replace(/~\d$/, '');
+const tid = (base, n) => n > 1 ? `${base}~${n}` : base;
+const tabsOf = base => { const l = prefs(base).tabs; return Array.isArray(l) && l.length ? l : [1]; };
+const tabOf = base => { const l = tabsOf(base), n = prefs(base).tab; return l.includes(n) ? n : l[0]; };
+/** The terminal of the tab on show. */
+const cur = base => terms.get(tid(base, tabOf(base)));
+let fresh = 0;       // number of the tab just added: it gets the entrance animation
+let fview = null;   // the view of the terminals of an organization or a space: { id, el, card }
+
+/** Puts the shell of the active tab in a dock (of a pane, or of a folder window) and paints the tabs. */
+function plug(base, dock) {
+  const T = entry(tid(base, tabOf(base)));
+  for (const n of tabsOf(base)) {
+    const o = terms.get(tid(base, n));
+    if (o && o !== T && o.dock === dock) { o.dock = null; o.host.remove(); }
+  }
+  T.dock = dock;
+  const view = $('.term-view', dock);
+  if (T.host.parentElement !== view) {
+    view.prepend(T.host);
+    if (x.motionOn()) { T.host.classList.remove('swap'); void T.host.offsetWidth; T.host.classList.add('swap'); }
+  }
+  paintTabs(base, dock);
+  paint(T);
+  return T;
+}
+
+const nameOf = (base, n) => prefs(base).names?.[n] || t('Terminal {n}', { n });
+
+/** The tabs of a dock: a name, a pencil that renames the tab on show, a cross that closes the tab and stops its shell. */
+function paintTabs(base, dock) {
+  const box = $('.term-tabs', dock);
+  if (!box) return;
+  const list = tabsOf(base), on = tabOf(base);
+  box.innerHTML = `<span class="term-tablist" role="tablist">${list.map(n => `<span class="term-tab${n === on ? ' on' : ''}${n === fresh ? ' new' : ''}" data-n="${n}">
+      <button type="button" class="tt-name" role="tab" aria-selected="${n === on}" tabindex="${n === on ? 0 : -1}"><i class="tt-dot"></i><span></span></button>${n === on ? `<button type="button" class="tt-btn" data-a="rename">${x.ico('pencil-simple')}</button>` : ''}<button type="button" class="tt-btn" data-a="close">${x.ico('x')}</button>
+    </span>`).join('')}</span>${list.length < MAX_TABS ? `<button type="button" class="ibtn sm tt-add" data-a="new">${x.ico('plus')}</button>` : ''}`;
+  box.querySelectorAll('.term-tab').forEach((tab, i) => {
+    const n = +tab.dataset.n, name = nameOf(base, n), sel = $('.tt-name', tab);
+    $('span', sel).textContent = name;
+    sel.dataset.tip = name;
+    sel.onclick = () => selectTab(base, n);
+    sel.ondblclick = () => renameTab(base, n, dock);
+    sel.onkeydown = e => {
+      if (e.key === 'F2') { e.preventDefault(); e.stopPropagation(); return renameTab(base, n, dock); }
+      const to = { ArrowRight: list[i + 1], ArrowLeft: list[i - 1], Home: list[0], End: list[list.length - 1] }[e.key];
+      if (to === undefined) return;
+      e.preventDefault(); e.stopPropagation();
+      selectTab(base, to, { focusTab: true });
+    };
+    const ren = $('[data-a=rename]', tab), close = $('[data-a=close]', tab);
+    if (ren) { const l = t('Renommer « {name} »', { name }); ren.setAttribute('aria-label', l); ren.dataset.tip = t('Renommer'); ren.onclick = () => renameTab(base, n, dock); }
+    const l = t('Fermer « {name} »', { name });
+    close.setAttribute('aria-label', l); close.dataset.tip = t("Fermer ce terminal : son shell s'arrête"); close.onclick = () => dropTab(base, n, { kill: true });
+  });
+  const add = $('[data-a=new]', box);
+  if (add) { add.setAttribute('aria-label', t('Nouveau terminal')); add.dataset.tip = t('Nouveau terminal'); add.onclick = () => addTab(base); }
+}
+
+/** The name of a tab becomes a field. Enter or leaving the field saves, Escape cancels. An empty name gives back "Terminal n". */
+function renameTab(base, n, dock) {
+  const tab = dock.querySelector(`.term-tab[data-n="${n}"]`);
+  if (!tab || $('input', tab)) return;
+  const input = x.h(`<input class="tt-input" type="text" maxlength="24" autocomplete="off" spellcheck="false">`);
+  input.value = nameOf(base, n);
+  input.setAttribute('aria-label', t('Nom du terminal'));
+  tab.classList.add('edit');
+  $('.tt-name', tab).after(input);
+  input.focus(); input.select();
+  let done = false;
+  const end = save => {
+    if (done) return; done = true;
+    if (save) {
+      const names = { ...prefs(base).names }, v = input.value.trim().slice(0, 24);
+      if (v && v !== t('Terminal {n}', { n })) names[n] = v; else delete names[n];
+      setPrefs(base, { names });
+    }
+    replug(base, { focus: true });
+  };
+  input.onkeydown = e => {
+    e.stopPropagation();   // the app's shortcuts do not see what is typed here
+    if (e.key === 'Enter') { e.preventDefault(); end(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); end(false); }
+  };
+  input.onblur = () => end(true);
+}
+
+/** Shows the tabs again wherever this session or folder has its terminal on screen. */
+function replug(base, { focus = false, focusTab = false } = {}) {
+  const docks = [...panesOf(base).filter(p => p._term && !p._term.hidden).map(p => p._term), ...(fview?.id === base ? [fview.card] : [])];
+  let T = null;
+  for (const dock of docks) { T = plug(base, dock); start(T); }
+  for (const pane of panesOf(base)) layout(pane);
+  if (!T) return;
+  if (focusTab) docks[docks.length - 1].querySelector('.tt-name[aria-selected=true]')?.focus();
+  else if (focus) { if (T.term) setTimeout(() => T.term.focus(), 0); else T.wantFocus = true; }
+}
+function selectTab(base, n, opts = { focus: true }) {
+  if (!tabsOf(base).includes(n)) return;
+  setPrefs(base, { tab: n });
+  replug(base, opts);
+}
+function addTab(base) {
+  const list = tabsOf(base);
+  if (list.length >= MAX_TABS) return;
+  let n = 1; while (list.includes(n)) n++;
+  setPrefs(base, { tabs: [...list, n], tab: n });
+  fresh = n;
+  replug(base, { focus: true });
+  fresh = 0;
+}
+/** Removes a tab. `kill` also stops its shell on the server (the user closed it here); without it the server already did. */
+function dropTab(base, n, { kill = false } = {}) {
+  const list = tabsOf(base);
+  if (!list.includes(n)) return;
+  const id = tid(base, n), T = terms.get(id);
+  if (kill) wsSend({ type: 'term.kill', sessionId: id });
+  if (T) { T.term?.dispose(); T.host.remove(); terms.delete(id); }
+  const names = { ...prefs(base).names }; delete names[n];
+  if (list.length < 2) {
+    // The only tab: the terminal closes. The next opening starts a new shell.
+    setPrefs(base, { tabs: [1], tab: 1, names: {} });
+    if (isFolderTerm(base)) { if (fview?.id === base) closeFolderTerminal(); }
+    else if (prefs(base).open) setTerminal(base, false);
+    return;
+  }
+  const rest = list.filter(v => v !== n);
+  setPrefs(base, { tabs: rest, tab: tabOf(base) === n ? rest[Math.max(0, list.indexOf(n) - 1)] : tabOf(base), names });
+  replug(base, { focus: kill });
+}
+
 function entry(sid) {
   let T = terms.get(sid);
   if (!T) {
@@ -214,6 +349,8 @@ export function onSocket() {
 
 /** `term.*` messages from the server. */
 export function onTermMessage(m) {
+  // Another window closed this tab: its shell is gone.
+  if (m.type === 'term.gone') { const base = baseOf(String(m.sessionId)); return dropTab(base, +(/~(\d)$/.exec(m.sessionId)?.[1] || 1)); }
   const T = terms.get(m.sessionId);
   if (!T) return;
   if (m.type === 'term.state') {
@@ -221,8 +358,11 @@ export function onTermMessage(m) {
     if (!T.term) return;
     if (m.reset) T.term.reset();
     if (m.replay) T.term.write(m.replay);
-    Object.assign(T, { gen: m.gen, got: m.total, status: m.status, code: m.code, signal: m.signal, shell: m.shell, joined: true });
+    Object.assign(T, { gen: m.gen, got: m.total, status: m.status, code: m.code, signal: m.signal, shell: m.shell, cwd: m.cwd || T.cwd, joined: true });
     if (m.status === 'running' && (m.cols !== T.term.cols || m.rows !== T.term.rows)) wsSend({ type: 'term.resize', sessionId: T.sid, cols: T.term.cols, rows: T.term.rows });
+    paint(T);
+  } else if (m.type === 'term.cwd') {
+    T.cwd = m.cwd;   // the shell moved to another folder
     paint(T);
   } else if (m.type === 'term.output') {
     if (!T.term || !T.joined) return;
@@ -235,12 +375,12 @@ export function onTermMessage(m) {
   }
 }
 
-/** Sessions changed: forget the terminals of the sessions that are gone. */
+/** Sessions changed: forget the terminals of the sessions that are gone. Organization and space terminals stay. */
 export function pruneTerminals() {
   const live = x.state.sessions;
-  for (const [sid, T] of terms) if (!live.has(sid)) { T.term?.dispose(); T.host.remove(); terms.delete(sid); }
+  for (const [sid, T] of terms) if (!live.has(baseOf(sid)) && !isFolderTerm(sid)) { T.term?.dispose(); T.host.remove(); terms.delete(sid); }
   const saved = x.state.ui?.term;
-  if (saved && live.size) for (const sid of Object.keys(saved)) if (!live.has(sid)) delete saved[sid];
+  if (saved && live.size) for (const sid of Object.keys(saved)) if (!live.has(sid) && !isFolderTerm(sid)) delete saved[sid];
 }
 
 // ---------- Dock in the pane ----------
@@ -260,9 +400,9 @@ export function mountTerminal(pane, s) {
     <div class="term-grip" role="separator" aria-orientation="horizontal" tabindex="0"><i></i></div>
     <div class="term-card">
       <header class="term-bar">
-        ${x.ico('terminal-window')}<span class="term-name">${t('Terminal')}</span><span class="term-note"></span>
+        ${x.ico('terminal-window')}<span class="term-tabs"></span><span class="term-note"></span>
         <button type="button" class="ibtn sm" data-a="max" aria-pressed="false"></button>
-        <button type="button" class="ibtn sm" data-a="hide">${x.ico('x')}</button>
+        <button type="button" class="ibtn sm" data-a="hide">${x.ico('caret-down')}</button>
       </header>
       <div class="term-view"><div class="term-over" hidden></div><div class="term-exit" hidden></div></div>
     </div>
@@ -275,7 +415,7 @@ export function mountTerminal(pane, s) {
   hide.setAttribute('aria-label', t('Masquer le terminal'));
   hide.dataset.tip = t('Masquer le terminal'); hide.dataset.kbd = 'alt+T';
   hide.onclick = () => setTerminal(sid, false);
-  $('[data-a=max]', dock).onclick = () => { setPrefs(sid, { max: !prefs(sid).max }); layout(pane); terms.get(sid)?.term?.focus(); };
+  $('[data-a=max]', dock).onclick = () => { setPrefs(sid, { max: !prefs(sid).max }); layout(pane); cur(sid)?.term?.focus(); };
   if (docker) $('.term-note', dock).dataset.tip = t("Ce terminal s'ouvre dans le conteneur Docker, pas sur votre machine.");
 
   // Keys typed in the terminal belong to the shell: the app's shortcuts do not see them
@@ -285,7 +425,7 @@ export function mountTerminal(pane, s) {
     e.stopPropagation();
   });
   // A click on the dock (not on a button) gives the keyboard to the terminal.
-  $('.term-card', dock).addEventListener('click', e => { if (!e.target.closest('button, .xterm')) terms.get(sid)?.term?.focus(); });
+  $('.term-card', dock).addEventListener('click', e => { if (!e.target.closest('button, .xterm')) cur(sid)?.term?.focus(); });
   wireGrip(pane, grip, sid);
 
   $('.pane-body', pane).after(dock);
@@ -308,14 +448,11 @@ function apply(pane) {
   dock.hidden = !open;
   pane.classList.toggle('term-open', open);
   if (open) {
-    const T = entry(sid);
-    T.dock = dock;
-    const view = $('.term-view', dock);
-    if (T.host.parentElement !== view) view.prepend(T.host);
+    plug(sid, dock);
     if (!was && x.motionOn()) { dock.classList.remove('in'); void dock.offsetWidth; dock.classList.add('in'); }
   }
   layout(pane);
-  if (open) start(terms.get(sid));
+  if (open) start(cur(sid));
 }
 
 /** Height of the dock: the saved one, kept inside the pane. A pane too low, or a phone, gives it the whole body. */
@@ -386,6 +523,13 @@ function paint(T) {
   const docker = x.state.info?.runtime === 'docker';
   const shell = T.shell ? T.shell.split(/[\\/]/).pop().replace(/\.exe$/i, '') : '';
   $('.term-note', dock).textContent = [shell, docker ? t('Dans le conteneur Docker') : ''].filter(Boolean).join(' · ');
+  // The folder the shell of this tab is in now: it follows `cd`.
+  const where = $('.term-path bdi', dock), dir = T.cwd || fview?.path || '';
+  if (where && where.textContent !== dir) {
+    const first = !where.textContent;
+    where.textContent = dir; where.parentElement.dataset.tip = dir;
+    if (!first && x.motionOn()) { where.classList.remove('tick'); void where.offsetWidth; where.classList.add('tick'); }
+  }
   const over = $('.term-over', dock), exit = $('.term-exit', dock);
   const msg = {
     loading: `<p class="term-load">${x.ico('circle-notch')}<span>${t('Ouverture du terminal…')}</span></p>`,
@@ -410,7 +554,7 @@ function paint(T) {
 /** Opens or closes the terminal of a session, in every pane that shows it. The choice is saved with the interface state. */
 export function setTerminal(sid, open, { focus = false } = {}) {
   setPrefs(sid, { open: !!open });
-  const T = open ? entry(sid) : terms.get(sid);
+  const T = open ? entry(tid(sid, tabOf(sid))) : cur(sid);
   if (open && focus) { if (T.term) setTimeout(() => T.term.focus(), 0); else T.wantFocus = true; }
   const inside = !open && T?.dock?.contains(document.activeElement);
   for (const pane of panesOf(sid)) {
@@ -421,9 +565,65 @@ export function setTerminal(sid, open, { focus = false } = {}) {
 
 /** The shortcut: opens the terminal, or takes the keyboard to it; closes it when the keyboard is already there. */
 export function toggleTerminal(sid) {
-  const T = terms.get(sid);
+  const T = cur(sid);
   const here = !!prefs(sid).open && !!T?.dock?.isConnected && T.dock.contains(document.activeElement);
   setTerminal(sid, !here, { focus: true });
 }
 
 export const terminalOpen = sid => !!prefs(sid).open;
+
+// ---------- Terminal of an organization or a space ----------
+
+// Id of the shell: "org:<org>" opens in the organization folder, "org:<org>:<space>" in the space folder.
+const isFolderTerm = id => id.startsWith('org:');
+
+/** Opens the terminals of an organization or a space as a view, in place of the panes (like the file editor). The shells keep running when it closes. */
+export function openFolderTerminal(id, { title, path }) {
+  if (fview?.id === id) { cur(id)?.term?.focus(); return; }
+  x.beforeView?.();
+  closeFolderTerminal();
+  const el = x.h(`<section class="edview termview" id="termView">
+      <header class="ed-head">
+        <div class="ed-title"><h1>${t('Terminaux')}</h1><span class="ed-s"></span></div>
+        <div class="ed-tools"><button type="button" class="ibtn" data-a="close" data-kbd="esc">${x.ico('x')}</button></div>
+      </header>
+      <div class="term-card term-stage">
+        <header class="term-bar">${x.ico('terminal-window')}<span class="term-tabs"></span><span class="term-note"></span></header>
+        <div class="term-path"><bdi dir="ltr"></bdi></div>
+        <div class="term-view"><div class="term-over" hidden></div><div class="term-exit" hidden></div></div>
+      </div>
+    </section>`);
+  el.setAttribute('aria-label', t('Terminaux de {name}', { name: title }));
+  $('.ed-s', el).textContent = title;
+  const card = $('.term-card', el), close = $('[data-a=close]', el);
+  close.setAttribute('aria-label', t('Revenir aux sessions'));
+  close.dataset.tip = t('Revenir aux sessions : les shells continuent');
+  close.onclick = () => closeFolderTerminal();
+  // Keys typed in the terminal belong to the shell. Outside it, Escape goes back to the sessions.
+  el.addEventListener('keydown', e => {
+    if (e.target.closest('.term-view')) { if (!(isMac && e.metaKey)) e.stopPropagation(); return; }
+    if (e.key === 'Escape' && !document.querySelector('.scrim, .popover') && !e.target.closest('input')) { e.stopPropagation(); closeFolderTerminal(); }
+  });
+  card.addEventListener('click', e => { if (!e.target.closest('button, input, .xterm')) cur(id)?.term?.focus(); });
+  document.getElementById('app').append(el);
+  document.getElementById('app').classList.add('editor-on');
+  document.getElementById('stage').inert = true;
+  if (x.motionOn()) el.classList.add('in');
+  fview = { id, el, card, path: path || '' };
+  const T = plug(id, card);
+  T.wantFocus = !T.term;
+  start(T);
+  if (T.term) setTimeout(() => T.term.focus(), 30);
+}
+
+/** Closes the view of the folder terminals. Their shells keep running on the server. */
+export function closeFolderTerminal() {
+  const v = fview;
+  if (!v) return;
+  fview = null;
+  for (const n of tabsOf(v.id)) { const T = terms.get(tid(v.id, n)); if (T?.dock === v.card) { T.dock = null; T.host.remove(); } }
+  v.el.remove();
+  document.getElementById('stage').inert = false;
+  document.getElementById('app').classList.remove('editor-on');
+}
+export const folderTerminalOpen = () => !!fview;
