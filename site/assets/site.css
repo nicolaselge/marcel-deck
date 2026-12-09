@@ -173,8 +173,29 @@ html[data-os='mac'] .k-pc, html:not([data-os='mac']) .k-mac { display: none; }
 
 .quick { margin-top: clamp(4rem, 10vw, 8rem); display: grid; gap: 1.25rem; }
 .quick > p { color: var(--muted); max-width: 44em; }
-.quick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin: .75rem 0; }
-.quick-grid h3 { margin-bottom: .75rem; }
+/* Installers of the desktop app: one card per system. The card of the visitor's system comes first and keeps the one accent button. */
+.dl { display: grid; gap: .9rem; margin: .75rem 0 .25rem; container-type: inline-size; }
+.dl-list, .doc-body .dl-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+@container (max-width: 46rem) { .dl-list, .doc-body .dl-list { grid-template-columns: minmax(0, 1fr); } }
+.dl .dl-card { display: grid; grid-template-rows: auto 1fr auto; gap: .85rem; padding: 1.15rem; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in oklab, var(--deck) 82%, transparent); min-width: 0; }
+.dl-h { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; min-width: 0; }
+.dl-h svg { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.dl .dl-h h3 { margin: 0; font-size: 1.05rem; }
+.dl-yours { display: none; margin-left: auto; padding: .2rem .6rem; border-radius: 99px; font-size: .8rem; font-weight: 600; line-height: 1.3; color: var(--accent); background: color-mix(in oklab, var(--accent) 14%, transparent); }
+.dl-card > p { margin: 0; color: var(--muted); font-size: .95rem; }
+.dl-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .6rem; }
+.dl-links .btn { justify-content: flex-start; text-align: left; min-width: 0; }
+.dl-links .btn span { min-width: 0; overflow-wrap: anywhere; line-break: strict; }
+.dl-links .btn small { margin-left: auto; padding-left: .5rem; font-size: .82rem; font-weight: 500; opacity: .8; white-space: nowrap; }
+[data-dl=mac] .dl-card[data-dl=mac], [data-dl=win] .dl-card[data-dl=win], [data-dl=linux] .dl-card[data-dl=linux] { order: -1; border-color: color-mix(in oklab, var(--accent) 60%, var(--line)); background: var(--deck); }
+[data-dl=mac] .dl-card[data-dl=mac] :is(.dl-yours, .dl-h svg), [data-dl=win] .dl-card[data-dl=win] :is(.dl-yours, .dl-h svg), [data-dl=linux] .dl-card[data-dl=linux] :is(.dl-yours, .dl-h svg) { display: inline-block; stroke: var(--accent); }
+[data-dl=mac] .dl-card:not([data-dl=mac]) .btn.accent, [data-dl=win] .dl-card:not([data-dl=win]) .btn.accent, [data-dl=linux] .dl-card:not([data-dl=linux]) .btn.accent { background: transparent; color: var(--text); border-color: var(--line2); box-shadow: none; }
+[data-dl=mac] .dl-card:not([data-dl=mac]) .btn.accent:hover, [data-dl=win] .dl-card:not([data-dl=win]) .btn.accent:hover, [data-dl=linux] .dl-card:not([data-dl=linux]) .btn.accent:hover { background: var(--deck); border-color: var(--accent); }
+[data-dl=mac] .dl-card:not([data-dl=mac]) .btn.accent::after, [data-dl=win] .dl-card:not([data-dl=win]) .btn.accent::after, [data-dl=linux] .dl-card:not([data-dl=linux]) .btn.accent::after { content: none; }
+.dl-meta { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: center; margin: 0; color: var(--muted); font-size: .92rem; }
+.dl-meta a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.dl-other { margin: 0; padding-top: 1.1rem; border-top: 1px solid var(--line); color: var(--muted); display: flex; flex-wrap: wrap; gap: .15rem 1.25rem; align-items: center; }
+.dl-other a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .more, .next span { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; }
 .more { justify-self: start; text-decoration: none; min-height: 2.75rem; }
 .more svg, .next svg { transition: transform .15s; }
@@ -185,7 +206,7 @@ html[data-os='mac'] .k-pc, html:not([data-os='mac']) .k-mac { display: none; }
 .open-list li { display: grid; gap: .5rem; align-content: start; padding-top: 1.1rem; border-top: 1px solid var(--line2); }
 
 @media (max-width: 760px) {
-  .state-list, .open-list, .quick-grid { grid-template-columns: minmax(0, 1fr); }
+  .state-list, .open-list { grid-template-columns: minmax(0, 1fr); }
   .state { grid-template-columns: 6.5rem minmax(0, 1fr); column-gap: 1.1rem; }
   .state .pane { grid-row: 1 / span 2; height: 5.5rem; margin: 0; padding: .9rem; }
   .state h3 { align-self: end; }
@@ -352,11 +373,11 @@ html.theming::view-transition-new(root) { animation: warp .7s cubic-bezier(.2, .
 /* Sections materialize when they come on screen (only when the script runs). */
 .js :is(.states, .play, .feat, .quick, .open, .doc-body section, .next) { opacity: 0; transform: translateY(18px); filter: blur(5px); transition: opacity .7s cubic-bezier(.2, .8, .2, 1), transform .7s cubic-bezier(.2, .8, .2, 1), filter .7s cubic-bezier(.2, .8, .2, 1); }
 .js :is(.states, .play, .feat, .quick, .open, .doc-body section, .next).in { opacity: 1; transform: none; filter: none; }
-.js :is(.state-list, .open-list, .quick-grid) > * { opacity: 0; transform: translateY(14px) scale(.97); transition: opacity .6s cubic-bezier(.2, .8, .2, 1), transform .6s cubic-bezier(.2, .8, .2, 1); }
-.js .in :is(.state-list, .open-list, .quick-grid) > * { opacity: 1; transform: none; }
-.js .in :is(.state-list, .open-list, .quick-grid) > :nth-child(1) { transition-delay: .12s; }
-.js .in :is(.state-list, .open-list, .quick-grid) > :nth-child(2) { transition-delay: .22s; }
-.js .in :is(.state-list, .open-list, .quick-grid) > :nth-child(3) { transition-delay: .32s; }
+.js :is(.state-list, .open-list, .dl-list) > * { opacity: 0; transform: translateY(14px) scale(.97); transition: opacity .6s cubic-bezier(.2, .8, .2, 1), transform .6s cubic-bezier(.2, .8, .2, 1); }
+.js .in :is(.state-list, .open-list, .dl-list) > * { opacity: 1; transform: none; }
+.js .in :is(.state-list, .open-list, .dl-list) > :nth-child(1) { transition-delay: .12s; }
+.js .in :is(.state-list, .open-list, .dl-list) > :nth-child(2) { transition-delay: .22s; }
+.js .in :is(.state-list, .open-list, .dl-list) > :nth-child(3) { transition-delay: .32s; }
 .js .feat .shot { opacity: 0; transform: translateX(2.5rem) scale(.96); transition: opacity .8s cubic-bezier(.2, .8, .2, 1) .1s, transform .9s cubic-bezier(.2, .8, .2, 1) .1s; }
 .js .feat.flip .shot { transform: translateX(-2.5rem) scale(.96); }
 .js .feat.in .shot { opacity: 1; transform: none; }
@@ -417,7 +438,7 @@ tbody tr:hover { background: color-mix(in oklab, var(--accent) 6%, transparent);
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .js :is(.states, .play, .feat, .quick, .open, .doc-body section, .next), .js :is(.state-list, .open-list, .quick-grid) > *, .js .feat .shot, .js .ticks li { opacity: 1 !important; transform: none !important; filter: none !important; }
+  .js :is(.states, .play, .feat, .quick, .open, .doc-body section, .next), .js :is(.state-list, .open-list, .dl-list) > *, .js .feat .shot, .js .ticks li { opacity: 1 !important; transform: none !important; filter: none !important; }
   .js .ticks path { stroke-dashoffset: 0; }
   .js .open-list li { border-top-color: var(--line2); }
   .top::after { display: none; }

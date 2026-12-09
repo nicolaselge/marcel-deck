@@ -58,6 +58,33 @@ const merge = (base, over) => {
 const FR = readContent('fr');
 const EN = merge(FR, readContent('en'));
 
+// ---------- Desktop app installers ----------
+// The download buttons point at the files of the latest published release. The build asks GitHub once (no token, public
+// data). Without an answer (no network, no release yet, SITE_OFFLINE=1) every button opens the release page instead.
+const RELEASES = `${cfg.repo}/releases/latest`;
+const INSTALLERS = [
+  { id: 'macArm', os: 'mac', match: /aarch64\.dmg$/i }, { id: 'macIntel', os: 'mac', match: /(x64|x86_64)\.dmg$/i },
+  { id: 'winExe', os: 'win', match: /setup\.exe$/i },
+  { id: 'appimage', os: 'linux', match: /\.AppImage$/i }, { id: 'deb', os: 'linux', match: /\.deb$/i },
+];
+async function latestRelease() {
+  if (process.env.SITE_OFFLINE && !process.env.SITE_RELEASE_JSON) return null;
+  try {
+    // SITE_RELEASE_JSON: a file with the answer of the API, to build and test the page without a published release.
+    let j;
+    if (process.env.SITE_RELEASE_JSON) j = JSON.parse(fs.readFileSync(process.env.SITE_RELEASE_JSON, 'utf8'));
+    else {
+      const r = await fetch(`https://api.github.com/repos/${new URL(cfg.repo).pathname.slice(1)}/releases/latest`, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
+      if (!r.ok) return null;
+      j = await r.json();
+    }
+    const files = {};
+    for (const i of INSTALLERS) { const a = (j.assets || []).find(a => i.match.test(a.name)); if (a) files[i.id] = { url: a.browser_download_url, size: a.size }; }
+    return Object.keys(files).length ? { version: String(j.tag_name || '').replace(/^v/, ''), files } : null;
+  } catch { return null; }
+}
+const release = await latestRelease();
+
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- Keys ----------
@@ -97,10 +124,31 @@ function block(b, c, lang) {
   if (b.note) return `<p class="note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.2"/></svg><span>${inline(b.note, c)}</span></p>`;
   if (b.shot) return shot(b.shot, b.alt, lang);
   if (b.oskeys) return osToggle(c);
+  if (b.downloads) return downloads(c);
   if (b.table) return `<div class="table"><table><thead><tr>${b.table.head.map(x => `<th scope="col">${inline(x, c)}</th>`).join('')}</tr></thead><tbody>${b.table.rows.map(r => `<tr>${r.map((x, i) => i ? `<td>${inline(x, c)}</td>` : `<th scope="row">${inline(x, c)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   return '';
 }
 const osToggle = c => `<div class="os" role="group" aria-label="${esc(c.site.keyboard.label)}"><span class="os-l">${esc(c.site.keyboard.label)}</span><div class="seg"><button type="button" data-os="mac" aria-pressed="false">${esc(c.site.keyboard.mac)}</button><button type="button" data-os="pc" aria-pressed="false">${esc(c.site.keyboard.pc)}</button></div></div>`;
+
+// The installers of the desktop app, one card per system. The card of the visitor's system comes first (data-dl on <html>).
+const OS_ICON = {
+  mac: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.500" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.500V20"/></svg>',
+  win: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.200 11 5v6.500H4zM13 4.700 20 3.500v8h-7zM4 13.500h7V20l-7-1.200zM13 13.500h7v8L13 20.300z"/></svg>',
+  linux: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="m7.500 9.500 3 2.500-3 2.500M12.500 15h4"/></svg>',
+};
+const DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 19.500h14"/></svg>';
+function downloads(c) {
+  const d = c.site.download;
+  const mb = n => `${Math.round(n / 1048576)} ${d.mb}`;
+  const card = os => {
+    const links = INSTALLERS.filter(i => i.os === os).map((i, n) => {
+      const f = release?.files[i.id];
+      return `<a class="btn ${n ? 'ghost' : 'accent'}" href="${esc(f ? f.url : RELEASES)}"${f ? ' download' : ''}>${DOWN}<span>${esc(d[i.id])}</span>${f ? `<small>${esc(mb(f.size))}</small>` : ''}</a>`;
+    }).join('');
+    return `<li class="dl-card" data-dl="${os}"><div class="dl-h">${OS_ICON[os]}<h3>${esc(d[os])}</h3><span class="dl-yours">${esc(d.yours)}</span></div><p>${inline(d[os + 'Need'], c)}</p><div class="dl-links">${links}</div></li>`;
+  };
+  return `<div class="dl"><ul class="dl-list">${['mac', 'win', 'linux'].map(card).join('')}</ul><p class="dl-meta">${release ? `<span>${esc(d.version.replace('{v}', release.version))}</span>` : ''}<a href="${RELEASES}">${esc(d.all)}</a></p></div>`;
+}
 
 // ---------- Page parts ----------
 const LOGO = `<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a68bff"/><stop offset="1" stop-color="#67e4ff"/></linearGradient></defs><ellipse cx="16" cy="16" rx="14" ry="5.6" fill="none" stroke="url(#lg)" stroke-width="1.6" transform="rotate(-28 16 16)"/><circle cx="16" cy="16" r="4.6" fill="url(#lg)"/></svg>`;
@@ -134,7 +182,7 @@ ${LANGS.map(l => `<link rel="alternate" hreflang="${l.tag}" href="${url(l.id, pa
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="../assets/fonts/instrument-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../assets/site.css">
-<script>(function(){var d=document.documentElement,o=null;try{o=localStorage.getItem('marcel.os')}catch(e){}if(o!=='mac'&&o!=='pc'){var p=String((navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||navigator.userAgent||'').toLowerCase();o=/mac|iphone|ipad|ipod/.test(p)?'mac':'pc'}d.setAttribute('data-os',o);d.className='js';var T=window.MARCEL_THEMES=${JSON.stringify(Object.fromEntries(Object.entries(THEMES).map(([k, t]) => [k, { dark: t.dark, amb: t.amb, v: t.v }])))},h=null;try{h=localStorage.getItem('marcel.theme')}catch(e){}if(!T[h])h='nebula';d.setAttribute('data-theme',h);d.setAttribute('data-amb',T[h].amb);if(h!=='nebula'){for(var k in T[h].v)d.style.setProperty('--'+k,T[h].v[k]);d.style.colorScheme=T[h].dark?'dark':'light'}})()</script>
+<script>(function(){var d=document.documentElement,o=null;try{o=localStorage.getItem('marcel.os')}catch(e){}if(o!=='mac'&&o!=='pc'){var p=String((navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||navigator.userAgent||'').toLowerCase();o=/mac|iphone|ipad|ipod/.test(p)?'mac':'pc'}d.setAttribute('data-os',o);var u=String(navigator.userAgent||'').toLowerCase();d.setAttribute('data-dl',/android|iphone|ipad|ipod/.test(u)?'none':/mac/.test(u)?'mac':/win/.test(u)?'win':/linux|x11|cros/.test(u)?'linux':'none');d.className='js';var T=window.MARCEL_THEMES=${JSON.stringify(Object.fromEntries(Object.entries(THEMES).map(([k, t]) => [k, { dark: t.dark, amb: t.amb, v: t.v }])))},h=null;try{h=localStorage.getItem('marcel.theme')}catch(e){}if(!T[h])h='nebula';d.setAttribute('data-theme',h);d.setAttribute('data-amb',T[h].amb);if(h!=='nebula'){for(var k in T[h].v)d.style.setProperty('--'+k,T[h].v[k]);d.style.colorScheme=T[h].dark?'dark':'light'}})()</script>
 </head>`;
 }
 
@@ -190,9 +238,16 @@ function home(c, lang) {
   <div class="hero-text">
     <h1>${inline(h.hero.headline, c)}</h1>
     <p class="lead">${inline(h.hero.lead, c)}</p>
-    <div class="cta"><a class="btn accent" href="install.html">${esc(h.hero.install)}</a><a class="btn ghost" href="${cfg.repo}">${ICON.code}<span>${esc(h.hero.source)}</span></a></div>
+    <div class="cta"><a class="btn accent" href="#download">${DOWN}<span>${esc(h.hero.install)}</span></a><a class="btn ghost" href="${cfg.repo}">${ICON.code}<span>${esc(h.hero.source)}</span></a></div>
   </div>
   ${shot('main', h.hero.shotAlt, lang, true)}
+</section>
+<section class="quick" id="download">
+  <h2>${inline(h.download.title, c)}</h2>
+  <p>${inline(h.download.text, c)}</p>
+  ${downloads(c)}
+  <a class="more" href="install.html#desktop"><span>${esc(h.download.guide)}</span>${ICON.arrow}</a>
+  <p class="dl-other">${inline(h.download.other, c)} <a href="install.html#docker">${esc(h.download.docker)}</a> <a href="install.html#native">${esc(h.download.native)}</a></p>
 </section>
 <section class="states">
   <h2>${inline(h.states.title, c)}</h2>
@@ -201,16 +256,6 @@ function home(c, lang) {
 </section>
 ${play(c, lang)}
 ${feats}
-<section class="quick" id="quick">
-  <h2>${inline(h.quick.title, c)}</h2>
-  <p>${inline(h.quick.text, c)}</p>
-  <div class="quick-grid">
-    <div><h3>${esc(h.quick.docker)}</h3>${codeBlock('git clone {repo}.git\ncd marcel-deck && cp .env.example .env\ndocker compose up -d', c)}</div>
-    <div><h3>${esc(h.quick.native)}</h3>${codeBlock('git clone {repo}.git\ncd marcel-deck\n./start-native.sh', c)}</div>
-  </div>
-  <p>${inline(h.quick.then, c)}</p>
-  <a class="more" href="install.html"><span>${esc(h.quick.more)}</span>${ICON.arrow}</a>
-</section>
 <section class="open">
   <h2>${inline(h.open.title, c)}</h2>
   <ul class="open-list">${h.open.items.map(i => `<li><h3>${inline(i.name, c)}</h3><p>${inline(i.text, c)}</p></li>`).join('')}</ul>
