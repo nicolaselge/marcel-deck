@@ -22,7 +22,7 @@
       "macNeed": "macOS 11 或更高版本。",
       "winNeed": "Windows 10 或 11，64 位。",
       "linuxNeed": "较新的 64 位发行版，例如 Ubuntu 22.04。",
-      "macArm": "搭载 Apple Silicon 的 Mac", "macIntel": "搭载 Intel 的 Mac", "winExe": "Windows 安装包", "appimage": "AppImage", "deb": ".deb 软件包",
+      "macArm": "搭载 Apple Silicon 的 Mac", "macIntel": "搭载 Intel 的 Mac", "winExe": "Windows 安装包", "deb": ".deb 软件包", "rpm": ".rpm 软件包",
       "yours": "你的系统", "version": "版本 {v}", "all": "所有版本", "mb": "MB"
     }
   },
@@ -129,10 +129,10 @@
             "按安装程序的提示操作，然后从“开始”菜单打开 Marcel Deck。"
           ] },
           { "p": "**Linux**" },
-          { "p": "使用 AppImage 文件时，先让它可执行，再运行它：" },
-          { "code": "chmod +x Marcel.Deck_*.AppImage\n./Marcel.Deck_*.AppImage" },
           { "p": "使用 `.deb` 软件包（Debian、Ubuntu）：" },
           { "code": "sudo apt install ./Marcel.Deck_*.deb" },
+          { "p": "使用 `.rpm` 软件包（Fedora、RHEL）：" },
+          { "code": "sudo dnf install ./Marcel.Deck-*.rpm" },
           { "h": "3. 连接你的 Claude 账户" },
           { "p": "Marcel Deck 需要 Claude 订阅或 Anthropic API 密钥。" },
           { "ul": [

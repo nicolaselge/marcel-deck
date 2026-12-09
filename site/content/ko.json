@@ -22,7 +22,7 @@
       "macNeed": "macOS 11 이상.",
       "winNeed": "Windows 10 또는 11, 64비트.",
       "linuxNeed": "최신 64비트 배포판, 예: Ubuntu 22.04.",
-      "macArm": "Apple Silicon Mac", "macIntel": "Intel Mac", "winExe": "Windows 설치 프로그램", "appimage": "AppImage", "deb": ".deb 패키지",
+      "macArm": "Apple Silicon Mac", "macIntel": "Intel Mac", "winExe": "Windows 설치 프로그램", "deb": ".deb 패키지", "rpm": ".rpm 패키지",
       "yours": "사용 중인 시스템", "version": "버전 {v}", "all": "모든 버전", "mb": "MB"
     }
   },
@@ -129,10 +129,10 @@
             "설치 프로그램의 안내를 따른 뒤 시작 메뉴에서 Marcel Deck을 엽니다."
           ] },
           { "p": "**Linux**" },
-          { "p": "AppImage 파일을 쓰는 경우, 실행 권한을 준 뒤 실행합니다." },
-          { "code": "chmod +x Marcel.Deck_*.AppImage\n./Marcel.Deck_*.AppImage" },
           { "p": "`.deb` 패키지를 쓰는 경우(Debian, Ubuntu):" },
           { "code": "sudo apt install ./Marcel.Deck_*.deb" },
+          { "p": "`.rpm` 패키지를 쓰는 경우(Fedora, RHEL):" },
+          { "code": "sudo dnf install ./Marcel.Deck-*.rpm" },
           { "h": "3. Claude 계정 연결" },
           { "p": "덱을 쓰려면 Claude 구독 또는 Anthropic API 키가 필요합니다." },
           { "ul": [

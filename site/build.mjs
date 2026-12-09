@@ -65,7 +65,7 @@ const RELEASES = `${cfg.repo}/releases/latest`;
 const INSTALLERS = [
   { id: 'macArm', os: 'mac', match: /aarch64\.dmg$/i }, { id: 'macIntel', os: 'mac', match: /(x64|x86_64)\.dmg$/i },
   { id: 'winExe', os: 'win', match: /setup\.exe$/i },
-  { id: 'appimage', os: 'linux', match: /\.AppImage$/i }, { id: 'deb', os: 'linux', match: /\.deb$/i },
+  { id: 'deb', os: 'linux', match: /\.deb$/i }, { id: 'rpm', os: 'linux', match: /\.rpm$/i },
 ];
 async function latestRelease() {
   if (process.env.SITE_OFFLINE && !process.env.SITE_RELEASE_JSON) return null;
