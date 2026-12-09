@@ -23,15 +23,25 @@ Marcel Deck is an independent project. It is not affiliated with Anthropic. "Cla
 
 ## Install
 
-You need Docker, or Node.js 22 with Claude Code. The desktop app (preview) contains both Node.js and Claude Code. The code is the same in the three modes.
+The simplest way is the **desktop app**: [download it](https://github.com/nicolaselge/marcel-deck/releases/latest) for macOS, Windows or Linux and open it. It contains the deck, Node.js and Claude Code. You can also run Marcel Deck as a local server, with or without Docker. The code is the same in the three modes.
 
-| | Without Docker (native) | With Docker | Desktop app |
-|---|---|---|---|
-| Claude Code tools | All the tools of your machine | The tools of the Linux image | All the tools of your machine |
-| Sign-in with a Claude account | Automatic (the login of `claude`) | A `claude setup-token` token | Automatic (the login of `claude`) |
-| MCP servers of `~/.claude.json` | Yes | No (use `.mcp.json` in the project) | Yes |
-| Isolation from your machine | No | Yes | No |
-| To install first | Node.js 22, git and Claude Code | Docker | Git |
+| | Desktop app | Without Docker (native) | With Docker |
+| --- | --- | --- | --- |
+| Claude Code tools | All the tools of your machine | All the tools of your machine | The tools of the Linux image |
+| Sign-in with a Claude account | The login of `claude`, or `/login` in the deck terminal | Automatic (the login of `claude`) | A `claude setup-token` token |
+| MCP servers of `~/.claude.json` | Yes | Yes | No (use `.mcp.json` in the project) |
+| Isolation from your machine | No | No | Yes |
+| To install first | Nothing | Node.js 22, git and Claude Code | Docker |
+
+### Desktop app (preview)
+
+1. Download the installer for your system from the [latest release](https://github.com/nicolaselge/marcel-deck/releases/latest): `.dmg` (macOS, Apple Silicon or Intel), `-setup.exe` (Windows), `.AppImage` or `.deb` (Linux).
+2. Install it and open it. The app is not signed yet, so the system warns on the first start:
+   - macOS: open System Settings > Privacy & Security, then click "Open Anyway".
+   - Windows: on the SmartScreen screen, click "More info", then "Run anyway".
+3. Connect Claude. If Claude Code is already logged in on this machine, there is nothing to do. If not, create a session, open its terminal (Alt+T), type `claude`, then `/login`. With an API key, paste it in the settings of the organisation.
+
+When you close the window, the app stays behind its tray icon and the sessions keep running. The app uses the same data folder as the native mode (`~/.marcel-deck`): run only one of the two at a time. It does not update itself: install the new version over the old one. To build it from the code, see [desktop/README.md](desktop/README.md).
 
 ### With Docker
 
@@ -70,19 +80,6 @@ The deck looks for your projects in `~/Documents`. Set `WORKSPACE` to use anothe
 
 Then open http://localhost:3737.
 
-### Desktop app (preview)
-
-The desktop app runs the same server in its own window, on macOS, Windows and Linux. It contains Node.js, the server and Claude Code (about 700 MB). It is not signed yet and it does not update itself: for now, you build it from the code. You need Node.js 22 or newer, Rust and the [Tauri system dependencies](https://tauri.app/start/prerequisites/).
-
-```bash
-git clone https://github.com/nicolaselge/marcel-deck.git
-cd marcel-deck/desktop
-npm install
-npm run build
-```
-
-The installers are in `desktop/src-tauri/target/release/bundle/`. When you close the window, the app stays behind its tray icon and the sessions keep running. The app uses the same data folder as the native mode (`~/.marcel-deck`): run only one of the two at a time. See [desktop/README.md](desktop/README.md).
-
 The [installation guide](https://nicolaselge.github.io/marcel-deck/en/install.html) has the details: update, removal, Linux user id, several organisations with Docker.
 
 ## Keyboard shortcuts
@@ -120,9 +117,9 @@ To report a vulnerability, read [SECURITY.md](SECURITY.md).
 ## Current limits
 
 - No images or files in messages yet.
-- The tools of the Claude desktop app (built-in browser, computer control, artifacts) are not available.
+- Claude in Chrome works in a session when the extension is installed (not with Docker: a container has no Chrome). The other tools of the Claude desktop app (built-in browser, computer control, artifacts) are not available.
 - With Docker, every projects folder must be under `PROJECTS_DIR`. The terminal of a session opens in the container.
-- The desktop app is a preview: it is not signed, it does not update itself, and only the macOS build (Apple Silicon) has been run. The Windows and Linux builds are not tested yet.
+- The desktop app is a preview: it is not signed and it does not update itself. Only the macOS build (Apple Silicon) has been run by hand; the Intel, Windows and Linux installers come from the CI and have had less testing. Reports are welcome.
 - The native mode is tested on macOS. Linux and Windows use the same code, but they have had less testing. Reports are welcome.
 
 ## Repository layout

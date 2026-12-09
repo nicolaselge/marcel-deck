@@ -6,6 +6,10 @@ on:
   push:
     branches: [main]
     paths: ['site/**', 'web/lang/**', '.github/workflows/pages.yml']
+  # The download buttons point at the files of the latest release of the desktop app, read at build time.
+  # A daily build picks up a new release (a run on a release tag could not deploy: Pages accepts the main branch only).
+  schedule:
+    - cron: '17 4 * * *'
   workflow_dispatch:
 
 permissions:

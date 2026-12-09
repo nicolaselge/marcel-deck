@@ -357,6 +357,8 @@ async function runTurn(s, text) {
       systemPrompt: { type: 'preset', preset: 'claude_code', ...(append ? { append } : {}) },
       ...(smart ? { agents: DECK_AGENTS } : {}),
       settingSources: ['user', 'project', 'local'],
+      // Claude in Chrome: the CLI leaves its browser tools off unless asked. A container has no Chrome to reach.
+      ...(RUNTIME === 'docker' ? {} : { extraArgs: { chrome: null } }),
       stderr: line => process.stderr.write(`[${s.id.slice(0, 8)}] ${line}`),
     },
   });

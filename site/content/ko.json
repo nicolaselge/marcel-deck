@@ -16,14 +16,22 @@
       "independent": "Marcel Deck은 독립 프로젝트이며 Anthropic과 제휴 관계가 없습니다. “Claude”와 “Claude Code”는 Anthropic의 상표입니다.",
       "local": "이 사이트는 쿠키도 방문자 통계도 사용하지 않습니다."
     },
-    "keys": { "ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "enter": "Enter", "esc": "Esc" }
+    "keys": { "ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "enter": "Enter", "esc": "Esc" },
+    "download": {
+      "mac": "macOS", "win": "Windows", "linux": "Linux",
+      "macNeed": "macOS 11 이상.",
+      "winNeed": "Windows 10 또는 11, 64비트.",
+      "linuxNeed": "최신 64비트 배포판, 예: Ubuntu 22.04.",
+      "macArm": "Apple Silicon Mac", "macIntel": "Intel Mac", "winExe": "Windows 설치 프로그램", "appimage": "AppImage", "deb": ".deb 패키지",
+      "yours": "사용 중인 시스템", "version": "버전 {v}", "all": "모든 버전", "mb": "MB"
+    }
   },
   "home": {
     "title": "Marcel Deck: Claude Code를 위한 관제실",
     "hero": {
       "headline": "모든 Claude Code 세션을 한 화면에서",
       "lead": "Marcel Deck은 여러 세션을 동시에 실행하고 프로젝트별, 조직별로 정리합니다. 어떤 세션이 작업 중인지, 어떤 세션이 응답을 기다리는지, 어떤 세션이 끝났는지 바로 알 수 있습니다.",
-      "install": "Marcel Deck 설치",
+      "install": "앱 다운로드",
       "source": "소스 코드 보기",
       "shotAlt": "세션 네 개가 한 레이아웃에 열려 있는 Marcel Deck 화면. 왼쪽에 세션 목록이 있습니다."
     },
@@ -76,13 +84,13 @@
         "points": ["10개 언어로 제공되는 인터페이스", "Claude 응답 언어를 따로 설정 가능", "사용 중인 키보드의 키로 표시되는 단축키"]
       }
     ],
-    "quick": {
-      "title": "명령 세 개로 설치",
-      "text": "Docker, 또는 Node.js 22와 Claude Code가 필요합니다. 덱은 사용자의 컴퓨터에서 실행되며 `localhost` 주소에서만 요청을 받습니다.",
-      "docker": "Docker 사용",
-      "native": "Docker 없이",
-      "then": "그다음 브라우저에서 `http://localhost:3737` 주소를 엽니다.",
-      "more": "설치 가이드 읽기"
+    "download": {
+      "title": "데스크톱 앱 다운로드",
+      "text": "앱에는 덱, Node.js, Claude Code가 모두 들어 있습니다. 다른 애플리케이션처럼 설치하면 됩니다. 앱은 사용자의 컴퓨터에서 실행되며 제3자 서버로 아무것도 보내지 않습니다.",
+      "guide": "설치 가이드 읽기",
+      "other": "브라우저에서 쓰는 서버가 더 좋으신가요?",
+      "docker": "Docker로 설치",
+      "native": "Docker 없이 설치"
     },
     "open": {
       "title": "자유 소프트웨어, 로컬 실행, 추적 없음",
@@ -95,23 +103,79 @@
   },
   "install": {
     "title": "설치",
-    "lead": "Marcel Deck은 세 가지 방법으로 설치할 수 있습니다. Docker를 쓰거나, 컴퓨터에 직접 설치하거나, 데스크톱 앱으로 설치합니다. 코드는 같습니다. 사용하는 도구에 맞게 선택하세요.",
+    "lead": "가장 쉬운 방법은 데스크톱 앱입니다. 다운로드해서 열기만 하면 됩니다. Marcel Deck은 Docker를 쓰거나 쓰지 않고 로컬 서버로도 설치할 수 있습니다.",
     "sections": [
       {
+        "id": "desktop",
+        "title": "데스크톱 앱 설치",
+        "blocks": [
+          { "p": "데스크톱 앱은 macOS, Windows, Linux용으로 제공됩니다. 덱, Node.js, Claude Code가 들어 있어 시작할 때 다른 것을 설치할 필요가 없습니다." },
+          { "h": "1. 설치 프로그램 다운로드" },
+          { "downloads": true },
+          { "note": "이 앱은 미리보기 버전이며 아직 서명되지 않았습니다. 처음 실행하면 시스템이 경고를 표시합니다. 아래 단계에서 경고를 허용하는 방법을 설명합니다." },
+          { "h": "2. 앱 설치" },
+          { "p": "**macOS**" },
+          { "ol": [
+            "`.dmg` 파일을 엽니다.",
+            "Marcel Deck을 응용 프로그램 폴더로 드래그합니다.",
+            "Marcel Deck을 엽니다. macOS가 첫 실행을 거부합니다.",
+            "시스템 설정을 열고 “개인정보 보호 및 보안”으로 이동합니다.",
+            "페이지 아래쪽의 “그래도 열기”를 클릭한 뒤 확인합니다."
+          ] },
+          { "p": "**Windows**" },
+          { "ol": [
+            "`.exe` 파일을 엽니다.",
+            "SmartScreen이 파란색 화면을 표시하면 “추가 정보”를 클릭한 뒤 “실행”을 클릭합니다.",
+            "설치 프로그램의 안내를 따른 뒤 시작 메뉴에서 Marcel Deck을 엽니다."
+          ] },
+          { "p": "**Linux**" },
+          { "p": "AppImage 파일을 쓰는 경우, 실행 권한을 준 뒤 실행합니다." },
+          { "code": "chmod +x Marcel.Deck_*.AppImage\n./Marcel.Deck_*.AppImage" },
+          { "p": "`.deb` 패키지를 쓰는 경우(Debian, Ubuntu):" },
+          { "code": "sudo apt install ./Marcel.Deck_*.deb" },
+          { "h": "3. Claude 계정 연결" },
+          { "p": "덱을 쓰려면 Claude 구독 또는 Anthropic API 키가 필요합니다." },
+          { "ul": [
+            "**이 컴퓨터에서 Claude Code에 이미 로그인한 경우**: 할 일이 없습니다. 덱이 이 로그인을 사용합니다.",
+            "**Claude 구독이 있는 경우**: 세션을 만들고 [[alt+T]] 키로 세션의 터미널을 연 뒤 `claude` 명령을 입력하고 `/login` 명령을 입력하세요. 브라우저에서 단계를 따르세요.",
+            "**API 키가 있는 경우**: 설정을 열고 조직을 선택한 뒤 “연결”에 키를 붙여 넣으세요."
+          ] },
+          { "h": "4. 첫 세션 시작" },
+          { "ol": [
+            "“새 세션”을 클릭합니다.",
+            "프로젝트 폴더를 선택합니다. 기본적으로 덱은 `~/Documents` 폴더에서 프로젝트를 찾습니다.",
+            "Claude에게 요청할 내용을 쓰고 Enter 키로 확인합니다."
+          ] },
+          { "p": "다른 프로젝트 폴더를 쓰려면 조직 설정을 여세요. 설정 페이지에서 각 설정을 설명합니다." },
+          { "h": "알아 둘 점" },
+          { "ul": [
+            "**창 닫기**: 앱은 메뉴 막대나 알림 영역의 아이콘으로 남아 계속 실행됩니다. 세션은 계속됩니다.",
+            "**종료**: 앱이 서버와 모든 세션을 중지합니다.",
+            "**데이터**: 앱은 Docker 없이 쓰는 모드와 같은 `~/.marcel-deck` 폴더를 사용합니다. 한 번에 둘 중 하나만 실행할 수 있습니다.",
+            "**로그**: `~/.marcel-deck/logs/desktop.log` 파일입니다.",
+            "**Git**: 프로젝트의 브랜치와 변경 사항을 보려면 git을 설치하세요.",
+            "**Chrome**: Claude in Chrome 확장 프로그램이 있으면 Claude가 세션에서 사용자의 브라우저를 쓸 수 있습니다."
+          ] },
+          { "h": "소스 코드에서 앱 빌드" },
+          { "p": "Node.js 22 이상, Rust, Tauri의 시스템 종속성이 필요합니다. 빌드가 끝나면 설치 프로그램은 `desktop/src-tauri/target/release/bundle/` 폴더에 있습니다." },
+          { "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build" }
+        ]
+      },
+      {
         "id": "choose",
-        "title": "모드 선택",
+        "title": "다른 설치 방법",
         "blocks": [
           { "table": {
-            "head": ["", "Docker 없이(네이티브)", "Docker 사용", "데스크톱 앱"],
+            "head": ["", "데스크톱 앱", "Docker 없이(네이티브)", "Docker 사용"],
             "rows": [
-              ["Claude Code가 쓸 수 있는 도구", "컴퓨터에 있는 모든 도구", "Linux 이미지에 포함된 도구", "컴퓨터에 있는 모든 도구"],
-              ["Claude 계정으로 연결", "자동: `claude` 명령의 로그인 사용", "`claude setup-token` 명령으로 만든 토큰", "자동: `claude` 명령의 로그인 사용"],
-              ["`~/.claude.json` 파일의 MCP 서버", "사용 가능", "사용 불가: 프로젝트의 `.mcp.json` 파일을 사용", "사용 가능"],
-              ["컴퓨터와의 격리", "없음", "있음", "없음"],
-              ["먼저 설치할 것", "Node.js 22, git, Claude Code", "Docker", "Git"]
+              ["Claude Code가 쓸 수 있는 도구", "컴퓨터에 있는 모든 도구", "컴퓨터에 있는 모든 도구", "Linux 이미지에 포함된 도구"],
+              ["Claude 계정으로 연결", "`claude` 명령의 로그인, 또는 덱 터미널에서 `/login`", "자동: `claude` 명령의 로그인 사용", "`claude setup-token` 명령으로 만든 토큰"],
+              ["`~/.claude.json` 파일의 MCP 서버", "사용 가능", "사용 가능", "사용 불가: 프로젝트의 `.mcp.json` 파일을 사용"],
+              ["컴퓨터와의 격리", "없음", "없음", "있음"],
+              ["먼저 설치할 것", "없음", "Node.js 22, git, Claude Code", "Docker"]
             ]
           } },
-          { "p": "네이티브 모드에서는 모든 도구를 그대로 쓸 수 있습니다. Docker 모드는 덱을 격리하므로, Claude는 프로젝트와 `~/.claude` 폴더만 볼 수 있습니다. 데스크톱 앱은 별도의 창에서 실행되는 네이티브 모드입니다. Node.js와 Claude Code가 들어 있습니다." }
+          { "p": "데스크톱 앱과 Docker 없이 쓰는 모드에서는 모든 도구를 그대로 쓸 수 있습니다. Docker 모드는 덱을 격리하므로, Claude는 프로젝트와 `~/.claude` 폴더만 볼 수 있습니다. Docker를 쓰든 쓰지 않든 덱은 브라우저에서 엽니다." }
         ]
       },
       {
@@ -153,27 +217,10 @@
         ]
       },
       {
-        "id": "desktop",
-        "title": "데스크톱 앱 설치",
-        "blocks": [
-          { "p": "데스크톱 앱은 macOS, Windows, Linux용으로 제공됩니다. Node.js, 서버, Claude Code가 들어 있어 크기는 약 700MB입니다." },
-          { "note": "이 앱은 미리보기 버전입니다. 아직 서명되지 않았고 자동으로 업데이트되지 않습니다. 지금은 소스 코드에서 직접 빌드해야 합니다." },
-          { "p": "Node.js 22 이상, Rust, Tauri의 시스템 종속성이 필요합니다." },
-          { "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build" },
-          { "p": "설치 프로그램은 `desktop/src-tauri/target/release/bundle/` 폴더에 만들어집니다." },
-          { "ul": [
-            "**창 닫기**: 앱은 메뉴 막대나 알림 영역의 아이콘으로 남아 계속 실행됩니다. 세션은 계속됩니다.",
-            "**종료**: 앱이 서버와 모든 세션을 중지합니다.",
-            "**데이터**: 앱은 네이티브 모드와 같은 `~/.marcel-deck` 폴더를 사용합니다. 한 번에 둘 중 하나만 실행할 수 있습니다.",
-            "**로그**: `~/.marcel-deck/logs/desktop.log` 파일입니다."
-          ] },
-          { "p": "처음 실행하면 macOS가 서명되지 않은 앱을 차단합니다. 앱을 마우스 오른쪽 버튼으로 클릭한 뒤 “열기”를 선택하세요. Windows는 SmartScreen 경고를 표시합니다." }
-        ]
-      },
-      {
         "id": "update",
         "title": "업데이트",
         "blocks": [
+          { "p": "데스크톱 앱: 이 페이지에서 새 설치 프로그램을 다운로드한 뒤 이전 버전 위에 설치하세요." },
           { "p": "Docker를 사용하는 경우:" },
           { "code": "docker compose pull\ndocker compose up -d" },
           { "p": "Docker 없이 사용하는 경우에는 코드를 가져온 뒤 덱을 다시 실행합니다." },
@@ -185,6 +232,7 @@
         "id": "remove",
         "title": "제거",
         "blocks": [
+          { "p": "데스크톱 앱: 앱을 종료한 뒤 다른 애플리케이션처럼 삭제하세요. 아무것도 남기지 않으려면 데이터 폴더(`~/.marcel-deck`)도 삭제하세요." },
           { "p": "Docker를 사용하는 경우, 다음 명령은 컨테이너를 중지하고 데이터를 삭제합니다." },
           { "code": "docker compose down --volumes" },
           { "p": "Docker 없이 사용하는 경우에는 덱을 중지한 뒤 프로젝트 폴더와 데이터 폴더(`~/.marcel-deck`)를 삭제하세요." },
