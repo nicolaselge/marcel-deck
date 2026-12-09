@@ -1,5 +1,6 @@
 # Builds the desktop app (desktop/) for macOS, Windows and Linux, and attaches the installers to a DRAFT release.
 # Runs only on a version tag (v*) or by hand. Publish the draft yourself after a look at the files.
+# A tag whose release is already published builds nothing.
 #
 # The builds are NOT signed:
 # - macOS: ad-hoc signature. Users must allow the app once (right-click > Open, or Privacy & Security > Open Anyway).
@@ -11,6 +12,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Build one target only: a word of its name (Linux, Windows, Intel, Silicon). Empty: all.'
+        required: false
+        default: ''
 
 permissions:
   contents: write   # create the draft release and upload the installers
@@ -41,41 +47,63 @@ jobs:
           - name: Linux
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
-            bundles: appimage,deb
+            # No AppImage: linuxdeploy runs ldd on every binary of the bundle and stops on the embedded ones (Node.js, Claude Code).
+            bundles: deb,rpm
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    env:
+      # A manual run may ask for one target: the other jobs start and skip every step.
+      WANTED: ${{ inputs.only == '' || contains(matrix.name, inputs.only) }}
     steps:
+      # A release published by hand creates its tag, and the tag starts this workflow again: the installers are already there.
+      - name: Skip when the release of this tag is already published
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null)" = "false" ]; then
+            echo "WANTED=false" >> "$GITHUB_ENV"
+          fi
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        if: env.WANTED == 'true'
 
       - name: Linux build dependencies
-        if: startsWith(matrix.os, 'ubuntu')
+        if: env.WANTED == 'true' && startsWith(matrix.os, 'ubuntu')
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        if: env.WANTED == 'true'
         with:
           node-version: 22
 
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca   # stable
+        if: env.WANTED == 'true'
         with:
           targets: ${{ matrix.target }}
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0   # v2
+        if: env.WANTED == 'true'
         with:
           workspaces: desktop/src-tauri -> target
           key: ${{ matrix.target }}
 
       - name: Install the Tauri CLI
+        if: env.WANTED == 'true'
         working-directory: desktop
         run: npm ci
 
       # Node.js binary (checked against SHASUMS256.txt), server/ with the dependencies of the target, web/.
       - name: Prepare the bundle content
+        if: env.WANTED == 'true'
         working-directory: desktop
         run: node scripts/prepare.mjs --target ${{ matrix.target }}
 
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5   # v0
+        if: env.WANTED == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # --- macOS signing and notarization (off). Needs an Apple Developer ID certificate. ---

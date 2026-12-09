@@ -82,3 +82,5 @@ The app then checks the latest GitHub release at start and from the tray menu. T
 ## Release
 
 `.github/workflows/desktop.yml` builds macOS (Apple Silicon and Intel), Windows (x64) and Linux (x64, Ubuntu 22.04) on a `v*` tag or by hand, and attaches the installers to a draft release.
+
+After you publish the draft release, the website picks up the new installers at its next build: once a day, or at once when you run the `Website` workflow by hand. The download buttons of the site read the latest published release (`site/build.mjs`); until a release exists, they open the release page.

@@ -16,14 +16,22 @@
       "independent": "Marcel Deck is een onafhankelijk project. Het is niet gelieerd aan Anthropic. “Claude” en “Claude Code” zijn merken van Anthropic.",
       "local": "Deze site gebruikt geen cookies en geen bezoekersstatistieken."
     },
-    "keys": { "ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "enter": "Enter", "esc": "Esc" }
+    "keys": { "ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "enter": "Enter", "esc": "Esc" },
+    "download": {
+      "mac": "macOS", "win": "Windows", "linux": "Linux",
+      "macNeed": "macOS 11 of nieuwer.",
+      "winNeed": "Windows 10 of 11, 64-bits.",
+      "linuxNeed": "Recente 64-bits distributie, bijvoorbeeld Ubuntu 22.04.",
+      "macArm": "Mac met Apple Silicon", "macIntel": "Mac met Intel", "winExe": "Windows-installatieprogramma", "deb": ".deb-pakket", "rpm": ".rpm-pakket",
+      "yours": "Jouw systeem", "version": "Versie {v}", "all": "Alle versies", "mb": "MB"
+    }
   },
   "home": {
     "title": "Marcel Deck: een controlekamer voor Claude Code",
     "hero": {
       "headline": "Al je Claude Code-sessies op één scherm",
       "lead": "Marcel Deck start meerdere sessies tegelijk en ordent ze per project en per organisatie. Je ziet meteen welke sessie bezig is, welke op je antwoord wacht en welke klaar is.",
-      "install": "Marcel Deck installeren",
+      "install": "App downloaden",
       "source": "Broncode bekijken",
       "shotAlt": "Marcel Deck met vier sessies in een indeling van vier panelen. Links staat de lijst met sessies."
     },
@@ -76,13 +84,13 @@
         "points": ["Interface in 10 talen", "Taal van Claude apart in te stellen", "Sneltoetsen met de toetsen van je eigen toetsenbord"]
       }
     ],
-    "quick": {
-      "title": "Installeren in drie opdrachten",
-      "text": "Je hebt Docker nodig, of Node.js 22 en Claude Code. Het deck draait op je eigen machine en luistert alleen op `localhost`.",
-      "docker": "Met Docker",
-      "native": "Zonder Docker",
-      "then": "Open daarna `http://localhost:3737` in je browser.",
-      "more": "Installatiegids lezen"
+    "download": {
+      "title": "Download de desktop-app",
+      "text": "De app bevat alles: het deck, Node.js en Claude Code. Je installeert hem zoals elke andere app. Hij draait op je eigen machine en er gaat niets naar een server van derden.",
+      "guide": "Installatiegids lezen",
+      "other": "Liever een server in de browser?",
+      "docker": "Installeren met Docker",
+      "native": "Installeren zonder Docker"
     },
     "open": {
       "title": "Vrij, lokaal en zonder tracking",
@@ -95,23 +103,79 @@
   },
   "install": {
     "title": "Installatie",
-    "lead": "Je kunt Marcel Deck op drie manieren installeren: met Docker, direct op je machine of als desktop-app. De code is dezelfde. Kies wat bij je tools past.",
+    "lead": "De desktop-app is het eenvoudigst: je downloadt hem en je opent hem. Je kunt Marcel Deck ook als lokale server installeren, met of zonder Docker.",
     "sections": [
       {
+        "id": "desktop",
+        "title": "De desktop-app installeren",
+        "blocks": [
+          { "p": "De desktop-app is er voor macOS, Windows en Linux. De app bevat het deck, Node.js en Claude Code: je hoeft niets anders te installeren om te beginnen." },
+          { "h": "1. Download het installatieprogramma" },
+          { "downloads": true },
+          { "note": "De app is een previewversie en is nog niet ondertekend. Bij de eerste start toont je systeem een waarschuwing. De stappen hieronder leggen uit hoe je die accepteert." },
+          { "h": "2. Installeer de app" },
+          { "p": "**macOS**" },
+          { "ol": [
+            "Open het `.dmg`-bestand.",
+            "Sleep Marcel Deck naar de map Apps.",
+            "Open Marcel Deck. macOS weigert de eerste start.",
+            "Open Systeeminstellingen en dan “Privacy en beveiliging”.",
+            "Klik onderaan de pagina op “Open toch” en bevestig."
+          ] },
+          { "p": "**Windows**" },
+          { "ol": [
+            "Open het `.exe`-bestand.",
+            "Als SmartScreen een blauw scherm toont, klik je op “Meer informatie” en dan op “Toch uitvoeren”.",
+            "Volg het installatieprogramma en open Marcel Deck daarna via het menu Start."
+          ] },
+          { "p": "**Linux**" },
+          { "p": "Met het `.deb`-pakket (Debian, Ubuntu):" },
+          { "code": "sudo apt install ./Marcel.Deck_*.deb" },
+          { "p": "Met het `.rpm`-pakket (Fedora, RHEL):" },
+          { "code": "sudo dnf install ./Marcel.Deck-*.rpm" },
+          { "h": "3. Verbind je Claude-account" },
+          { "p": "Het deck heeft een Claude-abonnement of een API-sleutel van Anthropic nodig." },
+          { "ul": [
+            "**Claude Code is op deze machine al aangemeld**: je hoeft niets te doen. Het deck gebruikt die login.",
+            "**Je hebt een Claude-abonnement**: maak een sessie, open de terminal ervan met [[alt+T]], typ `claude` en daarna `/login`. Volg de stappen in de browser.",
+            "**Je hebt een API-sleutel**: open de instellingen, kies de organisatie en plak de sleutel bij “Verbinding”."
+          ] },
+          { "h": "4. Start je eerste sessie" },
+          { "ol": [
+            "Klik op “Nieuw”.",
+            "Kies een projectmap. Standaard zoekt het deck je projecten in `~/Documents`.",
+            "Schrijf je vraag aan Claude en bevestig met de Enter-toets."
+          ] },
+          { "p": "Open de instellingen van de organisatie om een andere projectenmap te gebruiken. De pagina Configuratie beschrijft elke instelling." },
+          { "h": "Goed om te weten" },
+          { "ul": [
+            "**Het venster sluiten**: de app blijft actief achter zijn pictogram, in de menubalk of in het systeemvak. De sessies lopen door.",
+            "**Afsluiten**: de app stopt de server en alle sessies.",
+            "**Gegevens**: de app gebruikt de map `~/.marcel-deck`, net als de modus zonder Docker. Er draait er maar één van de twee tegelijk.",
+            "**Logboek**: `~/.marcel-deck/logs/desktop.log`.",
+            "**Git**: installeer git om de branches en de wijzigingen van je projecten te zien.",
+            "**Chrome**: met de extensie Claude in Chrome kan Claude je browser gebruiken vanuit een sessie."
+          ] },
+          { "h": "De app bouwen vanuit de code" },
+          { "p": "Je hebt Node.js 22 of nieuwer, Rust en de systeemafhankelijkheden van Tauri nodig. De installatieprogramma's staan daarna in `desktop/src-tauri/target/release/bundle/`." },
+          { "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build" }
+        ]
+      },
+      {
         "id": "choose",
-        "title": "Een modus kiezen",
+        "title": "De andere manieren om te installeren",
         "blocks": [
           { "table": {
-            "head": ["", "Zonder Docker (native)", "Met Docker", "Desktop-app"],
+            "head": ["", "Desktop-app", "Zonder Docker (native)", "Met Docker"],
             "rows": [
-              ["Tools van Claude Code", "Alle tools van je machine", "De tools van de Linux-image", "Alle tools van je machine"],
-              ["Verbinding via Claude-account", "Automatisch: die van `claude`", "Een token van `claude setup-token`", "Automatisch: die van `claude`"],
-              ["MCP-servers uit `~/.claude.json`", "Ja", "Nee: gebruik `.mcp.json` in het project", "Ja"],
-              ["Isolatie van je machine", "Nee", "Ja", "Nee"],
-              ["Eerst installeren", "Node.js 22, git en Claude Code", "Docker", "Git"]
+              ["Tools van Claude Code", "Alle tools van je machine", "Alle tools van je machine", "De tools van de Linux-image"],
+              ["Verbinding via Claude-account", "Die van `claude`, of `/login` in de terminal van het deck", "Automatisch: die van `claude`", "Een token van `claude setup-token`"],
+              ["MCP-servers uit `~/.claude.json`", "Ja", "Ja", "Nee: gebruik `.mcp.json` in het project"],
+              ["Isolatie van je machine", "Nee", "Nee", "Ja"],
+              ["Eerst installeren", "Niets", "Node.js 22, git en Claude Code", "Docker"]
             ]
           } },
-          { "p": "De native modus houdt al je tools beschikbaar. De Docker-modus isoleert het deck: Claude ziet alleen je projecten en je map `~/.claude`. De desktop-app is de native modus in een eigen venster: de app bevat Node.js en Claude Code." }
+          { "p": "De desktop-app en de modus zonder Docker houden al je tools beschikbaar. De Docker-modus isoleert het deck: Claude ziet alleen je projecten en je map `~/.claude`. Met of zonder Docker open je het deck in je browser." }
         ]
       },
       {
@@ -153,27 +217,10 @@
         ]
       },
       {
-        "id": "desktop",
-        "title": "De desktop-app installeren",
-        "blocks": [
-          { "p": "De desktop-app is er voor macOS, Windows en Linux. De app bevat Node.js, de server en Claude Code: hij is ongeveer 700 MB groot." },
-          { "note": "De app is een previewversie. Hij is nog niet ondertekend en werkt zichzelf niet bij. Voorlopig bouw je hem zelf vanuit de code." },
-          { "p": "Je hebt Node.js 22 of nieuwer, Rust en de systeemafhankelijkheden van Tauri nodig." },
-          { "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build" },
-          { "p": "De installatieprogramma's staan in `desktop/src-tauri/target/release/bundle/`." },
-          { "ul": [
-            "**Het venster sluiten**: de app blijft actief achter zijn pictogram, in de menubalk of in het systeemvak. De sessies lopen door.",
-            "**Afsluiten**: de app stopt de server en alle sessies.",
-            "**Gegevens**: de app gebruikt de map `~/.marcel-deck`, net als de native modus. Er draait er maar één van de twee tegelijk.",
-            "**Logboek**: `~/.marcel-deck/logs/desktop.log`."
-          ] },
-          { "p": "Bij de eerste start blokkeert macOS een app die niet is ondertekend. Klik met de rechtermuisknop op de app en kies “Open”. Windows toont een SmartScreen-waarschuwing." }
-        ]
-      },
-      {
         "id": "update",
         "title": "Bijwerken",
         "blocks": [
+          { "p": "Desktop-app: download het nieuwe installatieprogramma op deze pagina en installeer het over de oude versie heen." },
           { "p": "Met Docker:" },
           { "code": "docker compose pull\ndocker compose up -d" },
           { "p": "Haal zonder Docker de code op en start het deck daarna opnieuw:" },
@@ -185,6 +232,7 @@
         "id": "remove",
         "title": "Verwijderen",
         "blocks": [
+          { "p": "Desktop-app: sluit de app af en verwijder hem zoals elke andere app. Verwijder ook de gegevensmap `~/.marcel-deck` als je niets wilt bewaren." },
           { "p": "Met Docker stopt deze opdracht de container en verwijdert de gegevens ervan:" },
           { "code": "docker compose down --volumes" },
           { "p": "Stop zonder Docker het deck en verwijder daarna de projectmap van Marcel Deck en de gegevensmap `~/.marcel-deck`." },
