@@ -1,5 +1,6 @@
 # Builds the desktop app (desktop/) for macOS, Windows and Linux, and attaches the installers to a DRAFT release.
 # Runs only on a version tag (v*) or by hand. Publish the draft yourself after a look at the files.
+# A tag whose release is already published builds nothing.
 #
 # The builds are NOT signed:
 # - macOS: ad-hoc signature. Users must allow the app once (right-click > Open, or Privacy & Security > Open Anyway).
@@ -54,6 +55,17 @@ jobs:
       # A manual run may ask for one target: the other jobs start and skip every step.
       WANTED: ${{ inputs.only == '' || contains(matrix.name, inputs.only) }}
     steps:
+      # A release published by hand creates its tag, and the tag starts this workflow again: the installers are already there.
+      - name: Skip when the release of this tag is already published
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null)" = "false" ]; then
+            echo "WANTED=false" >> "$GITHUB_ENV"
+          fi
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
         if: env.WANTED == 'true'
 
