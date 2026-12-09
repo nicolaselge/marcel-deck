@@ -3,6 +3,8 @@
 // Messages ride on the deck's WebSocket (`term.*`). Output goes only to the sockets that opened the terminal.
 
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { userError } from './git.mjs';
 
 // Native module (prebuilt binaries, no compiler). When it is missing or does not load, the server still runs
@@ -112,9 +114,31 @@ function state(t, since, gen) {
 // The shell gets the server's environment, without the deck's own settings: a dev server started
 // in the terminal must not take PORT or HOST from the deck.
 const DECK_VARS = ['PORT', 'HOST', 'DATA_DIR', 'PUBLIC_DIR', 'DECK_RUNTIME', 'ALLOWED_HOSTS'];
+/**
+ * The folder of the Claude Code binary that comes with the Agent SDK, or null.
+ * It goes at the end of the terminal's PATH: `claude` then works in the terminal (to log in, for example) on a machine
+ * where Claude Code was never installed, and the user's own `claude` still wins.
+ */
+let bundledClaude;
+function bundledClaudeDir() {
+  if (bundledClaude !== undefined) return bundledClaude;
+  bundledClaude = null;
+  try {
+    const scope = path.join(path.dirname(fileURLToPath(import.meta.url)), 'node_modules', '@anthropic-ai');
+    const exe = process.platform === 'win32' ? 'claude.exe' : 'claude';
+    for (const name of fs.readdirSync(scope)) {
+      if (name.startsWith('claude-agent-sdk-') && fs.existsSync(path.join(scope, name, exe))) { bundledClaude = path.join(scope, name); break; }
+    }
+  } catch { /* no bundled binary */ }
+  return bundledClaude;
+}
+
 function shellEnv() {
   const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' };
   for (const k of DECK_VARS) delete env[k];
+  const dir = bundledClaudeDir();
+  const key = Object.keys(env).find(k => k.toUpperCase() === 'PATH') || 'PATH';
+  if (dir && !String(env[key] || '').split(path.delimiter).includes(dir)) env[key] = [env[key], dir].filter(Boolean).join(path.delimiter);
   return env;
 }
 

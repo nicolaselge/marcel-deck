@@ -32,6 +32,23 @@
       "shift": "Maj",
       "enter": "Entrée",
       "esc": "Échap"
+    },
+    "download": {
+      "mac": "macOS",
+      "win": "Windows",
+      "linux": "Linux",
+      "macNeed": "macOS 11 ou plus récent.",
+      "winNeed": "Windows 10 ou 11, 64 bits.",
+      "linuxNeed": "Distribution 64 bits récente, par exemple Ubuntu 22.04.",
+      "macArm": "Mac Apple Silicon",
+      "macIntel": "Mac Intel",
+      "winExe": "Installeur Windows",
+      "deb": "Paquet .deb",
+      "rpm": "Paquet .rpm",
+      "yours": "Votre système",
+      "version": "Version {v}",
+      "all": "Toutes les versions",
+      "mb": "Mo"
     }
   },
   "home": {
@@ -39,7 +56,7 @@
     "hero": {
       "headline": "Toutes vos sessions Claude Code sur un seul écran",
       "lead": "Marcel Deck lance plusieurs sessions en parallèle et les range par projet et par organisation. Vous voyez tout de suite quelle session travaille, laquelle attend votre réponse et laquelle a terminé.",
-      "install": "Installer Marcel Deck",
+      "install": "Télécharger l'app",
       "source": "Voir le code source",
       "shotAlt": "Marcel Deck avec quatre sessions ouvertes dans une grille. La liste des sessions est à gauche."
     },
@@ -124,13 +141,13 @@
         ]
       }
     ],
-    "quick": {
-      "title": "Installez-le en trois commandes",
-      "text": "Il vous faut Docker, ou bien Node.js 22 et Claude Code. Le deck tourne sur votre machine et écoute seulement sur `localhost`.",
-      "docker": "Avec Docker",
-      "native": "Sans Docker",
-      "then": "Ouvrez ensuite `http://localhost:3737` dans votre navigateur.",
-      "more": "Lire le guide d'installation"
+    "download": {
+      "title": "Téléchargez l'app de bureau",
+      "text": "L'app contient tout : le deck, Node.js et Claude Code. Vous l'installez comme une autre application. Elle tourne sur votre machine et rien ne part vers un serveur tiers.",
+      "guide": "Lire le guide d'installation",
+      "other": "Vous préférez un serveur dans le navigateur ?",
+      "docker": "Installer avec Docker",
+      "native": "Installer sans Docker"
     },
     "open": {
       "title": "Libre, local et sans mouchard",
@@ -152,56 +169,162 @@
   },
   "install": {
     "title": "Installation",
-    "lead": "Marcel Deck s'installe de trois façons : avec Docker, directement sur la machine, ou comme app de bureau. Le code est le même. Choisissez selon vos outils.",
+    "lead": "Le plus simple est l'app de bureau : vous la téléchargez et vous l'ouvrez. Marcel Deck s'installe aussi comme un serveur local, avec ou sans Docker.",
     "sections": [
       {
+        "id": "desktop",
+        "title": "Installer l'app de bureau",
+        "blocks": [
+          {
+            "p": "L'app de bureau existe pour macOS, Windows et Linux. Elle contient le deck, Node.js et Claude Code : vous n'installez rien d'autre pour commencer."
+          },
+          {
+            "h": "1. Téléchargez l'installeur"
+          },
+          {
+            "downloads": true
+          },
+          {
+            "note": "L'app est en aperçu et elle n'est pas encore signée. Au premier lancement, votre système affiche un avertissement. Les étapes ci-dessous expliquent comment l'accepter."
+          },
+          {
+            "h": "2. Installez l'app"
+          },
+          {
+            "p": "**macOS**"
+          },
+          {
+            "ol": [
+              "Ouvrez le fichier `.dmg`.",
+              "Glissez Marcel Deck dans le dossier Applications.",
+              "Ouvrez Marcel Deck. macOS refuse le premier lancement.",
+              "Ouvrez Réglages Système, puis « Confidentialité et sécurité ».",
+              "Cliquez sur « Ouvrir quand même » en bas de la page, puis confirmez."
+            ]
+          },
+          {
+            "p": "**Windows**"
+          },
+          {
+            "ol": [
+              "Ouvrez le fichier `.exe`.",
+              "Si SmartScreen affiche un écran bleu, cliquez sur « Informations complémentaires », puis sur « Exécuter quand même ».",
+              "Suivez l'installeur, puis ouvrez Marcel Deck depuis le menu Démarrer."
+            ]
+          },
+          {
+            "p": "**Linux**"
+          },
+          {
+            "p": "Avec le paquet `.deb` (Debian, Ubuntu) :"
+          },
+          {
+            "code": "sudo apt install ./Marcel.Deck_*.deb"
+          },
+          {
+            "p": "Avec le paquet `.rpm` (Fedora, RHEL) :"
+          },
+          {
+            "code": "sudo dnf install ./Marcel.Deck-*.rpm"
+          },
+          {
+            "h": "3. Connectez votre compte Claude"
+          },
+          {
+            "p": "Le deck a besoin d'un abonnement Claude ou d'une clé API Anthropic."
+          },
+          {
+            "ul": [
+              "**Claude Code est déjà connecté sur cette machine** : vous n'avez rien à faire. Le deck utilise cette connexion.",
+              "**Vous avez un abonnement Claude** : créez une session, ouvrez son terminal avec [[alt+T]], tapez `claude`, puis `/login`. Suivez les étapes dans le navigateur.",
+              "**Vous avez une clé API** : ouvrez les réglages, choisissez l'organisation, puis collez la clé dans « Connexion »."
+            ]
+          },
+          {
+            "h": "4. Lancez votre première session"
+          },
+          {
+            "ol": [
+              "Cliquez sur « Nouvelle ».",
+              "Choisissez un dossier de projet. Par défaut, le deck cherche vos projets dans `~/Documents`.",
+              "Écrivez votre demande à Claude, puis validez avec la touche Entrée."
+            ]
+          },
+          {
+            "p": "Pour utiliser un autre dossier de projets, ouvrez les réglages de l'organisation. La page Configuration décrit chaque réglage."
+          },
+          {
+            "h": "À savoir"
+          },
+          {
+            "ul": [
+              "**Fermer la fenêtre** : l'app reste derrière son icône, dans la barre de menus ou la zone de notification. Les sessions continuent.",
+              "**Quitter** : l'app arrête le serveur et toutes les sessions.",
+              "**Données** : l'app utilise le dossier `~/.marcel-deck`, comme le mode sans Docker. Un seul des deux tourne à la fois.",
+              "**Journal** : `~/.marcel-deck/logs/desktop.log`.",
+              "**Git** : installez git pour voir les branches et les changements de vos projets.",
+              "**Chrome** : avec l'extension Claude in Chrome, Claude peut utiliser votre navigateur depuis une session."
+            ]
+          },
+          {
+            "h": "Construire l'app à partir du code"
+          },
+          {
+            "p": "Il vous faut Node.js 22 ou plus récent, Rust et les dépendances système de Tauri. Les installeurs sont ensuite dans `desktop/src-tauri/target/release/bundle/`."
+          },
+          {
+            "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build"
+          }
+        ]
+      },
+      {
         "id": "choose",
-        "title": "Choisir un mode",
+        "title": "Les autres façons d'installer",
         "blocks": [
           {
             "table": {
               "head": [
                 "",
+                "App de bureau",
                 "Sans Docker (natif)",
-                "Avec Docker",
-                "App de bureau"
+                "Avec Docker"
               ],
               "rows": [
                 [
                   "Outils de Claude Code",
                   "Tous les outils de votre machine",
-                  "Les outils de l'image Linux",
-                  "Tous les outils de votre machine"
+                  "Tous les outils de votre machine",
+                  "Les outils de l'image Linux"
                 ],
                 [
                   "Connexion par compte Claude",
+                  "Celle de `claude`, ou `/login` dans le terminal du deck",
                   "Automatique : celle de `claude`",
-                  "Un jeton `claude setup-token`",
-                  "Automatique : celle de `claude`"
+                  "Un jeton `claude setup-token`"
                 ],
                 [
                   "Serveurs MCP de `~/.claude.json`",
                   "Oui",
-                  "Non : utilisez `.mcp.json` dans le projet",
-                  "Oui"
+                  "Oui",
+                  "Non : utilisez `.mcp.json` dans le projet"
                 ],
                 [
                   "Isolation de votre machine",
                   "Non",
-                  "Oui",
-                  "Non"
+                  "Non",
+                  "Oui"
                 ],
                 [
                   "À installer avant",
+                  "Rien",
                   "Node.js 22, git et Claude Code",
-                  "Docker",
-                  "Git"
+                  "Docker"
                 ]
               ]
             }
           },
           {
-            "p": "Le mode natif garde tous vos outils. Le mode Docker isole le deck : Claude voit seulement vos projets et votre dossier `~/.claude`. L'app de bureau est le mode natif dans sa propre fenêtre : elle contient Node.js et Claude Code."
+            "p": "L'app de bureau et le mode sans Docker gardent tous vos outils. Le mode Docker isole le deck : Claude voit seulement vos projets et votre dossier `~/.claude`. Avec Docker ou sans Docker, vous ouvrez le deck dans votre navigateur."
           }
         ]
       },
@@ -284,41 +407,12 @@
         ]
       },
       {
-        "id": "desktop",
-        "title": "Installer l'app de bureau",
-        "blocks": [
-          {
-            "p": "L'app de bureau existe pour macOS, Windows et Linux. Elle contient Node.js, le serveur et Claude Code : elle pèse environ 700 Mo."
-          },
-          {
-            "note": "L'app est en aperçu. Elle n'est pas encore signée et elle ne se met pas à jour seule. Pour le moment, vous la construisez à partir du code."
-          },
-          {
-            "p": "Il vous faut Node.js 22 ou plus récent, Rust et les dépendances système de Tauri."
-          },
-          {
-            "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build"
-          },
-          {
-            "p": "Les installeurs sont dans `desktop/src-tauri/target/release/bundle/`."
-          },
-          {
-            "ul": [
-              "**Fermer la fenêtre** : l'app reste derrière son icône, dans la barre de menus ou la zone de notification. Les sessions continuent.",
-              "**Quitter** : l'app arrête le serveur et toutes les sessions.",
-              "**Données** : l'app utilise le dossier `~/.marcel-deck`, comme le mode natif. Un seul des deux tourne à la fois.",
-              "**Journal** : `~/.marcel-deck/logs/desktop.log`."
-            ]
-          },
-          {
-            "p": "Au premier lancement, macOS bloque une app non signée. Faites un clic droit sur l'app, puis choisissez « Ouvrir ». Windows affiche un avertissement SmartScreen."
-          }
-        ]
-      },
-      {
         "id": "update",
         "title": "Mettre à jour",
         "blocks": [
+          {
+            "p": "App de bureau : téléchargez le nouvel installeur sur cette page, puis installez-le par-dessus l'ancienne version."
+          },
           {
             "p": "Avec Docker :"
           },
@@ -340,6 +434,9 @@
         "id": "remove",
         "title": "Désinstaller",
         "blocks": [
+          {
+            "p": "App de bureau : quittez l'app, puis supprimez-la comme une autre application. Supprimez aussi le dossier de données `~/.marcel-deck` si vous ne voulez rien garder."
+          },
           {
             "p": "Avec Docker, cette commande arrête le conteneur et supprime ses données :"
           },
