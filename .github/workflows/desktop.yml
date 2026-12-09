@@ -48,40 +48,49 @@ jobs:
             target: x86_64-unknown-linux-gnu
             bundles: deb,appimage   # the .deb first: it is uploaded even when the AppImage step fails
     name: ${{ matrix.name }}
-    if: ${{ inputs.only == '' || contains(matrix.name, inputs.only) }}
     runs-on: ${{ matrix.os }}
+    env:
+      # A manual run may ask for one target: the other jobs start and skip every step.
+      WANTED: ${{ inputs.only == '' || contains(matrix.name, inputs.only) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        if: env.WANTED == 'true'
 
       - name: Linux build dependencies
-        if: startsWith(matrix.os, 'ubuntu')
+        if: env.WANTED == 'true' && startsWith(matrix.os, 'ubuntu')
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        if: env.WANTED == 'true'
         with:
           node-version: 22
 
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca   # stable
+        if: env.WANTED == 'true'
         with:
           targets: ${{ matrix.target }}
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0   # v2
+        if: env.WANTED == 'true'
         with:
           workspaces: desktop/src-tauri -> target
           key: ${{ matrix.target }}
 
       - name: Install the Tauri CLI
+        if: env.WANTED == 'true'
         working-directory: desktop
         run: npm ci
 
       # Node.js binary (checked against SHASUMS256.txt), server/ with the dependencies of the target, web/.
       - name: Prepare the bundle content
+        if: env.WANTED == 'true'
         working-directory: desktop
         run: node scripts/prepare.mjs --target ${{ matrix.target }}
 
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5   # v0
+        if: env.WANTED == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # AppImage: linuxdeploy's own `strip` is too old for the binaries the bundle embeds (Node.js, Claude Code).
