@@ -60,8 +60,8 @@
         "id": "orgs",
         "title": "Eén organisatie per werkterrein",
         "text": "Scheid zakelijk werk, privéprojecten en klantopdrachten. Elke organisatie heeft een eigen projectenmap, verbinding, thema en eigen sessies.",
-        "points": ["Claude-account, token van een ander account of API-sleutel", "6 thema's en een eigen accentkleur", "Een ander meldingsgeluid per organisatie"],
-        "shotAlt": "De instellingen van een organisatie, tabblad Thema, met zes thema's en vier achtergronden."
+        "points": ["Claude-account, token van een ander account of API-sleutel", "12 thema's en een eigen accentkleur", "Een ander meldingsgeluid per organisatie"],
+        "shotAlt": "De instellingen van een organisatie, tabblad Thema, met twaalf thema's en tien achtergronden."
       },
       {
         "id": "git",
@@ -318,7 +318,7 @@
         "blocks": [
           { "p": "In het tabblad Thema past het deck elke keuze meteen toe. Met “Annuleren” ga je terug naar het vorige thema." },
           { "ul": [
-            "6 thema's: Nevel, Aurora, Synthwave, Magma, Grafiet en Porselein (licht).",
+            "12 thema's: 8 donkere (Nevel, Aurora, Synthwave, Magma, Grafiet, Diepzee, Bos, Middernacht) en 4 lichte (Porselein, Zand, Munt, Lavendel).",
             "Een eigen accentkleur.",
             "4 achtergronden: sterren, raster, stippen of effen.",
             "Volledige of rustige animaties. Het deck volgt ook de systeeminstelling “Verminder beweging”."

@@ -60,8 +60,8 @@
         "id": "orgs",
         "title": "Uma organização por área de trabalho",
         "text": "Separe o trabalho profissional, os projetos pessoais e as tarefas de um cliente. Cada organização tem sua pasta de projetos, sua conexão, seu tema e suas sessões.",
-        "points": ["Conta Claude, token de outra conta ou chave de API", "6 temas e uma cor de destaque à sua escolha", "Um som de alerta diferente por organização"],
-        "shotAlt": "As configurações de uma organização, aba Tema, com seis temas e quatro fundos."
+        "points": ["Conta Claude, token de outra conta ou chave de API", "12 temas e uma cor de destaque à sua escolha", "Um som de alerta diferente por organização"],
+        "shotAlt": "As configurações de uma organização, aba Tema, com doze temas e dez fundos."
       },
       {
         "id": "git",
@@ -318,7 +318,7 @@
         "blocks": [
           { "p": "Na aba Tema, o deck aplica cada escolha na hora. “Cancelar” volta ao tema anterior." },
           { "ul": [
-            "6 temas: Nebulosa, Aurora, Synthwave, Magma, Grafite e Porcelana (claro).",
+            "12 temas: 8 escuros (Nebulosa, Aurora, Synthwave, Magma, Grafite, Abismo, Floresta, Meia-noite) e 4 claros (Porcelana, Areia, Menta, Lavanda).",
             "Uma cor de destaque à sua escolha.",
             "4 fundos: Estrelas, Grade, Pontos ou Sóbrio.",
             "Animações: Completas ou Suaves. O deck também segue a configuração “Reduzir movimento” do sistema."

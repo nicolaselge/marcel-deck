@@ -47,6 +47,14 @@ html[data-amb=dots] body {
     radial-gradient(color-mix(in oklab, var(--text) 8%, transparent) 1px, transparent 1px) 0 0 / 22px 22px,
     var(--bg);
 }
+/* Paper grain: a still noise over the glows. The same grey works on a dark and on a light theme. */
+html[data-amb=grain] body {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .55 -.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 220px 220px,
+    radial-gradient(1100px 700px at 88% -12%, color-mix(in oklab, var(--glow1) 55%, transparent), transparent 62%),
+    radial-gradient(900px 640px at -8% 112%, color-mix(in oklab, var(--glow2) 45%, transparent), transparent 62%),
+    var(--bg);
+}
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 input, textarea { caret-color: var(--accent); outline: none; }
@@ -538,6 +546,16 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { o
 .browser-list .ph { color: var(--accent); }
 .browser-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 8px; border-top: 1px solid var(--line); }
 
+/* A choice among many (backgrounds): buttons that wrap, the chosen one takes the accent. */
+.choice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.choice-grid button { display: flex; align-items: center; gap: 8px; min-width: 0; height: 40px; padding: 0 12px; border-radius: 11px; font-size: 13px; font-weight: 600; color: var(--muted); background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); transition: color .2s, background .2s, box-shadow .2s, transform .3s var(--spring); }
+.choice-grid button > .ph { flex: none; font-size: 16px; }
+.choice-grid button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice-grid button:hover { color: var(--text); transform: translateY(-1px); }
+.choice-grid button:active { transform: scale(.97); }
+.choice-grid button.on { color: var(--text); background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.choice-grid button.on > .ph { color: var(--accent); }
+@media (max-width: 760px) { .choice-grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); } .choice-grid button { height: 44px; } }
 .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 .theme-card { position: relative; text-align: left; border-radius: 14px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); transition: transform .3s var(--spring), box-shadow .2s; }
 .theme-card:hover { transform: translateY(-3px); }
@@ -1282,8 +1300,9 @@ textarea.context-input { height: auto; resize: vertical; min-height: 72px; max-h
 .up-warn { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; border-radius: 12px; font-size: 13px; color: var(--text); background: color-mix(in oklab, var(--wait) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--wait) 40%, transparent); }
 .up-warn > .ph { flex: none; margin-top: 1px; font-size: 16px; color: var(--wait); }
 /* What is new: one group for each kind, its lines come in one after the other. */
-.up-notes { display: flex; flex-direction: column; gap: 14px; flex: none; max-height: min(310px, 38dvh); overflow: auto; padding: 14px 16px 22px; -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent); border-radius: 16px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); overscroll-behavior: contain; }
+.up-notes { display: flex; flex-direction: column; gap: 14px; flex: none; max-height: min(310px, 38dvh); overflow: auto; padding: 14px 16px; border-radius: 16px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); overscroll-behavior: contain; }
 .up-notes[hidden] { display: none; }
+.up-notes.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 30px), transparent); mask-image: linear-gradient(#000 calc(100% - 30px), transparent); }
 .up-group { --k: var(--accent); }
 .up-group[data-kind=better] { --k: var(--accent2); }
 .up-group[data-kind=fixed] { --k: var(--done); }

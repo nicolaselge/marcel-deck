@@ -222,6 +222,55 @@
       else if (kind === 'error') { mallet(147, 0, 1, 0.6); mallet(110, 0.16, 1, 0.6); }
       else [330, 392, 494].forEach((f, i) => mallet(f, i * 0.07, 0.6, 0.4));
     },
+    bois(kind, p) {
+      // Wood block: a short triangle, a dry upper partial and a tick of noise for the stick.
+      const knock = (f, at, g = 1) => { p.tone({ f, at, a: 0.002, d: 0.2, g: g * 0.9, type: 'triangle', lp: [2600, 700] }); p.tone({ f: f * 2.76, at, a: 0.002, d: 0.05, g: g * 0.3 }); p.noise({ at, d: 0.03, from: 3200, to: 1400, g: g * 0.35 }); };
+      if (kind === 'waiting') { knock(587, 0); knock(784, 0.13); }
+      else if (kind === 'done') { knock(392, 0); knock(523, 0.09); knock(659, 0.18); knock(784, 0.27, 0.8); }
+      else if (kind === 'error') { knock(196, 0); knock(185, 0.12); knock(147, 0.24); }
+      else [523, 659, 587].forEach((f, i) => knock(f, i * 0.06, 0.6));
+    },
+    verre(kind, p) {
+      // A wet finger on a glass: high, thin, long.
+      const ring = (f, at, g = 0.5, d = 0.7) => { p.tone({ f, at, a: 0.02, d, g, fm: { ratio: 3.5, depth: 0.25 } }); p.tone({ f: f * 2.01, at, a: 0.03, d: d * 0.6, g: g * 0.18 }); };
+      if (kind === 'waiting') { ring(1319, 0); ring(1760, 0.16, 0.42); }
+      else if (kind === 'done') { ring(1047, 0); ring(1568, 0.1, 0.42); ring(2093, 0.2, 0.34); }
+      else if (kind === 'error') { ring(831, 0, 0.5, 0.6); ring(784, 0.05, 0.5, 0.6); }
+      else [1568, 2093, 2637].forEach((f, i) => ring(f, i * 0.05, 0.26, 0.45));
+    },
+    retro(kind, p) {
+      // Old console: bare square waves, very fast arpeggios, a triangle for the bass.
+      const bit = (f, at, d = 0.06, g = 0.3) => p.tone({ f, at, a: 0.001, d, g, type: 'square' });
+      const arp = (notes, at, gap = 0.035, g = 0.3) => notes.forEach((f, i) => bit(f, at + i * gap, i === notes.length - 1 ? 0.16 : 0.05, g));
+      if (kind === 'waiting') { arp([659, 988], 0, 0.07); arp([659, 988], 0.22, 0.07, 0.22); }
+      else if (kind === 'done') { arp([523, 659, 784, 1047, 1319], 0); p.tone({ f: 131, at: 0, a: 0.002, d: 0.3, g: 0.5, type: 'triangle' }); }
+      else if (kind === 'error') { p.tone({ f: 220, to: 55, glide: 0.3, at: 0, a: 0.001, d: 0.34, g: 0.34, type: 'square' }); p.noise({ at: 0.02, d: 0.2, from: 900, to: 200, g: 0.4 }); }
+      else arp([392, 523, 784], 0, 0.03, 0.24);
+    },
+    piano(kind, p) {
+      // Felt piano: a triangle body, its octave, and a detuned twin for the width of a string pair.
+      const key = (f, at, g = 0.8, d = 0.72) => { p.tone({ f, at, a: 0.005, d, g: g * 0.75, type: 'triangle', lp: [3200, 600] }); p.tone({ f: f * 1.004, at, a: 0.005, d: d * 0.9, g: g * 0.35, lp: [2400, 500] }); p.tone({ f: f * 2, at, a: 0.004, d: d * 0.35, g: g * 0.14 }); };
+      if (kind === 'waiting') { key(440, 0); key(659, 0.16, 0.7); }
+      else if (kind === 'done') { key(262, 0, 0.7); key(330, 0.02, 0.6); key(392, 0.04, 0.6); key(523, 0.2, 0.75); }
+      else if (kind === 'error') { key(208, 0, 0.8); key(196, 0.02, 0.8); key(147, 0.2, 0.8); }
+      else { key(392, 0, 0.5, 0.45); key(587, 0.08, 0.5, 0.45); }
+    },
+    cloche(kind, p) {
+      // Singing bowl: three partials that are not harmonics, slow attack, long tail.
+      const bowl = (f, at, g = 0.7, d = 0.78) => { p.tone({ f, at, a: 0.02, d, g }); p.tone({ f: f * 2.4, at, a: 0.015, d: d * 0.7, g: g * 0.3 }); p.tone({ f: f * 5.4, at, a: 0.008, d: d * 0.3, g: g * 0.1 }); };
+      if (kind === 'waiting') { bowl(440, 0); bowl(554, 0.2, 0.5, 0.58); }
+      else if (kind === 'done') { bowl(294, 0); bowl(440, 0.12, 0.55, 0.66); }
+      else if (kind === 'error') { bowl(196, 0, 0.8); bowl(207, 0.03, 0.6); }
+      else bowl(587, 0, 0.4, 0.5);
+    },
+    clavier(kind, p) {
+      // Mechanical keys: a click of noise and the low thud of the key that lands. Almost no melody.
+      const tap = (at, g = 1, low = 170) => { p.noise({ at, d: 0.035, from: 4200, to: 1600, g: g * 0.9 }); p.tone({ f: low, to: low * 0.55, glide: 0.04, at: at + 0.004, a: 0.002, d: 0.07, g: g * 0.7, lp: [900, 300] }); };
+      if (kind === 'waiting') { tap(0); tap(0.11, 0.8, 190); }
+      else if (kind === 'done') { tap(0, 0.7); tap(0.07, 0.7, 185); tap(0.14, 0.8, 200); tap(0.3, 1, 120); }
+      else if (kind === 'error') { tap(0, 1, 110); tap(0.06, 1, 100); tap(0.12, 1, 90); }
+      else { tap(0, 0.6, 200); tap(0.05, 0.5, 230); }
+    },
   };
   const LEN = 0.8, PEAK = 0.12 * 0.6;   // every node stops within LEN seconds; peak gain of one voice
   let audio, noiseBuf, pack = 'cristal';

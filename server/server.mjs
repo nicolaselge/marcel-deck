@@ -556,7 +556,7 @@ app.get('/api/info', (req, res) => res.json({
 
 // Per-organization sounds, synthesized in the browser. Orgs saved before this have no `sound`:
 // the client then uses the defaults (and the old global sound switch) until the next save.
-const SOUND_PACKS = ['cristal', 'orbite', 'bulle', 'neon', 'pulse', 'sourd'];
+const SOUND_PACKS = ['cristal', 'orbite', 'bulle', 'neon', 'pulse', 'sourd', 'bois', 'verre', 'retro', 'piano', 'cloche', 'clavier'];
 const SOUND_EVENTS = ['waiting', 'done', 'error', 'switch'];
 const defaultSound = () => ({ enabled: true, pack: 'cristal', volume: 0.6, events: Object.fromEntries(SOUND_EVENTS.map(k => [k, true])) });
 function mergeSound(cur, patch) {
@@ -625,8 +625,12 @@ app.patch('/api/orgs/:id', wrap(async (req, res) => {
 app.delete('/api/orgs/:id', wrap(async (req, res) => {
   const o = getOrg(req.params.id);
   if (store.orgs.length === 1) throw userError('Gardez au moins une organisation.');
-  const n = [...sessions.values()].filter(s => s.orgId === o.id).length;
-  if (n) throw userError(n > 1 ? "Cette organisation a encore {n} sessions. Supprimez-les d'abord." : "Cette organisation a encore {n} session. Supprimez-la d'abord.", { n });
+  // The sessions of the organization and of its spaces go with it, but only when the caller says so
+  // (`?sessions=1`, after the interface asked the user): a bare DELETE still refuses.
+  const mine = [...sessions.values()].filter(s => s.orgId === o.id), n = mine.length;
+  if (n && req.query.sessions !== '1') throw userError(n > 1 ? "Cette organisation a encore {n} sessions. Supprimez-les d'abord." : "Cette organisation a encore {n} session. Supprimez-la d'abord.", { n });
+  for (const s of mine) await removeSession(s);
+  if (n) { saveSessions(); pushSessions(); }
   store.orgs = store.orgs.filter(x => x !== o); saveSettings(); pushOrgs();
   killTerminalsWhere(id => id === 'org:' + o.id || id.startsWith('org:' + o.id + ':') || id.startsWith('org:' + o.id + '~'));
   closeWatch('org:' + o.id);
@@ -887,14 +891,17 @@ app.patch('/api/sessions/:id', wrap(async (req, res) => {
   res.json(s);
 }));
 
-app.delete('/api/sessions/:id', wrap(async (req, res) => {
-  const s = getSession(req.params.id);
+/** Stops a session and removes what the deck keeps of it. The caller saves and pushes the list. */
+async function removeSession(s) {
   await stopTurn(s);
   killTerminalsWhere(id => id === s.id || id.startsWith(s.id + '~'));
   closeWatch(s.id);
   sessions.delete(s.id);
   await fsp.rm(logPath(s.id), { force: true });
   await fsp.rm(uploadDir(s.id), { recursive: true, force: true });
+}
+app.delete('/api/sessions/:id', wrap(async (req, res) => {
+  await removeSession(getSession(req.params.id));
   saveSessions(); pushSessions();
   res.json({ ok: true });
 }));

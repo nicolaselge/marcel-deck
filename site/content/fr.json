@@ -103,10 +103,10 @@
         "text": "Séparez le travail professionnel, les projets personnels et les missions pour un client. Chaque organisation a son dossier de projets, sa connexion, son thème et ses sessions.",
         "points": [
           "Compte Claude, jeton d'un autre compte ou clé API",
-          "6 thèmes et une couleur d'accent libre",
+          "12 thèmes et une couleur d'accent libre",
           "Un son d'alerte différent par organisation"
         ],
-        "shotAlt": "Les réglages d'une organisation, onglet Thème, avec six thèmes et quatre fonds."
+        "shotAlt": "Les réglages d'une organisation, onglet Thème, avec douze thèmes et dix fonds."
       },
       {
         "id": "git",
@@ -629,7 +629,7 @@
           },
           {
             "ul": [
-              "6 thèmes : Nébuleuse, Aurore, Synthwave, Magma, Graphite et Porcelaine (clair).",
+              "12 thèmes : 8 sombres (Nébuleuse, Aurore, Synthwave, Magma, Graphite, Abysse, Forêt, Minuit) et 4 clairs (Porcelaine, Sable, Menthe, Lavande).",
               "Une couleur d'accent libre.",
               "4 fonds : étoiles, grille, points ou sobre.",
               "Animations complètes ou calmes. Le deck suit aussi le réglage « Réduire les animations » du système."

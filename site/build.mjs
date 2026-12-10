@@ -24,7 +24,9 @@ const PAGES = [
 ];
 const SHOT = { w: 2880, h: 1800 };
 
-// The six themes of the app (web/app.js, THEMES) and its six sound styles (SOUND_PACKS). The home
+// The twelve themes of the app (web/app.js, THEMES) and its twelve sound styles (SOUND_PACKS).
+// The colours of the texts are a little stronger than in the app (a page of text needs AA everywhere), and a theme
+// whose background the site does not draw takes the closest one (stars, grid, dots, none). The home
 // page lets the visitor try them. `name` is the French label: the key of the app's own translations.
 const THEMES = {
   nebula: { name: 'Nébuleuse', dark: true, amb: 'stars', v: { bg: '#0d0f24', deck: '#151936', deck2: '#1b2045', sunken: '#0a0c1f', line: '#272c56', line2: '#363c70', text: '#e7e9ff', muted: '#a3a8d1', accent: '#a68bff', accent2: '#67e4ff', 'on-accent': '#140e33', run: '#67e4ff', wait: '#ffc56b', done: '#5ff0b4', err: '#ff6f92' } },
@@ -33,8 +35,15 @@ const THEMES = {
   magma: { name: 'Magma', dark: true, amb: 'dots', v: { bg: '#170b0c', deck: '#22100f', deck2: '#2c1513', sunken: '#140808', line: '#43211d', line2: '#5a2d27', text: '#ffece6', muted: '#c9a096', accent: '#ff7a45', accent2: '#ffcc66', 'on-accent': '#2a0c02', run: '#ffb04a', wait: '#f5e663', done: '#7ee8a2', err: '#ff5c7a' } },
   graphite: { name: 'Graphite', dark: true, amb: 'none', v: { bg: '#0f1113', deck: '#171a1d', deck2: '#1e2226', sunken: '#0c0e10', line: '#2a2f34', line2: '#3a4046', text: '#eceef0', muted: '#a3acb4', accent: '#c8d3dd', accent2: '#8fd3ff', 'on-accent': '#111417', run: '#8fd3ff', wait: '#ffcc66', done: '#6fe3a8', err: '#ff6b7a' } },
   porcelain: { name: 'Porcelaine', dark: false, amb: 'dots', v: { bg: '#eceef6', deck: '#ffffff', deck2: '#f6f7fc', sunken: '#f0f1f8', line: '#dcdff0', line2: '#c5c9e0', text: '#191b33', muted: '#555a7a', accent: '#5b4bff', accent2: '#087f99', 'on-accent': '#ffffff', run: '#087f99', wait: '#a86a00', done: '#0b7d51', err: '#c9254c' } },
+  abyss: { name: 'Abysse', dark: true, amb: 'stars', v: { bg: '#04101c', deck: '#0a1b2b', deck2: '#0f2436', sunken: '#051320', line: '#17344a', line2: '#224863', text: '#e2f4ff', muted: '#9bbdd2', accent: '#2fd6d0', accent2: '#7dffa8', 'on-accent': '#02201f', run: '#4fb8ff', wait: '#ffcf6b', done: '#7dffa8', err: '#ff6b88' } },
+  forest: { name: 'Forêt', dark: true, amb: 'dots', v: { bg: '#0b130e', deck: '#121d16', deck2: '#17251c', sunken: '#09100b', line: '#24382a', line2: '#324c3a', text: '#ecf5e8', muted: '#a9bdab', accent: '#8fd16a', accent2: '#f0b24a', 'on-accent': '#11210a', run: '#7fd0c0', wait: '#f0b24a', done: '#8fe38a', err: '#ff7566' } },
+  midnight: { name: 'Minuit', dark: true, amb: 'stars', v: { bg: '#000000', deck: '#0a0a0c', deck2: '#111114', sunken: '#000000', line: '#222228', line2: '#33333c', text: '#f4f6fa', muted: '#a9afbb', accent: '#4d8dff', accent2: '#e8eefc', 'on-accent': '#00112e', run: '#4d8dff', wait: '#ffc857', done: '#5fe3a1', err: '#ff5d73' } },
+  sand: { name: 'Sable', dark: false, amb: 'dots', v: { bg: '#f3ece0', deck: '#fffdf8', deck2: '#faf5ea', sunken: '#f1e9da', line: '#e4d8c2', line2: '#d1c2a6', text: '#2b2118', muted: '#5f503d', accent: '#a23d19', accent2: '#775200', 'on-accent': '#ffffff', run: '#15627a', wait: '#855700', done: '#1f6e45', err: '#b02637' } },
+  mint: { name: 'Menthe', dark: false, amb: 'dots', v: { bg: '#e9f4f0', deck: '#ffffff', deck2: '#f4faf8', sunken: '#ecf5f2', line: '#d5e6e0', line2: '#bcd4cc', text: '#10302a', muted: '#415e57', accent: '#066652', accent2: '#096382', 'on-accent': '#ffffff', run: '#096382', wait: '#855900', done: '#0f7340', err: '#b82647' } },
+  lavender: { name: 'Lavande', dark: false, amb: 'none', v: { bg: '#f0edf7', deck: '#ffffff', deck2: '#f8f6fc', sunken: '#f1eef8', line: '#e0daee', line2: '#cbc2df', text: '#241b3a', muted: '#564c70', accent: '#6732cc', accent2: '#a82a6c', 'on-accent': '#ffffff', run: '#2b62b0', wait: '#875600', done: '#0c7551', err: '#ba2245' } },
 };
-const PACKS = { cristal: ['Cristal', [3, 6, 9, 6, 4, 7, 3]], orbite: ['Orbite', [8, 5, 7, 3, 6, 2, 4]], bulle: ['Bulle', [2, 7, 3, 8, 2, 6, 2]], neon: ['Néon', [5, 9, 6, 9, 5, 8, 4]], pulse: ['Pulse', [6, 6, 2, 6, 6, 2, 6]], sourd: ['Sourd', [9, 7, 5, 4, 3, 2, 2]] };
+const PACKS = { cristal: ['Cristal', [3, 6, 9, 6, 4, 7, 3]], orbite: ['Orbite', [8, 5, 7, 3, 6, 2, 4]], bulle: ['Bulle', [2, 7, 3, 8, 2, 6, 2]], neon: ['Néon', [5, 9, 6, 9, 5, 8, 4]], pulse: ['Pulse', [6, 6, 2, 6, 6, 2, 6]], sourd: ['Sourd', [9, 7, 5, 4, 3, 2, 2]],
+  bois: ['Bois', [8, 3, 7, 2, 6, 3, 5]], verre: ['Verre', [2, 4, 3, 6, 4, 8, 5]], retro: ['Rétro', [7, 2, 7, 2, 9, 2, 9]], piano: ['Piano', [9, 6, 5, 7, 4, 3, 2]], cloche: ['Cloche', [9, 8, 7, 6, 5, 4, 3]], clavier: ['Clavier', [5, 2, 6, 2, 5, 2, 7]] };
 const EVENTS = { waiting: 'Session en attente', done: 'Session terminée', error: 'Une session a échoué', switch: "Arrivée dans l'organisation" };
 
 // A label of the app, in a language: read from web/lang/<lang>.js, so the site uses the same words.

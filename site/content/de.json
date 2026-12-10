@@ -60,8 +60,8 @@
         "id": "orgs",
         "title": "Eine Organisation pro Tätigkeitsbereich",
         "text": "Trenne berufliche Arbeit, private Projekte und Kundenaufträge. Jede Organisation hat einen eigenen Projektordner, eine eigene Anmeldung, ein eigenes Design und eigene Sitzungen.",
-        "points": ["Claude-Konto, Token eines anderen Kontos oder API-Schlüssel", "6 Designs und eine frei wählbare Akzentfarbe", "Ein eigener Hinweiston pro Organisation"],
-        "shotAlt": "Die Einstellungen einer Organisation, Tab „Design“, mit sechs Designs und vier Hintergrundmotiven."
+        "points": ["Claude-Konto, Token eines anderen Kontos oder API-Schlüssel", "12 Designs und eine frei wählbare Akzentfarbe", "Ein eigener Hinweiston pro Organisation"],
+        "shotAlt": "Die Einstellungen einer Organisation, Tab „Design“, mit zwölf Designs und zehn Hintergrundmotiven."
       },
       {
         "id": "git",
@@ -318,7 +318,7 @@
         "blocks": [
           { "p": "Im Tab „Design“ wendet das Deck jede Auswahl sofort an. „Abbrechen“ stellt das vorherige Design wieder her." },
           { "ul": [
-            "6 Designs: Nebel, Aurora, Synthwave, Magma, Graphit und Porzellan (hell).",
+            "12 Designs: 8 dunkle (Nebel, Aurora, Synthwave, Magma, Graphit, Tiefsee, Wald, Mitternacht) und 4 helle (Porzellan, Sand, Minze, Lavendel).",
             "Eine frei wählbare Akzentfarbe.",
             "4 Hintergrundmotive: Sterne, Raster, Punkte oder Schlicht.",
             "Animationen: Vollständig oder Dezent. Das Deck berücksichtigt auch die Systemeinstellung „Bewegung reduzieren“."

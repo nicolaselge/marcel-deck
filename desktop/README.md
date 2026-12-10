@@ -74,7 +74,7 @@ The builds are not signed.
 The app updates itself on macOS and Windows: it asks the latest GitHub release for `latest.json`, checks the signature of the download, installs it and restarts. On Linux the app ships as `.deb` and `.rpm`, which the system installs: the interface says so and sends to the website.
 
 - Native side (`src/lib.rs`, module `updater`): `desktop_update_check`, `desktop_update_install` and `desktop_update_status`. A build without the `updater` feature answers "not supported".
-- Interface (`../web/update.js`): a button in the top bar when a version waits, the update window, and "Check for updates" in the command palette and in the tray menu. It checks 4 seconds after the start, then every 6 hours.
+- Interface (`../web/update.js`): a button in the top bar when a version waits, the update window, and "Check for updates" in the command palette and in the tray menu. No server pushes a release to the app, so it asks GitHub: 4 seconds after the start, when the user comes back to the window, when the network returns, and every 30 minutes, with at least 10 minutes between two checks. A version seen for the first time opens the update window once (a notice instead when the user is typing).
 
 The updater needs a signing key pair, and no private key belongs in this repository. Until the keys exist, the builds have no updater. To turn it on:
 
