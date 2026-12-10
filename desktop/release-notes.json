@@ -1,44 +1,18 @@
 {
-  "version": "0.3.0",
+  "version": "0.3.1",
   "items": [
     {
-      "kind": "new",
-      "en": "The app updates itself: it finds a new version, downloads it and restarts.",
-      "fr": "L'app se met à jour seule : elle trouve une nouvelle version, la télécharge et redémarre.",
-      "de": "Die App aktualisiert sich selbst: Sie findet eine neue Version, lädt sie herunter und startet neu.",
-      "es": "La app se actualiza sola: encuentra una versión nueva, la descarga y se reinicia.",
-      "it": "L'app si aggiorna da sola: trova una nuova versione, la scarica e si riavvia.",
-      "nl": "De app werkt zichzelf bij: ze vindt een nieuwe versie, downloadt die en start opnieuw.",
-      "pt": "O app se atualiza sozinho: encontra uma nova versão, baixa e reinicia.",
-      "ja": "アプリが自動で更新されます。新しいバージョンを見つけてダウンロードし、再起動します。",
-      "ko": "앱이 스스로 업데이트됩니다. 새 버전을 찾아 내려받고 다시 시작합니다.",
-      "zh": "应用可以自行更新：发现新版本后下载并重新启动。"
-    },
-    {
-      "kind": "new",
-      "en": "\"Check for updates\" in the command palette and in the menu of the app icon.",
-      "fr": "« Rechercher une mise à jour » dans la palette de commandes et dans le menu de l'icône de l'app.",
-      "de": "„Nach Updates suchen“ in der Befehlspalette und im Menü des App-Symbols.",
-      "es": "«Buscar actualizaciones» en la paleta de comandos y en el menú del icono de la app.",
-      "it": "«Cerca aggiornamenti» nella palette dei comandi e nel menu dell'icona dell'app.",
-      "nl": "'Zoeken naar updates' in het opdrachtenpalet en in het menu van het app-pictogram.",
-      "pt": "“Buscar atualizações” na paleta de comandos e no menu do ícone do app.",
-      "ja": "コマンドパレットとアプリアイコンのメニューに「アップデートを確認」を追加しました。",
-      "ko": "명령 팔레트와 앱 아이콘 메뉴에 '업데이트 확인'이 추가되었습니다.",
-      "zh": "命令面板和应用图标菜单中新增“检查更新”。"
-    },
-    {
       "kind": "better",
-      "en": "The update window shows what is new in your language.",
-      "fr": "La fenêtre de mise à jour affiche les nouveautés dans votre langue.",
-      "de": "Das Update-Fenster zeigt die Neuigkeiten in deiner Sprache.",
-      "es": "La ventana de actualización muestra las novedades en tu idioma.",
-      "it": "La finestra di aggiornamento mostra le novità nella tua lingua.",
-      "nl": "Het updatevenster toont het nieuws in je taal.",
-      "pt": "A janela de atualização mostra as novidades no seu idioma.",
-      "ja": "アップデート画面に、使用中の言語で新機能が表示されます。",
-      "ko": "업데이트 창에 새로운 내용이 사용 중인 언어로 표시됩니다.",
-      "zh": "更新窗口会用您的语言显示新内容。"
+      "en": "First version delivered by the app itself. It checks the update system and changes nothing else.",
+      "fr": "Première version livrée par l'app elle-même. Elle vérifie le système de mise à jour et ne change rien d'autre.",
+      "de": "Erste Version, die die App selbst liefert. Sie prüft das Update-System und ändert sonst nichts.",
+      "es": "Primera versión entregada por la propia app. Comprueba el sistema de actualización y no cambia nada más.",
+      "it": "Prima versione consegnata dall'app stessa. Verifica il sistema di aggiornamento e non cambia nient'altro.",
+      "nl": "Eerste versie die de app zelf levert. Ze controleert het updatesysteem en verandert verder niets.",
+      "pt": "Primeira versão entregue pelo próprio app. Ela verifica o sistema de atualização e não muda mais nada.",
+      "ja": "アプリ自身が届ける最初のバージョンです。アップデートの仕組みを確認するもので、ほかの変更はありません。",
+      "ko": "앱이 직접 전달하는 첫 버전입니다. 업데이트 시스템을 확인하며 다른 변경 사항은 없습니다.",
+      "zh": "这是由应用自身推送的第一个版本，用于验证更新系统，没有其他改动。"
     }
   ]
 }
