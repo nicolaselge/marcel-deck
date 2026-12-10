@@ -60,8 +60,8 @@
         "id": "orgs",
         "title": "Una organización por ámbito de trabajo",
         "text": "Separa el trabajo profesional, los proyectos personales y los encargos de clientes. Cada organización tiene su carpeta de proyectos, su conexión, su tema y sus sesiones.",
-        "points": ["Cuenta de Claude, token de otra cuenta o clave de API", "6 temas y un color de énfasis personalizado", "Un sonido de alerta distinto por organización"],
-        "shotAlt": "Los ajustes de una organización, pestaña Tema, con seis temas y cuatro fondos."
+        "points": ["Cuenta de Claude, token de otra cuenta o clave de API", "12 temas y un color de énfasis personalizado", "Un sonido de alerta distinto por organización"],
+        "shotAlt": "Los ajustes de una organización, pestaña Tema, con doce temas y diez fondos."
       },
       {
         "id": "git",
@@ -318,7 +318,7 @@
         "blocks": [
           { "p": "En la pestaña Tema, el deck aplica cada elección al instante. “Cancelar” vuelve al tema anterior." },
           { "ul": [
-            "6 temas: Nebulosa, Aurora, Synthwave, Magma, Grafito y Porcelana (claro).",
+            "12 temas: 8 oscuros (Nebulosa, Aurora, Synthwave, Magma, Grafito, Abismo, Bosque, Medianoche) y 4 claros (Porcelana, Arena, Menta, Lavanda).",
             "Un color de énfasis libre.",
             "4 fondos: estrellas, cuadrícula, puntos o liso.",
             "Animaciones completas o suaves. El deck también respeta el ajuste “Reducir movimiento” del sistema."

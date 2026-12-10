@@ -60,8 +60,8 @@
         "id": "orgs",
         "title": "One organization per area of work",
         "text": "Keep your professional work, personal projects and client assignments apart. Each organization has its own projects folder, connection, theme and sessions.",
-        "points": ["Claude account, token from another account or API key", "6 themes and a custom accent color", "A different alert sound for each organization"],
-        "shotAlt": "An organization's settings, Theme tab, with six themes and four backgrounds."
+        "points": ["Claude account, token from another account or API key", "12 themes and a custom accent color", "A different alert sound for each organization"],
+        "shotAlt": "An organization's settings, Theme tab, with twelve themes and ten backgrounds."
       },
       {
         "id": "git",
@@ -318,7 +318,7 @@
         "blocks": [
           { "p": "In the Theme tab, the deck applies each choice right away. “Cancel” goes back to the previous theme." },
           { "ul": [
-            "6 themes: Nebula, Aurora, Synthwave, Magma, Graphite and Porcelain (light).",
+            "12 themes: 8 dark (Nebula, Aurora, Synthwave, Magma, Graphite, Abyss, Forest, Midnight) and 4 light (Porcelain, Sand, Mint, Lavender).",
             "A custom accent color.",
             "4 backgrounds: Stars, Grid, Dots or Plain.",
             "Animations: Full or Calm. The deck also follows the system's “Reduce motion” setting."

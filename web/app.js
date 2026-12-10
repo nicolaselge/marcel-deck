@@ -74,11 +74,22 @@ const THEMES = {
   magma: { name: t('Magma'), dark: true, ambiance: 'dots', v: { bg: '#170b0c', glow1: '#5a1a12', glow2: '#3d1640', deck: '#22100f', deck2: '#2c1513', sunken: '#140808', line: '#43211d', line2: '#5a2d27', text: '#ffece6', muted: '#c2948a', faint: '#7f5a53', accent: '#ff7a45', accent2: '#ffcc66', 'on-accent': '#2a0c02', run: '#ffb04a', wait: '#f5e663', done: '#7ee8a2', err: '#ff5c7a' } },
   graphite: { name: t('Graphite'), dark: true, ambiance: 'none', v: { bg: '#0f1113', glow1: '#2a2f36', glow2: '#1b2a33', deck: '#171a1d', deck2: '#1e2226', sunken: '#0c0e10', line: '#2a2f34', line2: '#3a4046', text: '#eceef0', muted: '#9aa3ab', faint: '#626b73', accent: '#c8d3dd', accent2: '#8fd3ff', 'on-accent': '#111417', run: '#8fd3ff', wait: '#ffcc66', done: '#6fe3a8', err: '#ff6b7a' } },
   porcelain: { name: t('Porcelaine'), dark: false, ambiance: 'dots', v: { bg: '#eceef6', glow1: '#cfc8ff', glow2: '#bfe7f2', deck: '#ffffff', deck2: '#f6f7fc', sunken: '#f0f1f8', line: '#dcdff0', line2: '#c5c9e0', text: '#191b33', muted: '#5d6283', faint: '#9196b5', accent: '#5b4bff', accent2: '#0ea5c6', 'on-accent': '#ffffff', run: '#0ea5c6', wait: '#d98a00', done: '#12a36b', err: '#e0355d' } },
+  abyss: { name: t('Abysse'), dark: true, ambiance: 'fireflies', v: { bg: '#04101c', glow1: '#06385a', glow2: '#0a4a44', deck: '#0a1b2b', deck2: '#0f2436', sunken: '#051320', line: '#17344a', line2: '#224863', text: '#e2f4ff', muted: '#84a8bf', faint: '#4e7088', accent: '#2fd6d0', accent2: '#7dffa8', 'on-accent': '#02201f', run: '#4fb8ff', wait: '#ffcf6b', done: '#7dffa8', err: '#ff6b88' } },
+  forest: { name: t('Forêt'), dark: true, ambiance: 'grain', v: { bg: '#0b130e', glow1: '#1f4a2a', glow2: '#4a3a12', deck: '#121d16', deck2: '#17251c', sunken: '#09100b', line: '#24382a', line2: '#324c3a', text: '#ecf5e8', muted: '#98ae9a', faint: '#5f7663', accent: '#8fd16a', accent2: '#f0b24a', 'on-accent': '#11210a', run: '#7fd0c0', wait: '#f0b24a', done: '#8fe38a', err: '#ff7566' } },
+  midnight: { name: t('Minuit'), dark: true, ambiance: 'constellations', v: { bg: '#000000', glow1: '#0a1a3a', glow2: '#101018', deck: '#0a0a0c', deck2: '#111114', sunken: '#000000', line: '#222228', line2: '#33333c', text: '#f4f6fa', muted: '#9aa0ad', faint: '#5e6470', accent: '#4d8dff', accent2: '#e8eefc', 'on-accent': '#00112e', run: '#4d8dff', wait: '#ffc857', done: '#5fe3a1', err: '#ff5d73' } },
+  sand: { name: t('Sable'), dark: false, ambiance: 'grain', v: { bg: '#f3ece0', glow1: '#f2cfa8', glow2: '#e9d9a8', deck: '#fffdf8', deck2: '#faf5ea', sunken: '#f1e9da', line: '#e4d8c2', line2: '#d1c2a6', text: '#2b2118', muted: '#6f5f4d', faint: '#a39480', accent: '#c2512b', accent2: '#a8730a', 'on-accent': '#ffffff', run: '#1f7f9c', wait: '#b97a00', done: '#2f8f5b', err: '#cc3344' } },
+  mint: { name: t('Menthe'), dark: false, ambiance: 'dots', v: { bg: '#e9f4f0', glow1: '#b9ecd9', glow2: '#b8dff0', deck: '#ffffff', deck2: '#f4faf8', sunken: '#ecf5f2', line: '#d5e6e0', line2: '#bcd4cc', text: '#10302a', muted: '#4d6b64', faint: '#7c978f', accent: '#087a62', accent2: '#0e7fa6', 'on-accent': '#ffffff', run: '#0e7fa6', wait: '#c98600', done: '#1c9a55', err: '#d93a5b' } },
+  lavender: { name: t('Lavande'), dark: false, ambiance: 'waves', v: { bg: '#f0edf7', glow1: '#dcc9ff', glow2: '#ffd0e4', deck: '#ffffff', deck2: '#f8f6fc', sunken: '#f1eef8', line: '#e0daee', line2: '#cbc2df', text: '#241b3a', muted: '#665c82', faint: '#9c93b6', accent: '#7a45e0', accent2: '#c93f85', 'on-accent': '#ffffff', run: '#3f7fd6', wait: '#cf8400', done: '#16a070', err: '#dc3558' } },
 };
+// The canvas draws every ambiance but `dots` and `grain` (style sheet) and `none`.
 const AMBIANCES = [
-  { value: 'stars', label: t('Étoiles'), icon: 'shooting-star' }, { value: 'grid', label: t('Grille'), icon: 'grid-four' },
-  { value: 'dots', label: t('Points'), icon: 'dots-nine' }, { value: 'none', label: t('Sobre'), icon: 'square' },
+  { value: 'stars', label: t('Étoiles'), icon: 'shooting-star' }, { value: 'constellations', label: t('Constellations'), icon: 'graph' },
+  { value: 'aurora', label: t('Aurores'), icon: 'rainbow' }, { value: 'fireflies', label: t('Lucioles'), icon: 'star-four' },
+  { value: 'rain', label: t('Pluie'), icon: 'cloud-rain' }, { value: 'waves', label: t('Vagues'), icon: 'waves' },
+  { value: 'grid', label: t('Grille'), icon: 'grid-four' }, { value: 'dots', label: t('Points'), icon: 'dots-nine' },
+  { value: 'grain', label: t('Grain'), icon: 'gradient' }, { value: 'none', label: t('Sobre'), icon: 'square' },
 ];
+const STILL_AMBIANCES = ['none', 'dots', 'grain'];
 
 // ---------- State ----------
 
@@ -235,14 +246,97 @@ const miniTile = (o, style = '') => `<span class="mini-tile" style="${tileVars(o
 
 const bg = (() => {
   const c = $('#bg'), ctx = c.getContext('2d');
-  let mode = 'stars', motion = 'full', col = {}, w = 0, h = 0, stars = [], raf = 0, last = 0, t = 0, shoot = null, nextShoot = 5;
+  let mode = 'stars', motion = 'full', col = {}, w = 0, h = 0, stars = [], parts = [], raf = 0, last = 0, t = 0, shoot = null, nextShoot = 5;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const clamp = (n, a, b) => Math.max(a, Math.min(b, Math.round(n)));
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let dpr = 1;
 
   function resize() {
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    dpr = Math.min(devicePixelRatio || 1, 2);
     w = innerWidth; h = innerHeight; c.width = w * dpr; c.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     stars = Array.from({ length: Math.round(w * h / 6500) }, () => ({ x: Math.random() * w, y: Math.random() * h, z: Math.random() * .85 + .15, p: Math.random() * 6.28 }));
+    seed();
     draw(0);
+  }
+  /** The moving things of the current ambiance, for the current size. */
+  function seed() {
+    const area = w * h, make = (n, f) => Array.from({ length: n }, f);
+    if (mode === 'rain') parts = make(clamp(area / 16000, 30, 260), () => ({ x: rnd(0, w), y: rnd(0, h), z: rnd(.3, 1) }));
+    else if (mode === 'fireflies') parts = make(clamp(area / 36000, 12, 60), () => ({ x: rnd(0, w), y: rnd(0, h), a: rnd(0, 6.28), v: rnd(6, 18), p: rnd(0, 6.28), f: rnd(.5, 1.3), r: rnd(1.4, 2.8), k: Math.random() }));
+    else if (mode === 'constellations') parts = make(clamp(area / 20000, 18, 110), () => ({ x: rnd(0, w), y: rnd(0, h), vx: rnd(-5, 5), vy: rnd(-5, 5), p: rnd(0, 6.28) }));
+    else parts = [];
+  }
+  function drawAurora() {
+    // Three curtains of light: columns whose top and height follow slow waves.
+    const step = 6, bands = [[col.accent, .2, .26, 0], [col.accent2, .32, .22, 2.1], [col.accent, .12, .16, 4.2]];
+    for (const [color, top, tall, ph] of bands) {
+      const g = ctx.createLinearGradient(0, 0, 0, 1);
+      g.addColorStop(0, 'transparent'); g.addColorStop(.35, color); g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g;
+      for (let x = 0; x < w; x += step) {
+        const k = x / w * 6.28;
+        const y = h * (top + .07 * Math.sin(k * 1.3 + t * .16 + ph) + .04 * Math.sin(k * 3.1 - t * .11 + ph));
+        const hh = h * tall * (1 + .35 * Math.sin(k * 2.2 + t * .21 + ph * 2));
+        ctx.globalAlpha = col.starA * (.11 + .1 * (1 + Math.sin(k * 1.7 + t * .3 + ph)) / 2);
+        ctx.setTransform(dpr, 0, 0, dpr * hh, x * dpr, y * dpr); ctx.fillRect(0, 0, step, 1);
+      }
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function drawRain(dt) {
+    ctx.strokeStyle = col.star; ctx.lineWidth = 1; ctx.lineCap = 'round';
+    for (const d of parts) {
+      d.y += (260 + 420 * d.z) * dt; d.x -= 40 * d.z * dt;
+      if (d.y > h + 20) { d.y = -20; d.x = rnd(0, w + 60); }
+      const len = 8 + 18 * d.z;
+      ctx.globalAlpha = col.starA * (.06 + .2 * d.z);
+      ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x + len * .1, d.y - len); ctx.stroke();
+    }
+  }
+  function drawFireflies(dt) {
+    for (const f of parts) {
+      f.a += rnd(-1.2, 1.2) * dt; f.x += Math.cos(f.a) * f.v * dt; f.y += Math.sin(f.a) * f.v * dt;
+      if (f.x < -10) f.x = w + 10; else if (f.x > w + 10) f.x = -10;
+      if (f.y < -10) f.y = h + 10; else if (f.y > h + 10) f.y = -10;
+      const on = Math.max(0, Math.sin(t * f.f + f.p)) ** 2;
+      if (on < .02) continue;
+      const color = f.k > .7 ? col.accent : col.accent2, halo = f.r * 9;
+      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, halo);
+      g.addColorStop(0, color); g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g; ctx.globalAlpha = col.starA * on * .28; ctx.fillRect(f.x - halo, f.y - halo, halo * 2, halo * 2);
+      ctx.fillStyle = color; ctx.globalAlpha = col.starA * on * .9; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.29); ctx.fill();
+    }
+  }
+  function drawWaves() {
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 6; i++) {
+      const base = h * (.5 + i * .085), amp = 14 + i * 5;
+      ctx.strokeStyle = i % 2 ? col.accent2 : col.accent; ctx.globalAlpha = col.starA * (.1 + i * .03);
+      ctx.beginPath();
+      for (let x = -20; x <= w + 20; x += 16) {
+        const y = base + Math.sin(x * .0042 + t * (.32 + i * .05) + i * 1.7) * amp + Math.sin(x * .011 - t * .22 + i) * amp * .35;
+        if (x === -20) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  }
+  function drawConstellations(dt) {
+    const far = 165;
+    for (const n of parts) {
+      n.x += n.vx * dt; n.y += n.vy * dt;
+      if (n.x < -20) n.x = w + 20; else if (n.x > w + 20) n.x = -20;
+      if (n.y < -20) n.y = h + 20; else if (n.y > h + 20) n.y = -20;
+    }
+    ctx.strokeStyle = col.accent; ctx.lineWidth = 1;
+    for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
+      const a = parts[i], b = parts[j], dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy;
+      if (d2 > far * far) continue;
+      ctx.globalAlpha = col.starA * .28 * (1 - Math.sqrt(d2) / far);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    ctx.fillStyle = col.star;
+    for (const n of parts) { ctx.globalAlpha = col.starA * (.45 + .4 * Math.sin(t * 1.1 + n.p)); ctx.beginPath(); ctx.arc(n.x, n.y, 1.6, 0, 6.29); ctx.fill(); }
   }
   function drawStars(dt, maxY = h) {
     for (const s of stars) {
@@ -286,6 +380,11 @@ const bg = (() => {
     ctx.clearRect(0, 0, w, h);
     if (mode === 'stars') { drawStars(dt); if (dt) drawShoot(dt); }
     else if (mode === 'grid') { drawStars(dt, h * .58); drawGrid(); }
+    else if (mode === 'aurora') { drawStars(dt); drawAurora(); }
+    else if (mode === 'rain') drawRain(dt);
+    else if (mode === 'fireflies') drawFireflies(dt);
+    else if (mode === 'waves') drawWaves();
+    else if (mode === 'constellations') drawConstellations(dt);
     ctx.globalAlpha = 1;
   }
   function loop(now) {
@@ -295,12 +394,13 @@ const bg = (() => {
   }
   function start() {
     cancelAnimationFrame(raf); raf = 0;
-    if (mode === 'none' || mode === 'dots') { ctx.clearRect(0, 0, w, h); return; }
+    if (STILL_AMBIANCES.includes(mode)) { ctx.clearRect(0, 0, w, h); return; }
     if (motion === 'calm' || reduce.matches || document.hidden) { draw(0); return; }
     last = performance.now(); raf = requestAnimationFrame(loop);
   }
   function set(r) {
-    mode = r.ambiance; motion = r.motion;
+    if (mode !== r.ambiance) { mode = r.ambiance; seed(); }
+    motion = r.motion;
     col = { accent: r.v.accent, accent2: r.v.accent2, star: r.dark ? r.v.text : r.v.muted, bg: r.v.bg, starA: r.dark ? 1 : .55 };
     start();
   }
@@ -409,6 +509,55 @@ const SOUND_PACKS = {
     else if (kind === 'done') { mallet(262, 0); mallet(392, 0.1); mallet(523, 0.2, 0.9); }
     else if (kind === 'error') { mallet(147, 0, 1, 0.6); mallet(110, 0.16, 1, 0.6); }
     else [330, 392, 494].forEach((f, i) => mallet(f, i * 0.07, 0.6, 0.4));
+  } },
+  bois: { name: t('Bois'), icon: 'tree', bars: [8, 3, 7, 2, 6, 3, 5], play(kind, p) {
+    // Wood block: a short triangle, a dry upper partial and a tick of noise for the stick.
+    const knock = (f, at, g = 1) => { p.tone({ f, at, a: 0.002, d: 0.2, g: g * 0.9, type: 'triangle', lp: [2600, 700] }); p.tone({ f: f * 2.76, at, a: 0.002, d: 0.05, g: g * 0.3 }); p.noise({ at, d: 0.03, from: 3200, to: 1400, g: g * 0.35 }); };
+    if (kind === 'waiting') { knock(587, 0); knock(784, 0.13); }
+    else if (kind === 'done') { knock(392, 0); knock(523, 0.09); knock(659, 0.18); knock(784, 0.27, 0.8); }
+    else if (kind === 'error') { knock(196, 0); knock(185, 0.12); knock(147, 0.24); }
+    else [523, 659, 587].forEach((f, i) => knock(f, i * 0.06, 0.6));
+  } },
+  verre: { name: t('Verre'), icon: 'wine', bars: [2, 4, 3, 6, 4, 8, 5], play(kind, p) {
+    // A wet finger on a glass: high, thin, long.
+    const ring = (f, at, g = 0.5, d = 0.7) => { p.tone({ f, at, a: 0.02, d, g, fm: { ratio: 3.5, depth: 0.25 } }); p.tone({ f: f * 2.01, at, a: 0.03, d: d * 0.6, g: g * 0.18 }); };
+    if (kind === 'waiting') { ring(1319, 0); ring(1760, 0.16, 0.42); }
+    else if (kind === 'done') { ring(1047, 0); ring(1568, 0.1, 0.42); ring(2093, 0.2, 0.34); }
+    else if (kind === 'error') { ring(831, 0, 0.5, 0.6); ring(784, 0.05, 0.5, 0.6); }
+    else [1568, 2093, 2637].forEach((f, i) => ring(f, i * 0.05, 0.26, 0.45));
+  } },
+  retro: { name: t('Rétro'), icon: 'joystick', bars: [7, 2, 7, 2, 9, 2, 9], play(kind, p) {
+    // Old console: bare square waves, very fast arpeggios, a triangle for the bass.
+    const bit = (f, at, d = 0.06, g = 0.3) => p.tone({ f, at, a: 0.001, d, g, type: 'square' });
+    const arp = (notes, at, gap = 0.035, g = 0.3) => notes.forEach((f, i) => bit(f, at + i * gap, i === notes.length - 1 ? 0.16 : 0.05, g));
+    if (kind === 'waiting') { arp([659, 988], 0, 0.07); arp([659, 988], 0.22, 0.07, 0.22); }
+    else if (kind === 'done') { arp([523, 659, 784, 1047, 1319], 0); p.tone({ f: 131, at: 0, a: 0.002, d: 0.3, g: 0.5, type: 'triangle' }); }
+    else if (kind === 'error') { p.tone({ f: 220, to: 55, glide: 0.3, at: 0, a: 0.001, d: 0.34, g: 0.34, type: 'square' }); p.noise({ at: 0.02, d: 0.2, from: 900, to: 200, g: 0.4 }); }
+    else arp([392, 523, 784], 0, 0.03, 0.24);
+  } },
+  piano: { name: t('Piano'), icon: 'piano-keys', bars: [9, 6, 5, 7, 4, 3, 2], play(kind, p) {
+    // Felt piano: a triangle body, its octave, and a detuned twin for the width of a string pair.
+    const key = (f, at, g = 0.8, d = 0.72) => { p.tone({ f, at, a: 0.005, d, g: g * 0.75, type: 'triangle', lp: [3200, 600] }); p.tone({ f: f * 1.004, at, a: 0.005, d: d * 0.9, g: g * 0.35, lp: [2400, 500] }); p.tone({ f: f * 2, at, a: 0.004, d: d * 0.35, g: g * 0.14 }); };
+    if (kind === 'waiting') { key(440, 0); key(659, 0.16, 0.7); }
+    else if (kind === 'done') { key(262, 0, 0.7); key(330, 0.02, 0.6); key(392, 0.04, 0.6); key(523, 0.2, 0.75); }
+    else if (kind === 'error') { key(208, 0, 0.8); key(196, 0.02, 0.8); key(147, 0.2, 0.8); }
+    else { key(392, 0, 0.5, 0.45); key(587, 0.08, 0.5, 0.45); }
+  } },
+  cloche: { name: t('Cloche'), icon: 'bell-simple', bars: [9, 8, 7, 6, 5, 4, 3], play(kind, p) {
+    // Singing bowl: three partials that are not harmonics, slow attack, long tail.
+    const bowl = (f, at, g = 0.7, d = 0.78) => { p.tone({ f, at, a: 0.02, d, g }); p.tone({ f: f * 2.4, at, a: 0.015, d: d * 0.7, g: g * 0.3 }); p.tone({ f: f * 5.4, at, a: 0.008, d: d * 0.3, g: g * 0.1 }); };
+    if (kind === 'waiting') { bowl(440, 0); bowl(554, 0.2, 0.5, 0.58); }
+    else if (kind === 'done') { bowl(294, 0); bowl(440, 0.12, 0.55, 0.66); }
+    else if (kind === 'error') { bowl(196, 0, 0.8); bowl(207, 0.03, 0.6); }
+    else bowl(587, 0, 0.4, 0.5);
+  } },
+  clavier: { name: t('Clavier'), icon: 'keyboard', bars: [5, 2, 6, 2, 5, 2, 7], play(kind, p) {
+    // Mechanical keys: a click of noise and the low thud of the key that lands. Almost no melody.
+    const tap = (at, g = 1, low = 170) => { p.noise({ at, d: 0.035, from: 4200, to: 1600, g: g * 0.9 }); p.tone({ f: low, to: low * 0.55, glide: 0.04, at: at + 0.004, a: 0.002, d: 0.07, g: g * 0.7, lp: [900, 300] }); };
+    if (kind === 'waiting') { tap(0); tap(0.11, 0.8, 190); }
+    else if (kind === 'done') { tap(0, 0.7); tap(0.07, 0.7, 185); tap(0.14, 0.8, 200); tap(0.3, 1, 120); }
+    else if (kind === 'error') { tap(0, 1, 110); tap(0.06, 1, 100); tap(0.12, 1, 90); }
+    else { tap(0, 0.6, 200); tap(0.05, 0.5, 230); }
   } },
 };
 
@@ -640,6 +789,29 @@ function toggle({ checked, onChange, label, sub }) {
 }
 
 /** Segmented control with a sliding thumb. options: [{ value, label, icon }] */
+/** One choice among many, as a grid of buttons that wraps: for lists too long for `segmented`. */
+function choiceGrid({ value, options, onChange, label = '' }) {
+  const el = h(`<div class="choice-grid" role="radiogroup" aria-label="${esc(label)}"></div>`);
+  const paint = () => $$('button', el).forEach(b => { const on = b.dataset.v === value; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
+  for (const o of options) {
+    const b = h(`<button type="button" role="radio" data-v="${esc(o.value)}">${o.icon ? ico(o.icon) : ''}<span>${esc(o.label)}</span></button>`);
+    b.onclick = () => { value = o.value; paint(); onChange?.(value); };
+    el.append(b);
+  }
+  // Arrow keys move the choice, as in a group of radio buttons.
+  el.addEventListener('keydown', e => {
+    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    const list = $$('button', el), i = list.findIndex(b => b.dataset.v === value);
+    const b = list[(i + d + list.length) % list.length];
+    b.click(); b.focus();
+  });
+  el.setValue = v => { value = v; paint(); };
+  paint();
+  return el;
+}
+
 function segmented({ value, options, onChange, label = '' }) {
   const el = h(`<div class="seg" role="radiogroup" aria-label="${esc(label)}"><span class="thumb"></span></div>`);
   const paint = () => {
@@ -2446,7 +2618,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
         preview();
       } }));
       $('[data-slot=hue]', p).replaceWith(hue);
-      const ambSeg = segmented({ value: resolveTheme(draft.theme).ambiance, label: t('Ambiance'), options: AMBIANCES, onChange: v => { draft.theme.ambiance = v; preview(); } });
+      const ambSeg = choiceGrid({ value: resolveTheme(draft.theme).ambiance, label: t('Ambiance'), options: AMBIANCES, onChange: v => { draft.theme.ambiance = v; preview(); } });
       $('[data-slot=amb]', p).replaceWith(ambSeg);
       $('[data-slot=motion]', p).replaceWith(segmented({ value: draft.theme.motion || 'full', label: t('Animations'), options: [{ value: 'full', label: t('Complètes'), icon: 'sparkle' }, { value: 'calm', label: t('Calmes'), icon: 'feather' }], onChange: v => { draft.theme.motion = v; preview(); } }));
       return p;
@@ -2532,9 +2704,15 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   $('[data-a=cancel]', el).onclick = close;
   const del = $('[data-a=delete]', el);
   if (del) del.onclick = async () => {
-    if (!(await confirmBox({ title: t('Supprimer « {name} » ?', { name: o.name }), text: t("Les espaces de cette organisation disparaissent. Supprimez d'abord ses sessions."), ok: t('Supprimer'), danger: true, icon: 'trash' }))) return;
+    // The sessions of the organization and of its spaces are closed with it: say how many before the user accepts.
+    const n = orgSessions(o.id).length;
+    const text = !n ? t('Les espaces de cette organisation disparaissent.')
+      : many(n) ? t('Cette organisation a {n} sessions. Elles sont fermées et retirées du deck, avec les espaces. Les fichiers des projets restent en place.', { n })
+        : t('Cette organisation a 1 session. Elle est fermée et retirée du deck, avec les espaces. Les fichiers des projets restent en place.');
+    if (!(await confirmBox({ title: t('Supprimer « {name} » ?', { name: o.name }), text, ok: n ? t('Tout supprimer') : t('Supprimer'), danger: true, icon: 'trash' }))) return;
     try {
-      await api('DELETE', `/api/orgs/${o.id}`);
+      await api('DELETE', `/api/orgs/${o.id}${n ? '?sessions=1' : ''}`);
+      for (const x of orgSessions(o.id)) state.sessions.delete(x.id);
       state.orgs = state.orgs.filter(x => x.id !== o.id);
       delete state.ui.orgs[o.id];
       saved = true; close();

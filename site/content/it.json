@@ -103,10 +103,10 @@
         "text": "Separa il lavoro professionale, i progetti personali e gli incarichi per un cliente. Ogni organizzazione ha la sua cartella di progetti, la sua connessione, il suo tema e le sue sessioni.",
         "points": [
           "Account Claude, token di un altro account o chiave API",
-          "6 temi e un colore d'accento a scelta",
+          "12 temi e un colore d'accento a scelta",
           "Un suono di avviso diverso per ogni organizzazione"
         ],
-        "shotAlt": "Le impostazioni di un'organizzazione, scheda Tema, con sei temi e quattro sfondi."
+        "shotAlt": "Le impostazioni di un'organizzazione, scheda Tema, con dodici temi e dieci sfondi."
       },
       {
         "id": "git",
@@ -629,7 +629,7 @@
           },
           {
             "ul": [
-              "6 temi: Nebulosa, Aurora, Synthwave, Magma, Grafite e Porcellana (chiaro).",
+              "12 temi: 8 scuri (Nebulosa, Aurora, Synthwave, Magma, Grafite, Abisso, Foresta, Mezzanotte) e 4 chiari (Porcellana, Sabbia, Menta, Lavanda).",
               "Un colore d'accento a scelta.",
               "4 sfondi: stelle, griglia, punti o sobrio.",
               "Animazioni complete o ridotte. Il deck segue anche l'impostazione di sistema “Riduci movimento”."

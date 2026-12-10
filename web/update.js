@@ -6,7 +6,11 @@
 
 import { t, pct, many, lang } from './i18n.js';
 
-const CHECK_EVERY = 6 * 3600e3;
+// No server pushes a release to the app, so the app asks, at the moments when a new version is likely to matter:
+// at the start, when the user comes back to the window, when the network returns, and every half hour (a timer also
+// fires right after the computer wakes up). MIN_GAP keeps these triggers from asking again and again.
+const CHECK_EVERY = 30 * 60e3, MIN_GAP = 10 * 60e3;
+let asked = 0;
 let x, info = null, box = null, poll = 0;
 
 const bridge = () => window.__MARCEL_UPDATE__;
@@ -70,20 +74,43 @@ export function initUpdate(helpers) {
   window.addEventListener('marcel:update-check', e => check({ manual: !!e.detail?.manual }));
   if (!bridge()) return;
   setTimeout(check, 4000);
-  setInterval(check, CHECK_EVERY);
+  setInterval(auto, CHECK_EVERY);
+  window.addEventListener('focus', auto);
+  window.addEventListener('online', auto);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) auto(); });
 }
 
 /** True in a desktop app that can update itself: the palette offers "Check for updates". */
 export const canUpdate = () => !!bridge() && info?.supported !== false;
 
+/** A check nobody asked for: not while an installation runs, and not more often than MIN_GAP. */
+function auto() {
+  if (!bridge() || document.hidden || Date.now() - asked < MIN_GAP) return;
+  if (info?.phase === 'downloading' || info?.phase === 'installing') return;
+  check();
+}
+
+/** A version seen for the first time is announced once: the window opens, or a notice shows when the user is busy. */
+function announce() {
+  let told = '';
+  try { told = localStorage.getItem('deck.update.told') || ''; } catch { /* private mode */ }
+  if (!info.version || told === info.version) return;
+  try { localStorage.setItem('deck.update.told', info.version); } catch { /* private mode */ }
+  const a = document.activeElement;
+  const busy = !!$('.scrim') || !!a?.closest?.('input, textarea, select, [contenteditable], .term-view, .monaco-editor');
+  if (busy) x.toast(t('Mise à jour disponible : version {v}', { v: info.version }), 'info', 'arrow-circle-up');
+  else openBox();
+}
+
 /** Asks the app for a newer version. manual: the user asked, so the answer is always said. */
 export async function check({ manual = false } = {}) {
   if (!bridge()) return;
+  asked = Date.now();
   try { info = await bridge().check(); } catch (e) { info = { supported: true, phase: 'idle', error: String(e?.message || e) }; }
   paintButton();
   if (!info.supported) { if (manual) x.toast(t('Cette installation ne se met pas à jour seule. Téléchargez la nouvelle version sur le site.'), 'info', 'arrow-circle-up'); return; }
   if (info.phase === 'downloading' || info.phase === 'installing') return openBox();
-  if (info.phase === 'available' || info.phase === 'failed') { if (manual) openBox(); return; }
+  if (info.phase === 'available' || info.phase === 'failed') { if (manual) openBox(); else if (info.phase === 'available') announce(); return; }
   if (!manual) return;
   if (info.error) x.toast(t('La recherche de mise à jour a échoué. Vérifiez la connexion à Internet.'), 'error');
   else x.toast(t('Marcel Deck est à jour (version {v}).', { v: info.current }), 'info', 'check-circle');
@@ -156,6 +183,7 @@ function paintBox() {
   const notes = $('.up-notes', el), key = `${info.version}|${lang()}`;
   if (notes.dataset.key !== key) { notes.dataset.key = key; notes.innerHTML = notesHtml(parseNotes(info.notes)); }
   notes.hidden = !notes.firstChild || busy;
+  fadeNotes(notes); notes.onscroll = () => fadeNotes(notes);
   const prog = $('.up-progress', el);
   prog.hidden = !busy;
   if (busy) {
@@ -177,6 +205,9 @@ function paintBox() {
   go.hidden = busy;
   $('span', go).textContent = failed ? t('Réessayer') : t('Installer et redémarrer');
 }
+
+/** The bottom of the notes fades only while more lines wait under it. */
+function fadeNotes(el) { el.classList.toggle('more', el.scrollHeight - el.scrollTop - el.clientHeight > 4); }
 
 async function install() {
   const go = $('[data-a=install]', box.el);
