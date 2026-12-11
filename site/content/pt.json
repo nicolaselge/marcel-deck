@@ -112,15 +112,13 @@
           { "p": "O app para desktop existe para macOS, Windows e Linux. Ele contém o deck, o Node.js e o Claude Code: você não instala mais nada para começar." },
           { "h": "1. Baixe o instalador" },
           { "downloads": true },
-          { "note": "O app está em prévia e ainda não é assinado. Na primeira inicialização, seu sistema mostra um aviso. As etapas abaixo explicam como aceitá-lo." },
+          { "note": "O app para macOS é assinado e autenticado pela Apple. O instalador do Windows ainda não é assinado: o SmartScreen mostra um aviso na primeira inicialização. As etapas abaixo explicam como aceitá-lo." },
           { "h": "2. Instale o app" },
           { "p": "**macOS**" },
           { "ol": [
             "Abra o arquivo `.dmg`.",
             "Arraste o Marcel Deck para a pasta Aplicativos.",
-            "Abra o Marcel Deck. O macOS recusa a primeira inicialização.",
-            "Abra os Ajustes do Sistema e depois “Privacidade e Segurança”.",
-            "Clique em “Abrir Mesmo Assim”, no fim da página, e confirme."
+            "Abra o Marcel Deck."
           ] },
           { "p": "**Windows**" },
           { "ol": [
@@ -501,7 +499,7 @@
             "O deck ainda não envia imagens nem arquivos nas mensagens.",
             "As ferramentas próprias do aplicativo de desktop do Claude não estão disponíveis: navegador integrado, controle do computador, artifacts.",
             "Com Docker, cada pasta de projetos precisa ficar dentro de `PROJECTS_DIR`.",
-            "O app para desktop está em prévia: ele não é assinado e não se atualiza sozinho."
+            "O app para desktop está em prévia. O instalador do Windows ainda não é assinado."
           ] }
         ]
       }

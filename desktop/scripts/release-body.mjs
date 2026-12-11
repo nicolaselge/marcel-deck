@@ -16,7 +16,7 @@ const read = file => JSON.parse(fs.readFileSync(path.resolve(desktop, file), 'ut
 
 const LANGS = ['en', 'fr', 'de', 'es', 'it', 'nl', 'pt', 'ja', 'ko', 'zh'];
 const KINDS = { new: 'New', better: 'Improved', fixed: 'Fixed' };
-const FOOT = 'Desktop app for macOS, Windows and Linux. These builds are not signed, see the installation guide.';
+const FOOT = 'Desktop app for macOS, Windows and Linux. The macOS app is signed and notarized by Apple. The Windows installer is not signed, see the installation guide.';
 
 const version = read('../server/package.json').version;
 let notes = null;

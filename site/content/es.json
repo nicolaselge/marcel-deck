@@ -112,15 +112,13 @@
           { "p": "La app de escritorio está disponible para macOS, Windows y Linux. Incluye el deck, Node.js y Claude Code: no instalas nada más para empezar." },
           { "h": "1. Descarga el instalador" },
           { "downloads": true },
-          { "note": "La app es una versión preliminar y todavía no está firmada. La primera vez que se inicia, tu sistema muestra una advertencia. Los pasos siguientes explican cómo aceptarla." },
+          { "note": "La app para macOS está firmada y certificada por Apple. El instalador de Windows todavía no está firmado: SmartScreen muestra una advertencia en el primer inicio. Los pasos siguientes explican cómo aceptarla." },
           { "h": "2. Instala la app" },
           { "p": "**macOS**" },
           { "ol": [
             "Abre el archivo `.dmg`.",
             "Arrastra Marcel Deck a la carpeta Aplicaciones.",
-            "Abre Marcel Deck. macOS rechaza el primer inicio.",
-            "Abre Ajustes del Sistema y luego “Privacidad y seguridad”.",
-            "Haz clic en “Abrir igualmente”, al final de la página, y confirma."
+            "Abre Marcel Deck."
           ] },
           { "p": "**Windows**" },
           { "ol": [
@@ -501,7 +499,7 @@
             "El deck todavía no envía imágenes ni archivos en los mensajes.",
             "Las herramientas propias de la aplicación de escritorio de Claude no están disponibles: navegador integrado, control del equipo, artifacts.",
             "Con Docker, cada carpeta de proyectos debe estar dentro de `PROJECTS_DIR`.",
-            "La app de escritorio es una versión preliminar: no está firmada y no se actualiza sola."
+            "La app de escritorio es una versión preliminar. El instalador de Windows todavía no está firmado."
           ] }
         ]
       }

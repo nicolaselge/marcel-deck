@@ -185,7 +185,7 @@
             "downloads": true
           },
           {
-            "note": "L'app è in anteprima e non è ancora firmata. Al primo avvio, il tuo sistema mostra un avviso. I passaggi qui sotto spiegano come accettarlo."
+            "note": "L'app per macOS è firmata e autenticata da Apple. Il programma di installazione per Windows non è ancora firmato: SmartScreen mostra un avviso al primo avvio. I passaggi qui sotto spiegano come accettarlo."
           },
           {
             "h": "2. Installa l'app"
@@ -197,9 +197,7 @@
             "ol": [
               "Apri il file `.dmg`.",
               "Trascina Marcel Deck nella cartella Applicazioni.",
-              "Apri Marcel Deck. macOS rifiuta il primo avvio.",
-              "Apri Impostazioni di Sistema, poi “Privacy e sicurezza”.",
-              "Clicca su “Apri comunque” in fondo alla pagina, poi conferma."
+              "Apri Marcel Deck."
             ]
           },
           {
@@ -956,7 +954,7 @@
               "Il deck non invia ancora immagini né file nei messaggi.",
               "Gli strumenti specifici dell'applicazione desktop di Claude non sono disponibili: browser integrato, controllo del computer, artifact.",
               "Con Docker, ogni cartella di progetti deve trovarsi all'interno di `PROJECTS_DIR`.",
-              "L'app desktop è in anteprima: non è firmata e non si aggiorna da sola."
+              "L'app desktop è in anteprima. Il programma di installazione per Windows non è ancora firmato."
             ]
           }
         ]

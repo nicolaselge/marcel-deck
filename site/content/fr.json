@@ -185,7 +185,7 @@
             "downloads": true
           },
           {
-            "note": "L'app est en aperçu et elle n'est pas encore signée. Au premier lancement, votre système affiche un avertissement. Les étapes ci-dessous expliquent comment l'accepter."
+            "note": "L'app macOS est signée et notarisée par Apple. L'installeur Windows n'est pas encore signé : SmartScreen affiche un avertissement au premier lancement. Les étapes ci-dessous expliquent comment l'accepter."
           },
           {
             "h": "2. Installez l'app"
@@ -197,9 +197,7 @@
             "ol": [
               "Ouvrez le fichier `.dmg`.",
               "Glissez Marcel Deck dans le dossier Applications.",
-              "Ouvrez Marcel Deck. macOS refuse le premier lancement.",
-              "Ouvrez Réglages Système, puis « Confidentialité et sécurité ».",
-              "Cliquez sur « Ouvrir quand même » en bas de la page, puis confirmez."
+              "Ouvrez Marcel Deck."
             ]
           },
           {
@@ -956,7 +954,7 @@
               "Le deck n'envoie pas encore d'images ni de fichiers dans les messages.",
               "Les outils propres à l'application de bureau Claude ne sont pas disponibles : navigateur intégré, contrôle de l'ordinateur, artifacts.",
               "Avec Docker, chaque dossier de projets doit être sous `PROJECTS_DIR`.",
-              "L'app de bureau est en aperçu : elle n'est pas signée et ne se met pas à jour seule."
+              "L'app de bureau est en aperçu. L'installeur Windows n'est pas encore signé."
             ]
           }
         ]
