@@ -1,6 +1,6 @@
 {
   "name": "marcel-deck",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Interface multi-sessions pour Claude Code",
   "main": "server.mjs",
   "scripts": {

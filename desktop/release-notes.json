@@ -1,18 +1,31 @@
 {
-  "version": "0.4.1",
+  "version": "0.4.2",
   "items": [
     {
+      "kind": "fixed",
+      "en": "macOS: sessions did not start in version 0.4.1 (\"Claude Code process exited\"). They start again.",
+      "fr": "macOS : les sessions ne démarraient plus dans la version 0.4.1 (« Claude Code process exited »). Elles démarrent de nouveau.",
+      "de": "macOS: In Version 0.4.1 starteten die Sitzungen nicht („Claude Code process exited“). Sie starten wieder.",
+      "es": "macOS: las sesiones no se iniciaban en la versión 0.4.1 (“Claude Code process exited”). Vuelven a iniciarse.",
+      "it": "macOS: nella versione 0.4.1 le sessioni non si avviavano (“Claude Code process exited”). Ora si avviano di nuovo.",
+      "nl": "macOS: in versie 0.4.1 startten de sessies niet (“Claude Code process exited”). Ze starten weer.",
+      "pt": "macOS: as sessões não iniciavam na versão 0.4.1 (“Claude Code process exited”). Elas voltaram a iniciar.",
+      "ja": "macOS：バージョン 0.4.1 でセッションが開始できませんでした（「Claude Code process exited」）。再び開始できます。",
+      "ko": "macOS: 0.4.1 버전에서 세션이 시작되지 않았습니다(“Claude Code process exited”). 다시 시작됩니다.",
+      "zh": "macOS：0.4.1 版本中会话无法启动（“Claude Code process exited”）。现已恢复正常。"
+    },
+    {
       "kind": "better",
-      "en": "The macOS app is now signed and notarized by Apple: macOS opens it without a warning.",
-      "fr": "L'app macOS est maintenant signée et notarisée par Apple : macOS l'ouvre sans avertissement.",
-      "de": "Die macOS-App ist jetzt von Apple signiert und notarisiert: macOS öffnet sie ohne Warnung.",
-      "es": "La app para macOS ahora está firmada y certificada por Apple: macOS la abre sin advertencias.",
-      "it": "L'app per macOS è ora firmata e autenticata da Apple: macOS la apre senza avvisi.",
-      "nl": "De macOS-app is nu ondertekend en genotariseerd door Apple: macOS opent hem zonder waarschuwing.",
-      "pt": "O app para macOS agora é assinado e autenticado pela Apple: o macOS o abre sem avisos.",
-      "ja": "macOS 版アプリが Apple による署名と公証を受けました。macOS は警告なしでアプリを開きます。",
-      "ko": "macOS용 앱이 이제 Apple의 서명과 공증을 받았습니다. macOS가 경고 없이 앱을 엽니다.",
-      "zh": "macOS 版应用现已由 Apple 签名并公证：macOS 会直接打开它，不再显示警告。"
+      "en": "The macOS app is signed and notarized by Apple: macOS opens it without a warning.",
+      "fr": "L'app macOS est signée et notarisée par Apple : macOS l'ouvre sans avertissement.",
+      "de": "Die macOS-App ist von Apple signiert und notarisiert: macOS öffnet sie ohne Warnung.",
+      "es": "La app para macOS está firmada y certificada por Apple: macOS la abre sin advertencias.",
+      "it": "L'app per macOS è firmata e autenticata da Apple: macOS la apre senza avvisi.",
+      "nl": "De macOS-app is ondertekend en genotariseerd door Apple: macOS opent hem zonder waarschuwing.",
+      "pt": "O app para macOS é assinado e autenticado pela Apple: o macOS o abre sem avisos.",
+      "ja": "macOS 版アプリは Apple による署名と公証を受けています。macOS は警告なしでアプリを開きます。",
+      "ko": "macOS용 앱은 Apple의 서명과 공증을 받았습니다. macOS가 경고 없이 앱을 엽니다.",
+      "zh": "macOS 版应用已由 Apple 签名并公证：macOS 会直接打开它，不显示警告。"
     }
   ]
 }

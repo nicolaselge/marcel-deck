@@ -109,7 +109,7 @@ jobs:
         run: node scripts/prepare.mjs --target ${{ matrix.target }}
 
       # Tauri signs the app and its two programs, not the files in Resources. Notarization checks every program of
-      # the bundle, so the native modules of the server (node-pty) get the Developer ID signature here.
+      # the bundle, so the native modules that come ad-hoc signed (node-pty) get the Developer ID signature here.
       - name: Sign the native modules (macOS)
         if: env.WANTED == 'true' && startsWith(matrix.os, 'macos')
         shell: bash
@@ -135,6 +135,12 @@ jobs:
           count=0
           while IFS= read -r file; do
             if file -b "$file" | grep -q 'Mach-O'; then
+              # A program that its author signed with a Developer ID keeps that signature: it passes notarization,
+              # and a new signature would drop its entitlements (Claude Code needs the JIT ones to start).
+              if codesign -dv "$file" 2>&1 | grep -Eq '^TeamIdentifier=[A-Z0-9]{10}$'; then
+                echo "Kept the signature of ${file##*/node_modules/}"
+                continue
+              fi
               codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$file"
               count=$((count + 1))
             fi
