@@ -107,6 +107,40 @@ jobs:
         working-directory: desktop
         run: node scripts/prepare.mjs --target ${{ matrix.target }}
 
+      # Tauri signs the app and its two programs, not the files in Resources. Notarization checks every program of
+      # the bundle, so the native modules of the server (node-pty) get the Developer ID signature here.
+      - name: Sign the native modules (macOS)
+        if: env.WANTED == 'true' && startsWith(matrix.os, 'macos')
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "No certificate: the native modules keep their own signature."
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/modules.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 16)
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$KEYCHAIN" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          count=0
+          while IFS= read -r file; do
+            if file -b "$file" | grep -q 'Mach-O'; then
+              codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$file"
+              count=$((count + 1))
+            fi
+          done < <(find desktop/src-tauri/resources/server -type f)
+          security delete-keychain "$KEYCHAIN"
+          echo "Signed $count native files."
+
       # The app updates itself from the GitHub releases when the build has the updater. It needs the signing key
       # (repository secrets) and its public key in tauri.updater.conf.json. Without them the build has no updater.
       - name: Turn the updater on
