@@ -206,6 +206,67 @@ export function termMessage(ws, msg, resolve) {
   }
 }
 
+// ---------- Claude reads and uses the terminals of its session (tools of the deck, see server.mjs) ----------
+
+/** Output as the user reads it: no colour or cursor codes, and a line redrawn with \r keeps its last state. */
+function plain(text) {
+  return text
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')          // OSC (window title, hyperlinks)
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')                       // CSI (colours, cursor moves)
+    .replace(/\x1b[@-Z\\^_=>]|\x1b[()][0-9A-Za-z]/g, '')
+    .replace(/[^\n]*\x08+/g, m => m.replace(/.\x08/g, ''))         // backspaces
+    .split('\n').map(line => { const parts = line.replace(/\r+$/, '').split('\r'); return parts[parts.length - 1]; }).join('\n')
+    .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
+}
+const lastLines = (text, lines) => text.replace(/\n+$/, '').split('\n').slice(-lines).join('\n');
+
+/** The terminals of a session: tab 1 is the session id, tab N is "<id>~N". */
+export function sessionTerminals(sessionId) {
+  return [...terms.values()].filter(t => t.id === sessionId || t.id.startsWith(sessionId + '~'))
+    .map(t => ({ tab: +(/~(\d+)$/.exec(t.id)?.[1] || 1), cwd: t.cwd, shell: path.basename(t.shell || ''), status: t.exit ? 'exited' : 'running' }))
+    .sort((a, b) => a.tab - b.tab);
+}
+
+/** The last lines shown in a terminal, or null when it does not exist. */
+export function terminalText(id, lines = 80) {
+  const t = terms.get(id);
+  return t ? lastLines(plain(t.tail), lines) : null;
+}
+
+/**
+ * Types a command in a terminal and returns what it printed. The terminal is created when the session has none:
+ * the interface joins it later and shows the same lines. Waits until the output is quiet, at most `waitMs`.
+ */
+export async function terminalRun(id, cwd, command, waitMs = 15000) {
+  if (!pty) throw new Error('The terminal is not available on this machine.');
+  let t = terms.get(id);
+  const fresh = !t || !!t.exit;
+  if (!t) { t = { id, subs: new Set() }; spawn(t, cwd, 120, 30); terms.set(id, t); }
+  else if (t.exit) { spawn(t, cwd, t.cols || 120, t.rows || 30); for (const ws of t.subs) sendTo(ws, state(t)); }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  if (fresh) {   // the shell prints its prompt first: a command typed before it shows twice
+    const born = Date.now();
+    let seen = -1, quiet = Date.now();
+    while (Date.now() - born < 5000 && !t.exit) {
+      await sleep(100);
+      if (t.total !== seen) { seen = t.total; quiet = Date.now(); }
+      else if (t.total > 0 && Date.now() - quiet >= 500) break;
+    }
+  }
+  const proc = t.proc, mark = t.total;
+  proc.write(command.replace(/\r?\n/g, '\r') + '\r');
+  const start = Date.now();
+  let seen = t.total, quietSince = Date.now();
+  while (t.proc === proc && !t.exit && Date.now() - start < waitMs) {
+    await sleep(150);
+    if (t.total !== seen) { seen = t.total; quietSince = Date.now(); }
+    else if (Date.now() - quietSince >= 1200 && Date.now() - start >= 400) break;
+  }
+  const settled = t.proc !== proc || !!t.exit || Date.now() - start < waitMs;
+  const added = Math.min(t.total - mark, t.tail.length);
+  return { output: lastLines(plain(t.tail.slice(t.tail.length - added)), 400).slice(-12000), settled, exited: !!t.exit };
+}
+
 /** A socket closed: it no longer gets output. The shells keep running. */
 export function termDetach(ws) {
   for (const t of terms.values()) t.subs.delete(ws);

@@ -6,7 +6,9 @@
 import express from 'express';
 import { WebSocketServer } from 'ws';
 import { createServer } from 'node:http';
-import { query, listSessions, getSessionMessages } from '@anthropic-ai/claude-agent-sdk';
+import { query, listSessions, getSessionMessages, createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
+import { z } from 'zod';
+import { initBrowser, setDeckPort, browserAvailable, browserMessage, browserDetach, browserTool, browserToolTab, browserRefLabel, closeBrowserTab, closeBrowsers, removeBrowserProfile } from './browser.mjs';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -15,7 +17,7 @@ import crypto from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { gitInfo, gitBrief, gitBranches, gitCheckout, gitDiff, gitFilePatch, gitReflog, userError } from './git.mjs';
-import { termMessage, termDetach, killTerminalsWhere, killAllTerminals } from './terminal.mjs';
+import { termMessage, termDetach, killTerminalsWhere, killAllTerminals, terminalAvailable, sessionTerminals, terminalText, terminalRun } from './terminal.mjs';
 import { fsTree, fsFind, fsRead, fsWrite, watchSession, unwatchSession, closeWatch, cleanEditor } from './files.mjs';
 import { initUsage, ledgerSeed, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, DECK_AGENTS, COST_POLICY, family } from './usage.mjs';
 
@@ -27,6 +29,7 @@ const WORKSPACE = path.resolve(process.env.WORKSPACE || path.join(os.homedir(), 
 const LEGACY_DATA = path.join(os.homedir(), '.claude-deck');
 const DEFAULT_DATA = path.join(os.homedir(), '.marcel-deck');
 const DATA_DIR = path.resolve(process.env.DATA_DIR || (!fs.existsSync(DEFAULT_DATA) && fs.existsSync(LEGACY_DATA) ? LEGACY_DATA : DEFAULT_DATA));
+initBrowser({ dataDir: DATA_DIR, port: PORT });
 const PUBLIC_DIR = path.resolve(process.env.PUBLIC_DIR || path.join(__dirname, '..', 'web'));
 const RUNTIME = process.env.DECK_RUNTIME || 'native';
 const LOG_DIR = path.join(DATA_DIR, 'logs');
@@ -357,6 +360,67 @@ function contextPolicy(org, s) {
 const LANG_NOTE = lang => `<deck-setting>Response language chosen by the user in Marcel Deck: ${lang}. Write your messages to the user in ${lang}.</deck-setting>`;
 const stripNote = t => String(t).replace(/\n*<deck-setting>[\s\S]*?<\/deck-setting>\s*$/, '');
 
+// ---------- Tools of the deck for Claude ----------
+
+const toolText = s => ({ content: [{ type: 'text', text: s }] });
+const DECK_READ_TOOLS = ['mcp__deck__terminal_list', 'mcp__deck__terminal_read', 'mcp__deck__browser_snapshot', 'mcp__deck__browser_screenshot', 'mcp__deck__browser_tabs'];
+
+/**
+ * The terminal panel of the session, for Claude: the same shells the user sees and types in.
+ * Reading is free. `terminal_run` asks the user like any other command (canUseTool), unless the session mode allows it.
+ */
+function deckTools(s) {
+  const idOf = tab => tab === 1 ? s.id : `${s.id}~${tab}`;
+  const tab = z.number().int().min(1).max(9).optional().describe('Terminal tab number, 1 by default.');
+  // The built-in browser: a tab of its own for this session. The user watches it in the deck and can click and type in it.
+  const run = async (name, a) => {
+    try {
+      const r = await browserTool({ id: s.id, orgId: s.orgId }, name, a);
+      if (name !== 'tabs') broadcast({ type: 'browser.used', sessionId: s.id, tab: browserToolTab(s.id) });
+      return r.image ? { content: [{ type: 'image', data: r.image, mimeType: 'image/jpeg' }] } : toolText(r.text);
+    } catch (e) { return { content: [{ type: 'text', text: e.message }], isError: true }; }
+  };
+  const ref = z.number().int().min(1).describe('The number of the control, from the last browser_snapshot.');
+  const browserTools = !browserAvailable() ? [] : [
+    tool('browser_navigate', "Opens an address in the built-in browser of Marcel Deck (this session's own tab) and returns the page: its text and its controls, each with a number. Use the built-in browser to read or use a web page when the claude-in-chrome tools are not available, or when the user asks for it. The user sees the page live in the deck and can sign in there themselves. Sign-ins stay for the sessions of the same organization.",
+      { url: z.string().min(1).max(2000).describe('An http or https address.') }, a => run('navigate', a)),
+    tool('browser_snapshot', 'Returns what the built-in browser shows now: address, title, text of the page, and its controls with their numbers. Take a new one after the page changed.', {}, () => run('snapshot')),
+    tool('browser_screenshot', 'Returns a picture of what the built-in browser shows now. Use it when the layout or an image matters; browser_snapshot is cheaper for text.', {}, () => run('screenshot')),
+    tool('browser_click', 'Clicks a control of the page in the built-in browser, then returns the page.', { ref }, a => run('click', a)),
+    tool('browser_type', 'Replaces the content of a field of the page in the built-in browser. Never type a password or a payment detail: ask the user to type it themselves in the browser view of the deck.',
+      { ref, text: z.string().max(8000), submit: z.boolean().optional().describe('Press Enter after typing.') }, a => run('type', a)),
+    tool('browser_select', 'Chooses an option of a select control of the page in the built-in browser.', { ref, option: z.string().max(300).describe('The label of the option.') }, a => run('select', a)),
+    tool('browser_press_key', 'Presses a key in the built-in browser, on the focused control: Enter, Escape, Tab, ArrowDown, PageDown…', { key: z.string().regex(/^[\w+]{1,40}$/) }, a => run('press_key', a)),
+    tool('browser_scroll', 'Scrolls the page of the built-in browser, then returns it. Positive pixels scroll down; most of one screen by default.', { pixels: z.number().int().min(-20000).max(20000).optional() }, a => run('scroll', a)),
+    tool('browser_back', 'Goes back one page in the built-in browser, then returns the page.', {}, () => run('back')),
+    tool('browser_tabs', 'Lists the tabs of this session in the built-in browser (the user can open several) and says which one your tools use.', {}, () => run('tabs')),
+    tool('browser_use_tab', 'Chooses the tab of the built-in browser that your tools use from now on, and returns its page. A number that is not open yet opens a new tab.', { tab: z.number().int().min(1).max(8) }, a => run('use_tab', a)),
+  ];
+  return createSdkMcpServer({ name: 'deck', version: '1.0.0', tools: [
+    ...browserTools,
+    ...(!terminalAvailable() ? [] : [
+    tool('terminal_list', "Lists the terminals open in the user's terminal panel for this session (Marcel Deck): tab number, folder, shell, state.", {}, async () => {
+      const list = sessionTerminals(s.id);
+      return toolText(list.length ? JSON.stringify(list, null, 1) : 'No terminal is open in this session. terminal_run opens one.');
+    }),
+    tool('terminal_read', "Reads the last lines shown in a terminal of the user's terminal panel for this session. Use it when the user points to something they ran or saw in their terminal (an error, a result), instead of asking them to paste it.",
+      { tab, lines: z.number().int().min(1).max(400).optional().describe('How many lines from the end, 80 by default.') }, async a => {
+        const out = terminalText(idOf(a.tab || 1), a.lines || 80);
+        return toolText(out === null ? `Terminal ${a.tab || 1} is not open in this session.` : out || '(the terminal is empty)');
+      }),
+    tool('terminal_run', "Types a command in a terminal of the user's terminal panel for this session and returns its output. The user sees the command and its output live, and can type in the same shell (a password, an answer). Use it for a command the user should watch or answer, or one that must share the state of their shell. For your own work, use Bash.",
+      { command: z.string().min(1).max(4000).describe('The command line to type, followed by Enter.'), tab,
+        wait_seconds: z.number().int().min(1).max(120).optional().describe('How long to wait for the output to stop, 15 by default.') }, async a => {
+        const n = a.tab || 1;
+        broadcast({ type: 'term.show', sessionId: s.id, tab: n });
+        const r = await terminalRun(idOf(n), s.cwd, a.command, (a.wait_seconds || 15) * 1000);
+        const note = r.exited ? '\n[the shell exited]' : r.settled ? '' : '\n[still running or waiting for input after the wait: read the terminal again later with terminal_read]';
+        return toolText((r.output || '(no output)') + note);
+      }),
+    ]),
+  ] });
+}
+
 // ---------- Claude turns ----------
 
 async function runTurn(s, text) {
@@ -377,7 +441,8 @@ async function runTurn(s, text) {
     pending.set(id, { sessionId: s.id, resolve, kind, toolName, input, suggestions });
     emit(s, kind === 'question'
       ? { kind: 'question', id, questions: input.questions || [] }
-      : { kind: 'approval', id, toolName, input: truncate(input, 3000), canAlways: !!suggestions?.length });
+      // A number of the page says nothing to the user: the card shows the control it stands for.
+      : { kind: 'approval', id, toolName, input: truncate(/^mcp__deck__browser_/.test(toolName) && input?.ref ? { ...input, control: browserRefLabel(browserToolTab(s.id) > 1 ? `${s.id}~${browserToolTab(s.id)}` : s.id, input.ref) } : input, 3000), canAlways: !!suggestions?.length });
     update(s, { status: 'waiting' });
     signal.addEventListener('abort', () => {
       if (pending.delete(id)) resolve({ behavior: 'deny', message: 'Interrupted by the user.' });
@@ -406,6 +471,8 @@ async function runTurn(s, text) {
       systemPrompt: { type: 'preset', preset: 'claude_code', ...(append ? { append } : {}) },
       ...(smart ? { agents: DECK_AGENTS } : {}),
       settingSources: ['user', 'project', 'local'],
+      // The deck's own tools: the terminal panel of the session and the built-in browser. Reading needs no question; acting does.
+      mcpServers: { deck: deckTools(s) }, allowedTools: DECK_READ_TOOLS,
       // Claude in Chrome: the CLI leaves its browser tools off unless asked. A container has no Chrome to reach.
       ...(RUNTIME === 'docker' ? {} : { extraArgs: { chrome: null } }),
       stderr: line => process.stderr.write(`[${s.id.slice(0, 8)}] ${line}`),
@@ -551,7 +618,7 @@ const REPORT_LANGS = ['French', 'English', 'Spanish', 'German', 'Italian', 'Port
 const getSession = id => { const s = sessions.get(id); if (!s) throw new Error('Unknown session'); return s; };
 
 app.get('/api/info', (req, res) => res.json({
-  runtime: RUNTIME, modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), sep: path.sep, orgs: store.orgs.map(publicOrg),
+  runtime: RUNTIME, browser: browserAvailable(), modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), sep: path.sep, orgs: store.orgs.map(publicOrg),
 }));
 
 // Per-organization sounds, synthesized in the browser. Orgs saved before this have no `sound`:
@@ -632,6 +699,7 @@ app.delete('/api/orgs/:id', wrap(async (req, res) => {
   for (const s of mine) await removeSession(s);
   if (n) { saveSessions(); pushSessions(); }
   store.orgs = store.orgs.filter(x => x !== o); saveSettings(); pushOrgs();
+  await removeBrowserProfile(o.id);   // its cookies and sign-ins go with it
   killTerminalsWhere(id => id === 'org:' + o.id || id.startsWith('org:' + o.id + ':') || id.startsWith('org:' + o.id + '~'));
   closeWatch('org:' + o.id);
   res.json({ ok: true });
@@ -885,9 +953,13 @@ app.patch('/api/sessions/:id', wrap(async (req, res) => {
     const r = running.get(s.id);
     if (r) await r.q.setPermissionMode(patch.permissionMode).catch(() => {});
   }
-  if (typeof req.body.unread === 'boolean' && Object.keys(patch).length === 0) {
-    s.unread = req.body.unread; saveSessions(); pushSessions();   // reading does not reorder
-  } else update(s, patch);
+  // The place of the session in the list of its project: the user sorts by hand. It is not an activity.
+  const order = typeof req.body.order === 'number' && Number.isFinite(req.body.order) ? req.body.order : undefined;
+  if ((typeof req.body.unread === 'boolean' || order !== undefined) && Object.keys(patch).length === 0) {
+    if (typeof req.body.unread === 'boolean') s.unread = req.body.unread;   // reading does not reorder
+    if (order !== undefined) s.order = order;
+    saveSessions(); pushSessions();
+  } else update(s, order === undefined ? patch : { ...patch, order });
   res.json(s);
 }));
 
@@ -895,6 +967,7 @@ app.patch('/api/sessions/:id', wrap(async (req, res) => {
 async function removeSession(s) {
   await stopTurn(s);
   killTerminalsWhere(id => id === s.id || id.startsWith(s.id + '~'));
+  await closeBrowserTab(s.id);
   closeWatch(s.id);
   sessions.delete(s.id);
   await fsp.rm(logPath(s.id), { force: true });
@@ -1050,6 +1123,18 @@ function termTarget(id) {
   return o ? { cwd: m[2] ? spaceBase(o, m[2]) : path.resolve(o.root) } : null;
 }
 
+// A browser tab belongs to a session or to an organization ("org:<org>"); "<id>~<n>" (n = 2 to 8) is one more tab.
+// Either way its pages live in the profile of that one organization: nothing is shared between organizations.
+function browserTarget(id) {
+  id = String(id);
+  const base = id.replace(/~[2-8]$/, '');
+  const s = sessions.get(base);
+  if (s) return { id, orgId: s.orgId };
+  const m = /^org:([\w-]+)$/.exec(base);
+  if (m && store.orgs.some(x => x.id === m[1])) return { id, orgId: m[1] };
+  throw new Error('Unknown session');
+}
+
 const server = createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws',
   // Same Host rule as HTTP, before the upgrade.
@@ -1064,7 +1149,7 @@ wss.on('connection', (ws, req) => {
   if (origin && originHost !== req.headers.host) { ws.close(1008, 'Bad origin'); return; }
   clients.add(ws);
   ws.send(JSON.stringify({ type: 'sessions', sessions: allSessions() }));
-  ws.on('close', () => { clients.delete(ws); termDetach(ws); });
+  ws.on('close', () => { clients.delete(ws); termDetach(ws); browserDetach(ws); });
   ws.on('message', async raw => {
     let msg; try { msg = JSON.parse(raw); } catch { return; }
     try {
@@ -1084,6 +1169,7 @@ wss.on('connection', (ws, req) => {
       }
       else if (msg.type === 'answer') answer(msg.id, msg);
       else if (typeof msg.type === 'string' && msg.type.startsWith('term.')) termMessage(ws, msg, termTarget);
+      else if (typeof msg.type === 'string' && msg.type.startsWith('browser.')) await browserMessage(ws, msg, browserTarget);
     } catch (e) {
       ws.send(JSON.stringify({ type: 'toast', level: 'error', text: e.message, key: e.key, vars: e.vars }));
     }
@@ -1100,6 +1186,7 @@ async function shutdown(code = 0) {
   shuttingDown = true;
   setTimeout(() => process.exit(code), 5000).unref();   // never hang on a turn that does not stop
   await killAllTerminals(600);
+  await Promise.race([closeBrowsers(), new Promise(r => setTimeout(r, 2500))]);
   await Promise.allSettled([...running.keys()].map(id => stopTurn(sessions.get(id), null, { keepQueue: true })));
   for (const ws of clients) ws.close(1001, 'Server stopped');
   server.close();
@@ -1115,6 +1202,7 @@ server.listen(PORT, HOST, () => {
   // PORT=0 lets the system choose a free port: read the real one.
   const PORT = server.address().port;
   writeLock(PORT);
+  setDeckPort(PORT);
   machineLine('MARCEL_DECK_READY', { port: PORT, pid: process.pid, runtime: RUNTIME, version: VERSION });
   console.log(`Marcel Deck  →  http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   console.log(`Projects     →  ${WORKSPACE}`);

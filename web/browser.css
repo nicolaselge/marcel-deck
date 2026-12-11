@@ -1,0 +1,59 @@
+/* Marcel Deck — the built-in browser view (web/browser.js). It takes the place of the panes, like the diff view. */
+.app.web-on .stage { visibility: hidden; }
+.webview { grid-column: 2; grid-row: 2; position: relative; z-index: 2; display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; padding: 12px; animation: fade .3s var(--ease-out); }
+.wv-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 2px 4px 0; }
+.wv-title { display: flex; align-items: baseline; gap: 12px; min-width: 0; flex: 0 1 auto; }
+.wv-title h1 { margin: 0; font: 500 20px/1.2 var(--font-display); letter-spacing: -.01em; }
+.wv-s { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wv-bar { display: flex; align-items: center; gap: 4px; flex: 1 1 420px; min-width: 0; order: 2; }
+.wv-close { order: 3; margin-left: auto; }
+.wv-url { position: relative; flex: 1 1 0; min-width: 0; margin-left: 4px; }
+.wv-url .field-input { font-family: var(--font-code); font-size: 12.5px; }
+/* A page is loading: a thin line runs under the address. */
+.wv-load { position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 2px; overflow: hidden; pointer-events: none; }
+.wv-load::before { content: ''; position: absolute; inset: 0; width: 40%; border-radius: inherit; background: var(--accent); animation: wv-run 1.1s ease-in-out infinite; }
+@keyframes wv-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+/* The tabs: the same ones as the terminals (terminal.css). */
+.wv-tabs { flex: none; flex-wrap: wrap; gap: 6px; padding: 0 4px; }
+.wv-tabs .term-tablist { gap: 6px; }
+.wv-tabs .tt-add { flex: none; width: 30px; height: 30px; border-radius: 10px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); transition: color .2s, background .2s, box-shadow .2s, transform .15s; }
+.wv-tabs .tt-add:hover { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.wv-tabs .tt-add:active { transform: scale(.92); }
+@media (pointer: coarse) { .webview .wv-tabs .tt-add { width: 44px; height: 44px; } }
+.wv-stage { flex: 1 1 0; min-height: 0; display: grid; place-items: center; container-type: size; }
+/* The page takes the shape of this room (browser.size), so the picture fills it; at the size limits it keeps its own shape. */
+.wv-screen { --r: 1.6; position: relative; aspect-ratio: var(--r); width: min(100cqw, 100cqh * var(--r)); border-radius: 14px; overflow: hidden; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); cursor: default; touch-action: none; user-select: none; -webkit-user-select: none; }
+.wv-screen:focus-visible, .wv-screen:focus { outline: none; box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px var(--accent-soft); }
+.wv-screen img { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.wv-screen img[hidden], .wv-empty[hidden] { display: none; }
+.wv-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; color: var(--muted); }
+.wv-empty .ph-duotone { font-size: 44px; color: var(--accent); }
+.wv-empty p { margin: 0; max-width: 46ch; line-height: 1.5; }
+.wv-type { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wv-type .field-input { flex: 1 1 0; }
+.wv-type .btn { flex: none; }
+@media (max-width: 760px) {
+  .webview { padding: 8px; gap: 8px; }
+  .wv-title h1 { font-size: 18px; }
+  .wv-title { flex: 1 1 0; min-height: 44px; align-items: center; }
+  .wv-s { display: none; }
+  .wv-close { order: 1; }
+  .wv-bar { flex: 1 1 100%; }
+  .wv-screen { border-radius: 10px; }
+  /* A phone has little room: the tabs stay short and wrap with the add button; only the tab on show has its buttons. */
+  .wv-tabs { padding: 0; }
+  .wv-tabs .term-tablist { display: contents; }
+  .wv-tabs .term-tab:not(.on) [data-a=close] { display: none; }
+  .wv-tabs .term-tab:not(.on) .tt-name { padding-right: 12px; border-radius: 10px; }
+  .wv-tabs .tt-name > span { max-width: 9ch; }
+}
+@media (max-width: 400px) {
+  .wv-type { flex-wrap: wrap; }
+  .wv-type .field-input { flex: 1 1 calc(100% - 50px); }
+  .wv-type .btn { flex: 1 1 0; }
+}
+@media (pointer: coarse) {
+  .webview .ibtn { width: 44px; height: 44px; }
+  .webview .field-input, .wv-type .btn { height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .webview { animation: none; } .wv-load::before { animation: none; width: 100%; opacity: .6; } }

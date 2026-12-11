@@ -12,11 +12,13 @@ Marcel Deck is an independent project. It is not affiliated with Anthropic. "Cla
 
 ## What it does
 
-- **Many sessions on one screen.** Grids from 1 to 16 panes, from a phone to a 32:9 screen.
+- **Many sessions on one screen.** Grids from 1 to 16 panes, from a phone to a 32:9 screen. Drag a session in the list to put it where you want.
 - **State at a glance.** The outline of each pane shows the state: cyan when Claude works, amber when it waits for your answer, green when it is done.
 - **Organisations.** One per field of work (job, personal, a client). Each one has its projects folder, its sign-in, its theme, its alert sound and its sessions.
 - **Git, read only.** Branch and changed files on each pane, every commit and branch change in the conversation, and a full diff view.
 - **Files and terminals.** A light editor and terminals with tabs, in each session and on the folder of an organisation or a workspace. A button opens the file in VS Code, Cursor or another editor.
+- **A built-in browser.** Each session and each organisation has a browser with tabs, shown live in the deck. Claude can open pages, read them and click in them; you can sign in to a site yourself. It uses the Chrome or Edge installed on the machine, with a profile per organisation, apart from your own browser.
+- **Claude and your terminals.** Claude can read the terminals of its session and type a command in them, with your approval. You see the command and can answer in the same shell.
 - **Messages that wait.** Send a message while Claude works: it waits in a queue. Copy a message or a code block with one click.
 - **Context.** A text for an organisation, a workspace or a session, that Claude receives in its sessions.
 - **Spend under control.** Cost per session, per turn and per model, in the currency of the organisation, plan limits and a budget.
@@ -98,6 +100,8 @@ The deck shows each shortcut with the keys of your keyboard: symbols on a Mac, w
 | <kbd>⌥</kbd> <kbd>G</kbd> | <kbd>Alt</kbd> <kbd>G</kbd> | See the git changes of the active session |
 | <kbd>⌥</kbd> <kbd>E</kbd> | <kbd>Alt</kbd> <kbd>E</kbd> | Open or close the file editor of the active session |
 | <kbd>⌥</kbd> <kbd>T</kbd> | <kbd>Alt</kbd> <kbd>T</kbd> | Open or hide the terminal of the active session |
+| <kbd>⌥</kbd> <kbd>B</kbd> | <kbd>Alt</kbd> <kbd>B</kbd> | Open or close the built-in browser of the active session |
+| <kbd>⌥</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | <kbd>Alt</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | Move the session up or down in the list (focus on the session) |
 | <kbd>⌘</kbd> <kbd>S</kbd> | <kbd>Ctrl</kbd> <kbd>S</kbd> | Save the file that is open in the editor |
 | <kbd>↩</kbd> | <kbd>Enter</kbd> | Send the message |
 | <kbd>⇧</kbd> <kbd>↩</kbd> | <kbd>Shift</kbd> <kbd>Enter</kbd> | New line in the message |
@@ -110,6 +114,7 @@ The deck shows each shortcut with the keys of your keyboard: symbols on a Mac, w
 - One server per data folder. A second server on the same folder stops with a message that says where the first one runs.
 - The deck stores tokens and keys unencrypted, in a file that only you can read (mode 600), in its data folder: `~/.marcel-deck` without Docker, the `deck-data` volume with Docker.
 - The file editor opens only files of its folder (a session, a workspace or an organisation); a link that leaves the folder is refused. A terminal is a real shell with your rights.
+- The built-in browser opens `http` and `https` addresses only, and never the deck itself. Its sign-ins stay in the data folder of the deck, in one profile per organisation. Claude asks before it navigates, clicks or types; type passwords yourself in the browser view.
 - Do not use the "Allow everything" mode without Docker, except on a project with no risk.
 
 To report a vulnerability, read [SECURITY.md](SECURITY.md).
@@ -117,7 +122,8 @@ To report a vulnerability, read [SECURITY.md](SECURITY.md).
 ## Current limits
 
 - No images or files in messages yet.
-- Claude in Chrome works in a session when the extension is installed (not with Docker: a container has no Chrome). The other tools of the Claude desktop app (built-in browser, computer control, artifacts) are not available.
+- Claude in Chrome works in a session when the extension is installed and the organisation signs in with the Claude login of the machine. With a token, Claude Code turns off the Chrome extension and the claude.ai connectors: Claude then uses the built-in browser of the deck. The other tools of the Claude desktop app (computer control, artifacts) are not available.
+- The built-in browser needs Google Chrome or Microsoft Edge on the machine; it does not work with Docker (a container has no browser). A tab that nobody uses for 10 minutes sleeps: it comes back at its address, without its history.
 - With Docker, every projects folder must be under `PROJECTS_DIR`. The terminal of a session opens in the container.
 - The desktop app is a preview: the Windows installer is not signed yet. Only the macOS build (Apple Silicon) has been run by hand; the Intel, Windows and Linux installers come from the CI and have had less testing. Reports are welcome.
 - The native mode is tested on macOS. Linux and Windows use the same code, but they have had less testing. Reports are welcome.
