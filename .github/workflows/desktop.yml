@@ -1,5 +1,6 @@
 # Builds the desktop app (desktop/) for macOS, Windows and Linux, and attaches the installers to a DRAFT release.
 # Runs only on a version tag (v*) or by hand. Publish the draft yourself after a look at the files.
+# A run by hand is a test: it builds, signs and notarizes, and it does not touch any release.
 # A tag whose release is already published builds nothing.
 #
 # Signing:
@@ -138,6 +139,13 @@ jobs:
               count=$((count + 1))
             fi
           done < <(find desktop/src-tauri/resources/server -type f)
+          # The logs of this repository are public. Tauri prints the name of the certificate owner when it signs:
+          # hide it in every later step of this job.
+          subject=$(security find-certificate -c "$APPLE_SIGNING_IDENTITY" -p "$KEYCHAIN" | openssl x509 -noout -subject -nameopt multiline)
+          owner=$(printf '%s\n' "$subject" | sed -n 's/^ *organizationName *= *//p' | head -n 1)
+          if [ -n "$owner" ]; then
+            echo "::add-mask::$owner"
+          fi
           security delete-keychain "$KEYCHAIN"
           echo "Signed $count native files."
 
@@ -179,8 +187,8 @@ jobs:
         with:
           projectPath: desktop
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ env.UPDATER_ARGS }}
-          # On a tag: that tag. By hand: "v" + the version of server/package.json.
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
+          # On a tag: that tag. By hand: no tag, so the action builds and uploads nothing (a test of the build).
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: Marcel Deck __VERSION__
           releaseBody: ${{ env.RELEASE_BODY }}
           releaseDraft: true
