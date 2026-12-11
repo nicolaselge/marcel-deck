@@ -497,7 +497,7 @@
         "blocks": [
           { "ul": [
             "O deck ainda não envia imagens nem arquivos nas mensagens.",
-            "As ferramentas próprias do aplicativo de desktop do Claude não estão disponíveis: navegador integrado, controle do computador, artifacts.",
+            "As ferramentas próprias do aplicativo de desktop do Claude não estão disponíveis: controle do computador, artifacts.",
             "Com Docker, cada pasta de projetos precisa ficar dentro de `PROJECTS_DIR`.",
             "O app para desktop está em prévia. O instalador do Windows ainda não é assinado."
           ] }

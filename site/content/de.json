@@ -497,7 +497,7 @@
         "blocks": [
           { "ul": [
             "Das Deck kann noch keine Bilder oder Dateien in Nachrichten senden.",
-            "Tools, die es nur in der Desktop-App von Claude gibt, sind nicht verfügbar: integrierter Browser, Computersteuerung, Artifacts.",
+            "Tools, die es nur in der Desktop-App von Claude gibt, sind nicht verfügbar: Computersteuerung, Artifacts.",
             "Mit Docker muss jeder Projektordner unter `PROJECTS_DIR` liegen.",
             "Die Desktop-App ist eine Vorschauversion. Das Windows-Installationsprogramm ist noch nicht signiert."
           ] }

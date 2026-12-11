@@ -497,7 +497,7 @@
         "blocks": [
           { "ul": [
             "Het deck kan nog geen afbeeldingen of bestanden meesturen in berichten.",
-            "Tools die alleen in de desktopapp van Claude zitten, zijn niet beschikbaar: ingebouwde browser, computerbesturing, artifacts.",
+            "Tools die alleen in de desktopapp van Claude zitten, zijn niet beschikbaar: computerbesturing, artifacts.",
             "Met Docker moet elke projectenmap onder `PROJECTS_DIR` staan.",
             "De desktop-app is een previewversie. Het Windows-installatieprogramma is nog niet ondertekend."
           ] }
