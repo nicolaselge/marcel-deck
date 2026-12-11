@@ -5,6 +5,7 @@ import { kbd, keyText, isMac } from './keys.js';
 import { initGit, paintGit, onGit, gitEvent, openGitView, closeGitView, gitOpen, branchPicker } from './git.js';
 import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pruneTerminals, setTerminal, toggleTerminal, terminalOpen, termKey, openFolderTerminal, closeFolderTerminal, folderTerminalOpen } from './terminal.js';
 import { openInEditor } from './external.js';
+import { initBrowser, openBrowser, closeBrowser, browserOpen, onBrowserMessage, onBrowserSocket } from './browser.js';
 import { initUpdate, check as checkUpdate, canUpdate } from './update.js';
 import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButtons, onFs, openOutside } from './editor.js';
 import { initStats, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf } from './stats.js';
@@ -1008,9 +1009,11 @@ function connect() {
     else if (msg.type === 'git') onGit(msg.sessionId, msg.git);
     else if (msg.type === 'fs') onFs(msg.sessionId);
     else if (msg.type === 'requeue') onRequeue(msg.sessionId, msg.texts);
+    else if (msg.type === 'term.show') { if (state.sessions.has(msg.sessionId) && !terminalOpen(msg.sessionId)) setTerminal(msg.sessionId, true); }   // Claude types in the terminal: show it
     else if (msg.type.startsWith('term.')) onTermMessage(msg);
+    else if (msg.type.startsWith('browser.')) onBrowserMessage(msg);
   };
-  ws.onopen = termSocket;   // open terminals join their shell again
+  ws.onopen = () => { termSocket(); onBrowserSocket(); };   // open terminals join their shell again, the browser view its page
   ws.onclose = () => setTimeout(connect, 1500);
 }
 const send = msg => state.ws?.readyState === 1 ? state.ws.send(JSON.stringify(msg)) : toast(t('Connexion au serveur perdue. Nouvelle tentative…'), 'error');
@@ -1160,6 +1163,7 @@ function folderItems(o, spaceId) {
   return [
     { icon: 'ph ph-terminal-window', label: t('Ouvrir un terminal ici'), sub: shortPath(f.path), run: () => openFolderTerminal(f.term, { title: f.title, path: f.path }) },
     { icon: 'ph ph-code', label: t("Ouvrir l'éditeur de fichiers"), run: () => openFolderEditor(f.term, { title: f.title, path: f.path, orgId: o.id }) },
+    ...(state.info?.runtime === 'docker' ? [] : [{ icon: 'ph ph-globe-hemisphere-west', label: t("Ouvrir le navigateur de l'organisation"), run: () => openBrowser(`org:${o.id}`, { title: o.name }) }]),
     { icon: 'ph ph-arrow-square-out', label: t("Ouvrir dans l'éditeur de code"), run: () => openIde(o, f.path) },
   ];
 }
@@ -1200,6 +1204,8 @@ async function switchOrg(id) {
   const target = org(id);
   if (!target) return;
   closePopover(); closeDrawer();
+  // The terminals, the browser and the files on show belong to the organization that is left: they do not follow into the other one.
+  closeFolderTerminal(); closeBrowser(); closeEditor(); closeGitView();
   const run = () => {
     state.ui.activeOrg = id; saveUi();
     applyTheme(target.theme);
@@ -1408,7 +1414,7 @@ function renderRail() {
   const o = activeOrg();
   const filter = $('#railFilter').value.trim().toLowerCase();
   const visible = visibleIds();
-  const list = spaceSessions().filter(s => !filter || (s.title + ' ' + s.project).toLowerCase().includes(filter)).sort((a, b) => b.createdAt - a.createdAt);
+  const list = spaceSessions().filter(s => !filter || (s.title + ' ' + s.project).toLowerCase().includes(filter)).sort(byPlace);
   const groups = new Map();
   const pinned = list.filter(s => s.pinned);
   if (pinned.length) groups.set('__pinned', pinned);
@@ -1431,6 +1437,7 @@ function renderRail() {
     const add = $('.add', g); if (add) add.onclick = () => newSessionDialog({ cwd: items[0].cwd });
     const body = $('.group-body > div', g);
     for (const s of items) body.append(sessionRow(s, visible.has(s.id)));
+    if (!filter) sortableRows(body, items);
     root.append(g);
   }
 
@@ -1451,17 +1458,97 @@ function renderRail() {
   const f = folderScope(o, board().id);
   const foot = $('#railFoot');
   foot.innerHTML = `${ico(o.rootOk === false ? 'warning' : 'folder-simple')}<span class="path" data-tip="${esc(f.path)}"><bdi dir="ltr">${esc(shortPath(f.path))}</bdi></span>
-    <span class="foot-acts"><button class="ibtn sm" data-a="term" aria-label="${t('Ouvrir un terminal ici')}" data-tip="${t('Ouvrir un terminal ici')}">${ico('terminal-window')}</button><button class="ibtn sm" data-a="files" aria-label="${t("Ouvrir l'éditeur de fichiers")}" data-tip="${t("Ouvrir l'éditeur de fichiers")}">${ico('code')}</button><button class="ibtn sm" data-a="ide" aria-label="${t("Ouvrir dans l'éditeur de code")}" data-tip="${t("Ouvrir dans l'éditeur de code")}">${ico('arrow-square-out')}</button></span>
+    <span class="foot-acts"><button class="ibtn sm" data-a="term" aria-label="${t('Ouvrir un terminal ici')}" data-tip="${t('Ouvrir un terminal ici')}">${ico('terminal-window')}</button>${state.info?.runtime === 'docker' ? '' : `<button class="ibtn sm" data-a="web" aria-label="${t("Ouvrir le navigateur de l'organisation")}" data-tip="${t("Ouvrir le navigateur de l'organisation")}">${ico('globe-hemisphere-west')}</button>`}<button class="ibtn sm" data-a="files" aria-label="${t("Ouvrir l'éditeur de fichiers")}" data-tip="${t("Ouvrir l'éditeur de fichiers")}">${ico('code')}</button><button class="ibtn sm" data-a="ide" aria-label="${t("Ouvrir dans l'éditeur de code")}" data-tip="${t("Ouvrir dans l'éditeur de code")}">${ico('arrow-square-out')}</button></span>
     <span class="tag">${state.info?.runtime === 'docker' ? 'Docker' : state.info?.runtime === 'desktop' ? t('App de bureau') : t('Natif')}</span>`;
   $('[data-a=term]', foot).onclick = () => { closeDrawer(); openFolderTerminal(f.term, { title: f.title, path: f.path }); };
+  if ($('[data-a=web]', foot)) $('[data-a=web]', foot).onclick = () => { closeDrawer(); openBrowser(`org:${o.id}`, { title: o.name }); };
   $('[data-a=files]', foot).onclick = () => { closeDrawer(); openFolderEditor(f.term, { title: f.title, path: f.path, orgId: o.id }); };
   $('[data-a=ide]', foot).onclick = () => openIde(o, f.path);
+}
+
+// Claude used the built-in browser in a session: say once where to watch it.
+const browserTold = new Set();
+function browserUsed(sid) {
+  const s = state.sessions.get(sid);
+  if (!s || browserTold.has(sid) || browserOpen()) return;
+  browserTold.add(sid);
+  toast(t('Claude utilise le navigateur intégré dans « {name} ». Ouvrez-le depuis le menu de la session.', { name: s.title }), 'info', 'globe-hemisphere-west');
+}
+
+/** The name of a tool in a permission request: the deck's own tools in plain words, "server / tool" for an MCP tool. */
+function toolLabel(name) {
+  if (name === 'mcp__deck__terminal_run') return t('votre terminal');
+  if (/^mcp__deck__browser_/.test(name || '')) return t('le navigateur intégré');
+  const m = /^mcp__(.+?)__(.+)$/.exec(name || '');
+  return m ? `${m[1]} / ${m[2]}` : name || '';
+}
+
+// The place of a session in its list. The user sorts by hand (`order`); a session never moved sorts by its date,
+// newest first. Both share one scale, so a moved session takes a value between its two neighbours.
+const place = s => s.order ?? -s.createdAt;
+const byPlace = (a, b) => place(a) - place(b);
+let dragSid = null;
+
+/** Puts session `s` at index `to` of `items` (the sorted list it is shown in), and saves its place. */
+function moveSessionTo(s, items, to) {
+  const rest = items.filter(x => x.id !== s.id);
+  to = Math.max(0, Math.min(rest.length, to));
+  if (rest.length === items.length - 1 && items.indexOf(s) === to) return false;
+  const before = rest[to - 1], after = rest[to];
+  const order = before && after ? (place(before) + place(after)) / 2 : before ? place(before) + 1000 : after ? place(after) - 1000 : place(s);
+  s.order = order;
+  renderRail();
+  api('PATCH', `/api/sessions/${s.id}`, { order }).catch(e => toast(e.message, 'error'));
+  return true;
+}
+
+/** The sessions of the project of `s` in the active space, in the order of the rail. */
+const projectSessions = s => spaceSessions().filter(x => x.project === s.project).sort(byPlace);
+
+/** Moves a session one place up (-1) or down (+1) in its project, and keeps the focus on its row. */
+function nudgeSession(s, delta, { focus = false } = {}) {
+  const items = projectSessions(s);
+  const moved = moveSessionTo(s, items, items.indexOf(s) + delta);
+  if (focus) [...document.querySelectorAll(`#railList .srow[data-id="${s.id}"]`)].pop()?.focus();
+  return moved;
+}
+
+/** Drag and drop inside one group of the rail: a line shows where the row lands. */
+function sortableRows(body, items) {
+  const clear = () => body.querySelectorAll('.drop-before, .drop-after').forEach(r => r.classList.remove('drop-before', 'drop-after'));
+  const target = e => {
+    if (!dragSid || !items.some(x => x.id === dragSid)) return null;
+    const rows = [...body.querySelectorAll('.srow')];
+    if (!rows.length) return null;
+    let row = e.target.closest?.('.srow');
+    if (!row || !body.contains(row)) row = e.clientY < rows[0].getBoundingClientRect().top ? rows[0] : rows[rows.length - 1];
+    const r = row.getBoundingClientRect();
+    return { row, after: e.clientY > r.top + r.height / 2 };
+  };
+  body.ondragover = e => {
+    const hit = target(e);
+    if (!hit) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+    clear();
+    if (hit.row.dataset.id !== dragSid) hit.row.classList.add(hit.after ? 'drop-after' : 'drop-before');
+  };
+  body.ondragleave = e => { if (!body.contains(e.relatedTarget)) clear(); };
+  body.ondrop = e => {
+    const hit = target(e);
+    clear();
+    if (!hit) return;
+    e.preventDefault();
+    const s = items.find(x => x.id === dragSid);
+    if (hit.row.dataset.id === s.id) return;
+    const rest = items.filter(x => x.id !== s.id);
+    moveSessionTo(s, items, rest.findIndex(x => x.id === hit.row.dataset.id) + (hit.after ? 1 : 0));
+  };
 }
 
 function sessionRow(s, isVisible) {
   const st = status(s);
   const p = s.pending?.[0];
-  const sub = st === 'waiting' ? (p?.kind === 'question' ? t('Vous pose une question') : t('Demande : {tool}', { tool: p?.toolName || t('autorisation') }))
+  const sub = st === 'waiting' ? (p?.kind === 'question' ? t('Vous pose une question') : t('Demande : {tool}', { tool: toolLabel(p?.toolName) || t('autorisation') }))
     : st === 'running' ? t('Travaille…') : st === 'error' ? t('Erreur') : (s.lastPrompt || t('Pas encore de message'));
   const el = h(`<div class="srow ${isVisible ? 'visible' : ''}" data-s="${st}" data-id="${s.id}" draggable="true" tabindex="0" role="button">
     <span class="orb" data-s="${st}"></span>
@@ -1469,16 +1556,21 @@ function sessionRow(s, isVisible) {
     <div class="end">${s.pinned ? ico('push-pin', 'fill') : ((s.sum?.cost ?? s.cost) ? `<span class="meta">${money(s.sum?.cost ?? s.cost)}</span>` : '')}<button class="ibtn sm more" aria-label="${t('Options de la session')}">${ico('dots-three')}</button></div>
   </div>`);
   el.onclick = e => { if (!e.target.closest('.more, input')) { openSession(s.id); closeDrawer(); } };
-  el.onkeydown = e => { if (e.key === 'Enter' && e.target === el) openSession(s.id); };
+  el.onkeydown = e => {
+    if (e.target !== el) return;
+    if (e.key === 'Enter') openSession(s.id);
+    else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); nudgeSession(s, e.key === 'ArrowUp' ? -1 : 1, { focus: true }); }
+  };
   $('.more', el).onclick = e => { e.stopPropagation(); sessionMenu($('.more', el), s); };
   el.oncontextmenu = e => { e.preventDefault(); sessionMenu({ x: e.clientX, y: e.clientY }, s); };
-  el.ondragstart = e => { e.dataTransfer.setData('text/deck-session', s.id); e.dataTransfer.effectAllowed = 'move'; el.classList.add('dragging'); };
-  el.ondragend = () => el.classList.remove('dragging');
+  el.ondragstart = e => { dragSid = s.id; e.dataTransfer.setData('text/deck-session', s.id); e.dataTransfer.effectAllowed = 'move'; el.classList.add('dragging'); };
+  el.ondragend = () => { dragSid = null; el.classList.remove('dragging'); document.querySelectorAll('.srow.drop-before, .srow.drop-after').forEach(r => r.classList.remove('drop-before', 'drop-after')); };
   return el;
 }
 
 function sessionMenu(anchor, s) {
   const visible = visibleIds().has(s.id);
+  const mates = projectSessions(s), at = mates.indexOf(s);
   openMenu(anchor, [
     { icon: 'ph ph-arrow-square-out', label: visible ? t('Aller au panneau') : t('Ouvrir dans un panneau'), run: () => openSession(s.id) },
     { icon: 'ph ph-pencil-simple', label: t('Renommer'), run: () => renameSession(s) },
@@ -1487,7 +1579,10 @@ function sessionMenu(anchor, s) {
     { icon: 'ph ph-code', label: t("Ouvrir l'éditeur de fichiers"), keys: 'alt+E', run: () => openEditor(s.id) },
     { icon: 'ph ph-arrow-square-out', label: t("Ouvrir le dossier dans l'éditeur de code"), run: () => openOutside(s.id, s.cwd) },
     ...(s.git ? [{ icon: 'ph ph-git-diff', label: t('Voir les modifications'), keys: 'alt+G', run: () => openGitView(s.id, { scope: s.git.changed ? 'work' : 'branch' }) }, { icon: 'ph ph-swap', label: t('Changer de branche'), run: () => branchPicker(anchor, s.id) }] : []),
+    ...(state.info?.runtime === 'docker' ? [] : [{ icon: 'ph ph-globe-hemisphere-west', label: t('Ouvrir le navigateur intégré'), keys: 'alt+B', run: () => openBrowser(s.id) }]),
     { icon: 'ph ph-terminal-window', label: terminalOpen(s.id) ? t('Masquer le terminal') : t('Ouvrir le terminal'), keys: 'alt+T', run: () => { const open = !terminalOpen(s.id); if (open && !visible) openSession(s.id); setTerminal(s.id, open, { focus: true }); } },
+    ...(at > 0 ? [{ icon: 'ph ph-arrow-up', label: t('Monter dans la liste'), keys: 'alt+↑', run: () => nudgeSession(s, -1) }] : []),
+    ...(at >= 0 && at < mates.length - 1 ? [{ icon: 'ph ph-arrow-down', label: t('Descendre dans la liste'), keys: 'alt+↓', run: () => nudgeSession(s, 1) }] : []),
     { icon: s.pinned ? 'ph ph-push-pin-slash' : 'ph ph-push-pin', label: s.pinned ? t('Désépingler') : t('Épingler'), run: () => api('PATCH', `/api/sessions/${s.id}`, { pinned: !s.pinned }) },
     ...(visible ? [{ icon: 'ph ph-x', label: t('Libérer le panneau'), run: () => { const b = board(); b.panes = b.panes.map(x => x === s.id ? null : x); saveUi(); syncPanes(); renderRail(); renderTop(); } }] : []),
     { sep: true },
@@ -1832,6 +1927,7 @@ async function openSession(id) {
   if (!s) return;
   if (statsOpen()) closeStats();
   if (gitOpen()) closeGitView();
+  if (browserOpen()) closeBrowser();
   closeEditor(); closeFolderTerminal();
   if (s.orgId !== activeOrg().id) await switchOrg(s.orgId);
   const u = orgUi();
@@ -1960,9 +2056,10 @@ function approvalCard(pane, ev, live) {
   let detail = ev.input;
   if (ev.toolName === 'Bash' && i.command) detail = (i.description ? `# ${i.description}\n` : '') + i.command;
   else if ((ev.toolName === 'Edit' || ev.toolName === 'MultiEdit') && i.file_path) detail = `${i.file_path}\n\n− ${String(i.old_string ?? '').slice(0, 600)}\n+ ${String(i.new_string ?? '').slice(0, 600)}`;
+  else if (/^mcp__deck__browser_/.test(ev.toolName || '') && (i.control || i.url || i.key)) detail = [i.url, i.control, i.text != null ? `→ ${String(i.text).slice(0, 600)}` : '', i.option != null ? `→ ${i.option}` : '', i.key].filter(Boolean).join('\n');
   else if (ev.toolName === 'Write' && i.file_path) detail = `${i.file_path}\n\n${String(i.content ?? '').slice(0, 900)}`;
   const card = h(`<div class="ask" data-id="${ev.id}">
-    <h4>${ico('shield-warning', 'duotone')} ${t('Claude veut utiliser {tool}', { tool: esc(ev.toolName) })}</h4>
+    <h4>${ico('shield-warning', 'duotone')} ${t('Claude veut utiliser {tool}', { tool: esc(toolLabel(ev.toolName)) })}</h4>
     ${copyable(`<pre>${esc(detail)}</pre>`)}
     <div class="actions">
       <button class="btn warn sm" data-d="allow">${ico('check')} ${t('Autoriser')}</button>
@@ -2150,8 +2247,8 @@ function buildComposer(s) {
   </div>`);
   const ta = $('textarea', c), sendBtn = $('.send', c), stopBtn = $('.stop', c);
   $('.agent-pill', c).onclick = e => agentPanel(e.currentTarget, s.id);
-  $('.usage', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(s.id); };
-  $('.subs-pill', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(s.id); };
+  $('.usage', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); openStats(s.id); };
+  $('.subs-pill', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); openStats(s.id); };
   let menu = null, sel = 0, matches = [];
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 200) + 'px'; sendBtn.disabled = !ta.value.trim(); };
   const closeMenu = () => { menu?.remove(); menu = null; };
@@ -2568,6 +2665,11 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
           slot.append(h(`<p class="help" style="margin:-8px 0 16px">${state.info.runtime === 'docker'
             ? t('Créez un jeton avec <code>claude setup-token</code> (dans un terminal où Claude Code est installé, ou avec <code>docker compose run --rm deck claude setup-token</code>). Il utilise votre abonnement Pro, Max ou Ultra.')
             : t('Sans jeton, le deck utilise la connexion de Claude Code de cette machine. Pour un autre compte Claude, collez un jeton créé avec <code>claude setup-token</code> depuis ce compte.')}</p>`));
+          // Proven with Claude Code 2.1: CLAUDE_CODE_OAUTH_TOKEN turns the Chrome tools and the claude.ai connectors off.
+          if (state.info.runtime !== 'docker') slot.append(h(`<ul class="help auth-modes">
+            <li><b>${t('Sans jeton')}</b> ${t("Le deck utilise la connexion Claude de cette machine. L'extension Claude dans Chrome et les connecteurs claude.ai fonctionnent.")}</li>
+            <li><b>${t('Avec un jeton')}</b> ${t("Le deck utilise le compte du jeton. Claude Code coupe alors l'extension Chrome et les connecteurs claude.ai : Claude utilise à la place le navigateur intégré du deck.")}</li>
+          </ul>`));
         } else {
           slot.append(secretField({ label: t('Clé API Anthropic'), isSet: o.apiKeySet, placeholder: 'sk-ant-…',
             onInput: v => { secrets.apiKey = v; }, onClear: () => { secrets.apiKey = null; } }));
@@ -2735,7 +2837,7 @@ function palette() {
     { t: t('Nouvel espace'), ic: ico('squares-four'), run: newBoard },
     { t: t('Réglages de « {name} »', { name: board().name }), ic: ico('sliders-horizontal'), run: () => spaceDialog(board()) },
     ...folderItems(activeOrg()).map(i => ({ t: `${i.label} (${activeOrg().name})`, ic: `<i class="${i.icon}"></i>`, run: i.run })),
-    { t: t('Statistiques et dépenses'), keys: 'alt+S', ic: ico('chart-line-up'), run: () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(); } },
+    { t: t('Statistiques et dépenses'), keys: 'alt+S', ic: ico('chart-line-up'), run: () => { closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); openStats(); } },
     { t: t('Nouvelle organisation'), ic: ico('plus-circle'), run: createOrg },
     { t: t('Aller à la prochaine session qui attend'), keys: 'mod+J', ic: ico('bell-ringing'), run: () => jumpTo('waiting') },
     { t: t('Réglages de « {name} »', { name: activeOrg().name }), ic: ico('gear-six'), run: () => settingsDialog() },
@@ -2784,9 +2886,10 @@ document.addEventListener('keydown', e => {
   else if (mod && k === 'j') { e.preventDefault(); jumpTo([...state.sessions.values()].some(s => status(s) === 'waiting') ? 'waiting' : 'unread'); }
   else if (mod && k === 'b') { e.preventDefault(); toggleRail(); }
   else if (e.altKey && e.code === 'KeyN') { e.preventDefault(); newSessionDialog(); }
-  else if (e.altKey && e.code === 'KeyS') { e.preventDefault(); closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(); }
+  else if (e.altKey && e.code === 'KeyS') { e.preventDefault(); closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); statsOpen() ? closeStats() : openStats(); }
   else if (termKey(e)) { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id) && !statsOpen() && !gitOpen() && !editorOpen() && !folderTerminalOpen()) { e.preventDefault(); toggleTerminal(id); } }
   else if (e.altKey && e.code === 'KeyE') { const id = board().panes[orgUi().focus]; if (editorOpen()) { e.preventDefault(); requestClose(); } else if (id && state.sessions.get(id)) { e.preventDefault(); openEditor(id); } }
+  else if (e.altKey && e.code === 'KeyB' && state.info?.runtime !== 'docker') { const id = board().panes[orgUi().focus]; e.preventDefault(); if (browserOpen()) closeBrowser(); else if (id && state.sessions.get(id)) openBrowser(id); else openBrowser(`org:${activeOrg().id}`, { title: activeOrg().name }); }
   else if (e.altKey && e.code === 'KeyG') { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id)?.git) { e.preventDefault(); gitOpen() ? closeGitView() : openGitView(id); } }
   else if (e.altKey && /^Digit[1-9]$/.test(e.code)) { const o = state.orgs[+e.code.slice(5) - 1]; if (o) { e.preventDefault(); switchOrg(o.id); } }
   else if (mod && /^[1-9]$/.test(e.key)) {
@@ -2832,8 +2935,8 @@ async function boot() {
   $('#openPalette').onclick = palette;
   $('#openSettings').onclick = () => settingsDialog();
   $('#orgSwitch').onclick = () => $('#orgSwitch').classList.contains('open') ? closePopover() : openOrgMenu();
-  $('#openStats').onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(); };
-  initTerminal({ h, esc, ico, state, saveUi, motionOn, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closePopover(); } });
+  $('#openStats').onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); statsOpen() ? closeStats() : openStats(); };
+  initTerminal({ h, esc, ico, state, saveUi, motionOn, beforeView: () => { closeBrowser(); if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closePopover(); } });
   initRailGrip();
   // Desktop app: files dropped on the window come with their real path (desktop.js). The pane under the pointer takes them.
   addEventListener('marcel:drop-paths', e => {
@@ -2853,8 +2956,9 @@ async function boot() {
   // Desktop app: it opens web links and the links of known code editors only.
   addEventListener('marcel:open-refused', e => toast(t("L'app de bureau n'ouvre pas les liens « {scheme} ».", { scheme: String(e.detail?.scheme || '').slice(0, 30) }), 'error'));
   initUpdate({ h, ico, dialog, toast, runningCount: () => [...state.sessions.values()].filter(s => s.status === 'running').length });
-  initGit({ h, esc, ico, api, state, status, toast, popover, segmented, dropdown, visibleSessions: () => [...visibleIds()], beforeView: () => { if (statsOpen()) closeStats(); closeEditor(); closeFolderTerminal(); closePopover(); } });
-  initEditor({ h, esc, ico, api, state, toast, confirmBox, openGitView, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeFolderTerminal(); closePopover(); } });
+  initGit({ h, esc, ico, api, state, status, toast, popover, segmented, dropdown, visibleSessions: () => [...visibleIds()], beforeView: () => { closeBrowser(); if (statsOpen()) closeStats(); closeEditor(); closeFolderTerminal(); closePopover(); } });
+  initEditor({ h, esc, ico, api, state, toast, confirmBox, openGitView, beforeView: () => { closeBrowser(); if (statsOpen()) closeStats(); closeGitView(); closeFolderTerminal(); closePopover(); } });
+  initBrowser({ h, esc, ico, state, toast, send, saveUi, noteUsed: browserUsed, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closeFolderTerminal(); closePopover(); } });
   initStats({
     h, esc, ico, api, state, org, activeOrg, status, saveUi, toast, dialog, dropdown, segmented, md, shortPath, miniTile,
     money, fmtTok, currency, CURRENCIES, modelName, modelLabel, effortLabel,

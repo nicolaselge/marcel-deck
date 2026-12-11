@@ -157,6 +157,29 @@ export async function run({ layouts = true, only } = {}) {
     if ($('#gitView')) await click($('#gitView [data-a=close]'), 400);
   }
 
+  // Built-in browser: the empty view, then a page (a drawn picture: the audit needs no network).
+  const bp = $('.pane.focused[data-sid]') || $('.pane[data-sid]');
+  if (bp) {
+    const { openBrowser, closeBrowser, onBrowserMessage } = await import('../browser.js');
+    await check('browser: empty view', async () => { openBrowser(bp.dataset.sid); await settle(900); return !!$('#webView .wv-empty:not([hidden])'); });
+    await check('browser: a page', async () => {
+      const st = $('#webView .wv-stage'), c = document.createElement('canvas');
+      c.width = Math.max(360, st.clientWidth); c.height = Math.max(400, st.clientHeight);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#223'; g.font = '24px sans-serif'; g.fillText('Example Domain', 24, 48);
+      onBrowserMessage({ type: 'browser.state', sessionId: bp.dataset.sid, url: 'https://example.com/a/long/address/that/must/not/break/the/bar?with=a&query=string', title: 'Example', loading: true, width: c.width, height: c.height });
+      onBrowserMessage({ type: 'browser.frame', sessionId: bp.dataset.sid, data: c.toDataURL('image/jpeg', .7).split(',')[1] });
+      await settle(600);
+      return !$('#webView .wv-screen img').hidden;
+    });
+    await check('browser: hidden typing', () => click($('#webView [data-a=mask]'), 300));
+    await check('browser: second tab', () => click($('#webView .tt-add'), 700));
+    await check('browser: rename a tab', async () => { await click($('#webView .term-tab.on [data-a=rename]'), 300); return !!$('#webView .tt-input'); });
+    await esc();
+    await check('browser: close the second tab', () => click($('#webView .term-tab.on [data-a=close]'), 600));
+    await check('browser: of the organization', async () => { closeBrowser(); await settle(200); return click($('#railFoot [data-a=web]') , 900) && !!$('#webView'); });
+    closeBrowser(); await settle(300);
+  }
+
   // Light editor: the tree, a folder, a file in Monaco, the list hidden (wide) or as a drawer over the code (narrow), the search, a file the deck refuses.
   const ep = $('.pane.focused[data-sid]') || $('.pane[data-sid]');
   if (ep) {

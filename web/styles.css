@@ -215,7 +215,13 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { o
 .srow { position: relative; display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 10px; padding: 8px 6px 8px 10px; margin: 2px 0; border-radius: 11px; cursor: pointer; user-select: none; -webkit-user-select: none; transition: background .15s, box-shadow .2s; }
 .srow:hover { background: var(--hover); }
 .srow.visible { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.auth-modes { margin: -6px 0 16px; padding: 0; list-style: none; display: grid; gap: 6px; }
+.auth-modes li { padding: 8px 10px; border-radius: 10px; background: var(--sunken); line-height: 1.45; }
+.auth-modes b { display: block; color: var(--text); font-weight: 600; }
 .srow.dragging { opacity: .35; }
+.srow.drop-before::before, .srow.drop-after::before { content: ''; position: absolute; left: 8px; right: 8px; height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.srow.drop-before::before { top: -2px; }
+.srow.drop-after::before { bottom: -2px; }
 .srow .t { min-width: 0; }
 .srow .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srow .title input { width: 100%; height: 22px; padding: 0 6px; border: 0; border-radius: 6px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--accent); }
