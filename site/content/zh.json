@@ -497,7 +497,7 @@
         "blocks": [
           { "ul": [
             "Marcel Deck 暂时还不能在消息中发送图片或文件。",
-            "Claude 桌面应用专有的工具不可用：内置浏览器、电脑控制、artifacts。",
+            "Claude 桌面应用专有的工具不可用：电脑控制、artifacts。",
             "使用 Docker 时，每个项目文件夹都必须位于 `PROJECTS_DIR` 之下。",
             "桌面应用目前是预览版。Windows 安装程序尚未签名。"
           ] }

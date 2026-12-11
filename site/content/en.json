@@ -497,7 +497,7 @@
         "blocks": [
           { "ul": [
             "The deck cannot yet send images or files in messages.",
-            "Tools specific to the Claude desktop app are not available: built-in browser, computer use, artifacts.",
+            "Tools specific to the Claude desktop app are not available: computer use, artifacts.",
             "With Docker, each projects folder must be under `PROJECTS_DIR`.",
             "The desktop app is a preview. The Windows installer is not signed yet."
           ] }

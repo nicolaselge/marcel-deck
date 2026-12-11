@@ -952,7 +952,7 @@
           {
             "ul": [
               "Il deck non invia ancora immagini né file nei messaggi.",
-              "Gli strumenti specifici dell'applicazione desktop di Claude non sono disponibili: browser integrato, controllo del computer, artifact.",
+              "Gli strumenti specifici dell'applicazione desktop di Claude non sono disponibili: controllo del computer, artifact.",
               "Con Docker, ogni cartella di progetti deve trovarsi all'interno di `PROJECTS_DIR`.",
               "L'app desktop è in anteprima. Il programma di installazione per Windows non è ancora firmato."
             ]

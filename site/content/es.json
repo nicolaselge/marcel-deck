@@ -497,7 +497,7 @@
         "blocks": [
           { "ul": [
             "El deck todavía no envía imágenes ni archivos en los mensajes.",
-            "Las herramientas propias de la aplicación de escritorio de Claude no están disponibles: navegador integrado, control del equipo, artifacts.",
+            "Las herramientas propias de la aplicación de escritorio de Claude no están disponibles: control del equipo, artifacts.",
             "Con Docker, cada carpeta de proyectos debe estar dentro de `PROJECTS_DIR`.",
             "La app de escritorio es una versión preliminar. El instalador de Windows todavía no está firmado."
           ] }

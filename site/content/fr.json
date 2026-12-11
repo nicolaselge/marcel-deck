@@ -952,7 +952,7 @@
           {
             "ul": [
               "Le deck n'envoie pas encore d'images ni de fichiers dans les messages.",
-              "Les outils propres à l'application de bureau Claude ne sont pas disponibles : navigateur intégré, contrôle de l'ordinateur, artifacts.",
+              "Les outils propres à l'application de bureau Claude ne sont pas disponibles : contrôle de l'ordinateur, artifacts.",
               "Avec Docker, chaque dossier de projets doit être sous `PROJECTS_DIR`.",
               "L'app de bureau est en aperçu. L'installeur Windows n'est pas encore signé."
             ]
