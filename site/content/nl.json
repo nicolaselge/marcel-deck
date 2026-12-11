@@ -112,15 +112,13 @@
           { "p": "De desktop-app is er voor macOS, Windows en Linux. De app bevat het deck, Node.js en Claude Code: je hoeft niets anders te installeren om te beginnen." },
           { "h": "1. Download het installatieprogramma" },
           { "downloads": true },
-          { "note": "De app is een previewversie en is nog niet ondertekend. Bij de eerste start toont je systeem een waarschuwing. De stappen hieronder leggen uit hoe je die accepteert." },
+          { "note": "De macOS-app is ondertekend en genotariseerd door Apple. Het Windows-installatieprogramma is nog niet ondertekend: SmartScreen toont een waarschuwing bij de eerste start. De stappen hieronder leggen uit hoe je die accepteert." },
           { "h": "2. Installeer de app" },
           { "p": "**macOS**" },
           { "ol": [
             "Open het `.dmg`-bestand.",
             "Sleep Marcel Deck naar de map Apps.",
-            "Open Marcel Deck. macOS weigert de eerste start.",
-            "Open Systeeminstellingen en dan “Privacy en beveiliging”.",
-            "Klik onderaan de pagina op “Open toch” en bevestig."
+            "Open Marcel Deck."
           ] },
           { "p": "**Windows**" },
           { "ol": [
@@ -501,7 +499,7 @@
             "Het deck kan nog geen afbeeldingen of bestanden meesturen in berichten.",
             "Tools die alleen in de desktopapp van Claude zitten, zijn niet beschikbaar: ingebouwde browser, computerbesturing, artifacts.",
             "Met Docker moet elke projectenmap onder `PROJECTS_DIR` staan.",
-            "De desktop-app is een previewversie: hij is niet ondertekend en werkt zichzelf niet bij."
+            "De desktop-app is een previewversie. Het Windows-installatieprogramma is nog niet ondertekend."
           ] }
         ]
       }

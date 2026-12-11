@@ -63,9 +63,10 @@ npm run icons    # then delete the android/, ios/ and Square*/StoreLogo files it
 
 ## Signing
 
-The builds are not signed.
+The macOS builds of the CI are signed with a Developer ID certificate and notarized by Apple. The Windows and Linux builds are not signed.
 
-- **macOS.** `tauri.conf.json` asks for an ad-hoc signature (`"signingIdentity": "-"`). The app starts on the machine that built it. A downloaded copy is blocked on the first start: right-click the app and choose Open, or allow it in System Settings > Privacy & Security. To sign and notarize, set `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` and `APPLE_TEAM_ID` (commented in `.github/workflows/desktop.yml`). This path is not tested: notarization checks every program in the bundle, including the Claude Code binary and the native modules in `Resources/server/node_modules`.
+- **macOS, in the CI.** The workflow reads six repository secrets: `APPLE_CERTIFICATE` (the `.p12` export of the "Developer ID Application" identity, in base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` (the full name of the identity), `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password) and `APPLE_TEAM_ID`. Tauri signs the app and its two programs, then sends the app to the notary service. Notarization checks every program of the bundle, and Tauri does not sign the files in `Resources`: the step "Sign the native modules" signs the Mach-O files of `resources/server` (node-pty) before the build. Without the secrets, the build falls back to the ad-hoc signature.
+- **macOS, by hand.** `tauri.conf.json` asks for an ad-hoc signature (`"signingIdentity": "-"`). The app starts on the machine that built it. A downloaded copy is blocked on the first start: right-click the app and choose Open, or allow it in System Settings > Privacy & Security.
 - **Entitlements** (`src-tauri/entitlements.plist`). `allow-jit` and `allow-unsigned-executable-memory`: Node.js compiles JavaScript at run time. `disable-library-validation`: Node.js loads native modules that their authors signed, or that are not signed. The official Node.js binary has the same three.
 - **Windows.** No certificate: SmartScreen warns on the first start.
 

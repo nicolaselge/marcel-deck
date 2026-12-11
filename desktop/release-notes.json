@@ -1,83 +1,18 @@
 {
-  "version": "0.4.0",
+  "version": "0.4.1",
   "items": [
     {
-      "kind": "new",
-      "en": "6 new themes: Abyss, Forest and Midnight (dark), Sand, Mint and Lavender (light).",
-      "fr": "6 nouveaux thèmes : Abysse, Forêt et Minuit (sombres), Sable, Menthe et Lavande (clairs).",
-      "de": "6 neue Designs: Tiefsee, Wald und Mitternacht (dunkel), Sand, Minze und Lavendel (hell).",
-      "es": "6 temas nuevos: Abismo, Bosque y Medianoche (oscuros), Arena, Menta y Lavanda (claros).",
-      "it": "6 nuovi temi: Abisso, Foresta e Mezzanotte (scuri), Sabbia, Menta e Lavanda (chiari).",
-      "nl": "6 nieuwe thema's: Diepzee, Bos en Middernacht (donker), Zand, Munt en Lavendel (licht).",
-      "pt": "6 novos temas: Abismo, Floresta e Meia-noite (escuros), Areia, Menta e Lavanda (claros).",
-      "ja": "新しいテーマを6つ追加しました。深海、森、真夜中（ダーク）と、砂、ミント、ラベンダー（ライト）です。",
-      "ko": "새 테마 6가지: 심해, 숲, 자정(어두운 테마)과 모래, 민트, 라벤더(밝은 테마).",
-      "zh": "新增 6 种主题：深海、森林、午夜（深色），沙色、薄荷、薰衣草（浅色）。"
-    },
-    {
-      "kind": "new",
-      "en": "6 new backgrounds: Northern lights, Fireflies, Rain, Waves, Constellations and Grain.",
-      "fr": "6 nouveaux fonds : Aurores, Lucioles, Pluie, Vagues, Constellations et Grain.",
-      "de": "6 neue Hintergründe: Polarlichter, Glühwürmchen, Regen, Wellen, Sternbilder und Körnung.",
-      "es": "6 fondos nuevos: Auroras, Luciérnagas, Lluvia, Olas, Constelaciones y Grano.",
-      "it": "6 nuovi sfondi: Aurore, Lucciole, Pioggia, Onde, Costellazioni e Grana.",
-      "nl": "6 nieuwe achtergronden: Noorderlicht, Vuurvliegjes, Regen, Golven, Sterrenbeelden en Korrel.",
-      "pt": "6 novos fundos: Auroras, Vaga-lumes, Chuva, Ondas, Constelações e Granulado.",
-      "ja": "新しい背景を6つ追加しました。オーロラ、ホタル、雨、波、星座、粒子です。",
-      "ko": "새 배경 6가지: 오로라, 반딧불이, 비, 파도, 별자리, 그레인.",
-      "zh": "新增 6 种背景：极光、萤火虫、雨、波浪、星座和颗粒。"
-    },
-    {
-      "kind": "new",
-      "en": "6 new sound styles: Wood, Glass, Retro, Piano, Bell and Keyboard.",
-      "fr": "6 nouveaux styles de sons : Bois, Verre, Rétro, Piano, Cloche et Clavier.",
-      "de": "6 neue Klangstile: Holz, Glas, Retro, Klavier, Glocke und Tastatur.",
-      "es": "6 estilos de sonido nuevos: Madera, Vidrio, Retro, Piano, Campana y Teclado.",
-      "it": "6 nuovi stili di suono: Legno, Vetro, Retrò, Pianoforte, Campana e Tastiera.",
-      "nl": "6 nieuwe geluidsstijlen: Hout, Glas, Retro, Piano, Bel en Toetsenbord.",
-      "pt": "6 novos estilos de som: Madeira, Vidro, Retrô, Piano, Sino e Teclado.",
-      "ja": "新しいサウンドスタイルを6つ追加しました。木、ガラス、レトロ、ピアノ、鐘、キーボードです。",
-      "ko": "새 사운드 스타일 6가지: 나무, 유리, 레트로, 피아노, 종, 키보드.",
-      "zh": "新增 6 种声音风格：木质、玻璃、复古、钢琴、钟声和键盘。"
-    },
-    {
       "kind": "better",
-      "en": "The app finds a new version sooner: when you come back to it, when the network returns, and every 30 minutes.",
-      "fr": "L'app trouve une nouvelle version plus vite : à votre retour sur l'app, au retour du réseau et toutes les 30 minutes.",
-      "de": "Die App findet eine neue Version schneller: wenn du zu ihr zurückkehrst, wenn das Netzwerk wieder da ist, und alle 30 Minuten.",
-      "es": "La app encuentra antes una versión nueva: cuando vuelves a ella, cuando vuelve la red y cada 30 minutos.",
-      "it": "L'app trova prima una nuova versione: quando ci torni, quando torna la rete e ogni 30 minuti.",
-      "nl": "De app vindt een nieuwe versie sneller: wanneer je terugkomt, wanneer het netwerk terug is en elke 30 minuten.",
-      "pt": "O app encontra uma nova versão mais rápido: quando você volta a ele, quando a rede volta e a cada 30 minutos.",
-      "ja": "新しいバージョンをより早く見つけます。アプリに戻ったとき、ネットワークが復帰したとき、そして30分ごとに確認します。",
-      "ko": "새 버전을 더 빨리 찾습니다. 앱으로 돌아올 때, 네트워크가 다시 연결될 때, 그리고 30분마다 확인합니다.",
-      "zh": "应用能更快发现新版本：回到应用时、网络恢复时，以及每 30 分钟检查一次。"
-    },
-    {
-      "kind": "better",
-      "en": "Deleting an organization that has sessions: the app asks once, then closes its sessions with it.",
-      "fr": "Suppression d'une organisation qui a des sessions : l'app demande une fois, puis ferme ses sessions avec elle.",
-      "de": "Löschen einer Organisation mit Sitzungen: Die App fragt einmal nach und schließt dann ihre Sitzungen mit.",
-      "es": "Eliminar una organización con sesiones: la app pregunta una vez y luego cierra sus sesiones con ella.",
-      "it": "Eliminare un'organizzazione con sessioni: l'app chiede una volta, poi chiude le sue sessioni insieme a lei.",
-      "nl": "Een organisatie met sessies verwijderen: de app vraagt het één keer en sluit dan ook de sessies.",
-      "pt": "Excluir uma organização com sessões: o app pergunta uma vez e depois fecha as sessões junto com ela.",
-      "ja": "セッションのある組織を削除するとき、アプリが一度確認し、その後セッションも一緒に閉じます。",
-      "ko": "세션이 있는 조직을 삭제할 때 앱이 한 번 확인한 뒤 세션도 함께 닫습니다.",
-      "zh": "删除有会话的组织时，应用会确认一次，然后连同其会话一起关闭。"
-    },
-    {
-      "kind": "fixed",
-      "en": "The list of what is new in the update window is no longer cut at the bottom.",
-      "fr": "La liste des nouveautés de la fenêtre de mise à jour n'est plus coupée en bas.",
-      "de": "Die Liste der Neuigkeiten im Update-Fenster wird unten nicht mehr abgeschnitten.",
-      "es": "La lista de novedades de la ventana de actualización ya no se corta por abajo.",
-      "it": "L'elenco delle novità nella finestra di aggiornamento non è più tagliato in basso.",
-      "nl": "De lijst met nieuws in het updatevenster wordt onderaan niet meer afgesneden.",
-      "pt": "A lista de novidades da janela de atualização não fica mais cortada embaixo.",
-      "ja": "アップデート画面の新機能リストが下端で切れる問題を修正しました。",
-      "ko": "업데이트 창의 새로운 내용 목록이 아래에서 잘리던 문제를 수정했습니다.",
-      "zh": "修复了更新窗口中新内容列表底部被截断的问题。"
+      "en": "The macOS app is now signed and notarized by Apple: macOS opens it without a warning.",
+      "fr": "L'app macOS est maintenant signée et notarisée par Apple : macOS l'ouvre sans avertissement.",
+      "de": "Die macOS-App ist jetzt von Apple signiert und notarisiert: macOS öffnet sie ohne Warnung.",
+      "es": "La app para macOS ahora está firmada y certificada por Apple: macOS la abre sin advertencias.",
+      "it": "L'app per macOS è ora firmata e autenticata da Apple: macOS la apre senza avvisi.",
+      "nl": "De macOS-app is nu ondertekend en genotariseerd door Apple: macOS opent hem zonder waarschuwing.",
+      "pt": "O app para macOS agora é assinado e autenticado pela Apple: o macOS o abre sem avisos.",
+      "ja": "macOS 版アプリが Apple による署名と公証を受けました。macOS は警告なしでアプリを開きます。",
+      "ko": "macOS용 앱이 이제 Apple의 서명과 공증을 받았습니다. macOS가 경고 없이 앱을 엽니다.",
+      "zh": "macOS 版应用现已由 Apple 签名并公证：macOS 会直接打开它，不再显示警告。"
     }
   ]
 }

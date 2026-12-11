@@ -2,10 +2,10 @@
 # Runs only on a version tag (v*) or by hand. Publish the draft yourself after a look at the files.
 # A tag whose release is already published builds nothing.
 #
-# The builds are NOT signed:
-# - macOS: ad-hoc signature. Users must allow the app once (right-click > Open, or Privacy & Security > Open Anyway).
-# - Windows: SmartScreen warns on the first start.
-# To sign, add the secrets named in the commented "env" lines below (see desktop/README.md). Nothing else changes.
+# Signing:
+# - macOS: Developer ID signature and Apple notarization, from the APPLE_* secrets (see desktop/README.md).
+#   Without them the build is ad-hoc signed and users must allow the app once.
+# - Windows: not signed. SmartScreen warns on the first start.
 name: Desktop app
 
 on:

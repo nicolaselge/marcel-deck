@@ -112,15 +112,13 @@
           { "p": "Die Desktop-App gibt es für macOS, Windows und Linux. Sie enthält das Deck, Node.js und Claude Code: Für den Anfang installierst du nichts weiter." },
           { "h": "1. Lade das Installationsprogramm herunter" },
           { "downloads": true },
-          { "note": "Die App ist eine Vorschauversion und noch nicht signiert. Beim ersten Start zeigt dein System eine Warnung. Die folgenden Schritte erklären, wie du sie bestätigst." },
+          { "note": "Die macOS-App ist von Apple signiert und notarisiert. Das Windows-Installationsprogramm ist noch nicht signiert: SmartScreen zeigt beim ersten Start eine Warnung. Die folgenden Schritte erklären, wie du sie bestätigst." },
           { "h": "2. Installiere die App" },
           { "p": "**macOS**" },
           { "ol": [
             "Öffne die `.dmg`-Datei.",
             "Ziehe Marcel Deck in den Ordner „Programme“.",
-            "Öffne Marcel Deck. macOS verweigert den ersten Start.",
-            "Öffne die Systemeinstellungen und dann „Datenschutz & Sicherheit“.",
-            "Klicke unten auf der Seite auf „Dennoch öffnen“ und bestätige."
+            "Öffne Marcel Deck."
           ] },
           { "p": "**Windows**" },
           { "ol": [
@@ -501,7 +499,7 @@
             "Das Deck kann noch keine Bilder oder Dateien in Nachrichten senden.",
             "Tools, die es nur in der Desktop-App von Claude gibt, sind nicht verfügbar: integrierter Browser, Computersteuerung, Artifacts.",
             "Mit Docker muss jeder Projektordner unter `PROJECTS_DIR` liegen.",
-            "Die Desktop-App ist eine Vorschauversion: Sie ist nicht signiert und aktualisiert sich nicht selbst."
+            "Die Desktop-App ist eine Vorschauversion. Das Windows-Installationsprogramm ist noch nicht signiert."
           ] }
         ]
       }

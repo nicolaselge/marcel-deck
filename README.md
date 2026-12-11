@@ -38,12 +38,10 @@ The simplest way is the **desktop app**: [download it](https://github.com/nicola
 ### Desktop app (preview)
 
 1. Download the installer for your system from the [latest release](https://github.com/nicolaselge/marcel-deck/releases/latest): `.dmg` (macOS, Apple Silicon or Intel), `-setup.exe` (Windows), `.deb` or `.rpm` (Linux).
-2. Install it and open it. The app is not signed yet, so the system warns on the first start:
-   - macOS: open System Settings > Privacy & Security, then click "Open Anyway".
-   - Windows: on the SmartScreen screen, click "More info", then "Run anyway".
+2. Install it and open it. The macOS app is signed and notarized by Apple. The Windows installer is not signed yet: on the SmartScreen screen, click "More info", then "Run anyway".
 3. Connect Claude. If Claude Code is already logged in on this machine, there is nothing to do. If not, create a session, open its terminal (Alt+T), type `claude`, then `/login`. With an API key, paste it in the settings of the organisation.
 
-When you close the window, the app stays behind its tray icon and the sessions keep running. The app uses the same data folder as the native mode (`~/.marcel-deck`): run only one of the two at a time. It does not update itself: install the new version over the old one. To build it from the code, see [desktop/README.md](desktop/README.md).
+When you close the window, the app stays behind its tray icon and the sessions keep running. The app uses the same data folder as the native mode (`~/.marcel-deck`): run only one of the two at a time. On macOS and Windows it updates itself; on Linux, install the new package over the old one. To build it from the code, see [desktop/README.md](desktop/README.md).
 
 ### With Docker
 
@@ -121,7 +119,7 @@ To report a vulnerability, read [SECURITY.md](SECURITY.md).
 - No images or files in messages yet.
 - Claude in Chrome works in a session when the extension is installed (not with Docker: a container has no Chrome). The other tools of the Claude desktop app (built-in browser, computer control, artifacts) are not available.
 - With Docker, every projects folder must be under `PROJECTS_DIR`. The terminal of a session opens in the container.
-- The desktop app is a preview: it is not signed and it does not update itself. Only the macOS build (Apple Silicon) has been run by hand; the Intel, Windows and Linux installers come from the CI and have had less testing. Reports are welcome.
+- The desktop app is a preview: the Windows installer is not signed yet. Only the macOS build (Apple Silicon) has been run by hand; the Intel, Windows and Linux installers come from the CI and have had less testing. Reports are welcome.
 - The native mode is tested on macOS. Linux and Windows use the same code, but they have had less testing. Reports are welcome.
 
 ## Repository layout
