@@ -622,7 +622,8 @@
               "**Console de développement** : placez-la en bas, à gauche, en haut ou à droite, puis glissez sa poignée pour changer sa taille.",
               "**Thème** : la barre d'outils prend un thème Chrome fait des couleurs et de l'accent de l'organisation.",
               "**Extensions** : mettez les extensions non empaquetées dans le dossier `extensions` du dossier de données, `~/.marcel-deck/extensions`. L'app les charge au démarrage.",
-              "**Connexions** : vos connexions aux sites restent dans le deck, à part de votre navigateur. Toutes les organisations les partagent."
+              "**Connexions** : chaque organisation a son propre profil Chromium, à part de votre navigateur : ses connexions aux sites, ses cookies, son historique, ses mots de passe enregistrés et ses extensions. Les sessions d'une organisation utilisent son profil. Supprimer une organisation supprime son profil.",
+              "**Menus** : l'historique, les téléchargements, les favoris, les paramètres, les mots de passe et les extensions s'ouvrent dans des onglets du deck. La connexion à Chromium lui-même et sa synchronisation ne sont pas disponibles. Google refuse la connexion à ses propres sites dans les navigateurs intégrés aux applications."
             ]
           },
           {

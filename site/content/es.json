@@ -367,7 +367,8 @@
             "**Consola de desarrollo**: acóplala abajo, a la izquierda, arriba o a la derecha, y luego arrastra su tirador para cambiar su tamaño.",
             "**Tema**: la barra de herramientas usa un tema de Chrome creado con los colores y el color de énfasis de la organización.",
             "**Extensiones**: pon las extensiones descomprimidas en la carpeta `extensions` de la carpeta de datos, `~/.marcel-deck/extensions`. La app las carga al iniciarse.",
-            "**Inicios de sesión**: tus inicios de sesión en los sitios se quedan en el deck, aparte de tu navegador. Todas las organizaciones los comparten."
+            "**Inicios de sesión**: cada organización tiene su propio perfil de Chromium, separado de tu navegador: sus inicios de sesión en los sitios, cookies, historial, contraseñas guardadas y extensiones. Las sesiones de una organización usan su perfil. Al eliminar una organización se elimina su perfil.",
+            "**Menús**: el historial, las descargas, los marcadores, la configuración, las contraseñas y las extensiones se abren en pestañas del deck. El inicio de sesión en el propio Chromium y su sincronización no están disponibles. Google rechaza el inicio de sesión en sus propios sitios en los navegadores integrados en aplicaciones."
           ] },
           { "note": "Claude puede abrir páginas, leerlas y hacer clic en ellas, con tu aprobación. Escribe tú mismo tus contraseñas en el navegador." }
         ]

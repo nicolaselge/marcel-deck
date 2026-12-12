@@ -4,6 +4,8 @@ A [Tauri 3](https://tauri.app) app (alpha) with the Chromium runtime (CEF), for 
 
 The Rust side launches, shows and stops. On macOS it also holds the pages of the built-in browser (`src/browser.rs`).
 
+- **Browser profiles** (macOS). Each organisation has its own Chromium profile, `chromium/Org-<id>` in the data folder (`chromium-dev` for a debug build), made the first time one of its pages opens. The tabs of a session use the profile of its organisation. The app window itself uses `Default`. A command handler opens the pages of the Chrome menu (history, settings, extensions…) as tabs and hides Chromium profiles, sign-in to Chromium and sync. The server sends the list of organisations at start and after a deletion: the profiles of the others are deleted, or listed in `chromium/marcel-trash` and deleted at the next start when they are open. A debug build encrypts cookies with Chromium's fixed key instead of the keychain, so macOS asks no keychain password at each new build.
+
 - **Start.** It reads the environment of your login shell (macOS and Linux), starts the bundled Node.js with `server.mjs` on a free local port, waits for `GET /api/health`, then loads `http://127.0.0.1:<port>` in the window.
 - **One app at a time** (`src/instance.rs`, all platforms). Before Chromium starts, the app locks `instance.lock` in the data folder and listens on a local port, written in `instance.port`. A second launch finds the file locked, asks the first one through that port to show its window, and leaves.
 - **Window closed.** The app stays behind its tray icon (menu bar on macOS). The sessions keep running. The tray icon, the Dock icon or a second launch show the window again.

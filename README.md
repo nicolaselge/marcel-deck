@@ -17,7 +17,7 @@ Marcel Deck is an independent project. It is not affiliated with Anthropic. "Cla
 - **Organisations.** One per field of work (job, personal, a client). Each one has its projects folder, its sign-in, its theme, its alert sound and its sessions.
 - **Git, read only.** Branch and changed files on each pane, every commit and branch change in the conversation, and a full diff view.
 - **Files and terminals.** A light editor and terminals with tabs, in each session and on the folder of an organisation or a workspace. Buttons in the top bar open the terminal and the file editor of the active space, and the browser of the organisation (macOS). A button opens the file in VS Code, Cursor or another editor.
-- **A built-in browser.** Each session and each organisation has a browser with tabs, inside the app window. The pages are real Chromium pages, with the address bar, the extensions and the developer tools. Claude can open pages, read them and click in them; you can sign in to a site yourself. Its sign-ins stay in the deck, apart from your own browser, and all organisations share them. On macOS for now.
+- **A built-in browser.** Each session and each organisation has a browser with tabs, inside the app window. The pages are real Chromium pages, with the address bar, the extensions and the developer tools. Claude can open pages, read them and click in them; you can sign in to a site yourself. Each organisation has its own Chromium profile, apart from your own browser: its sign-ins, cookies, history, saved passwords and extensions. The menu pages (history, settings, extensions…) open as tabs. On macOS for now.
 - **Claude and your terminals.** Claude can read the terminals of its session and type a command in them, with your approval. You see the command and can answer in the same shell.
 - **Messages that wait.** Send a message while Claude works: it waits in a queue. Copy a message or a code block with one click.
 - **Context.** A text for an organisation, a workspace or a session, that Claude receives in its sessions.
@@ -69,7 +69,7 @@ The deck shows each shortcut with the keys of your keyboard: symbols on a Mac, w
 - One server per data folder. A second server on the same folder stops with a message that says where the first one runs.
 - The deck stores tokens and keys unencrypted, in a file that only you can read (mode 600), in its data folder, `~/.marcel-deck`.
 - The file editor opens only files of its folder (a session, a workspace or an organisation); a link that leaves the folder is refused. A terminal is a real shell with your rights.
-- The built-in browser opens `http` and `https` addresses only, and never the deck itself. Its sign-ins stay in the data folder of the deck, in one Chromium profile for the whole app, shared by all organisations. Claude asks before it navigates, clicks or types; type passwords yourself in the browser view.
+- The built-in browser opens `http` and `https` addresses only, and never the deck itself. Its sign-ins stay in the data folder of the deck, in one Chromium profile for each organisation; deleting an organisation deletes its profile. Claude asks before it navigates, clicks or types; type passwords yourself in the browser view.
 - Do not use the "Allow everything" mode, except on a project with no risk.
 
 To report a vulnerability, read [SECURITY.md](SECURITY.md).
