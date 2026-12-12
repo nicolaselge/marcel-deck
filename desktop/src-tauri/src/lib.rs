@@ -317,6 +317,14 @@ fn startup_retry(app: AppHandle) {
     launch(&app);
 }
 
+/// The server is ready but this page is still on show: the first load of the deck came while the
+/// start-up page itself was loading, and lost. Load it again.
+#[tauri::command]
+fn startup_open_ready(app: AppHandle, deck: State<Deck>) -> Result<(), String> {
+    let Phase::Ready { port } = deck.phase.lock().unwrap().clone() else { return Err("not ready".into()) };
+    main_window(&app).ok_or("no window")?.navigate(local_url(port)).map_err(|e| e.to_string())
+}
+
 /// Shows the server that already owns the data folder in this window.
 #[tauri::command]
 fn startup_open_existing(app: AppHandle, deck: State<Deck>) -> Result<(), String> {
@@ -659,6 +667,12 @@ mod updater {
     }
 }
 
+/// The folder of the Chromium profiles: a development build has its own, because it encrypts
+/// cookies with another key.
+pub fn chromium_root(data: &Path) -> PathBuf {
+    data.join(if cfg!(debug_assertions) { "chromium-dev" } else { "chromium" })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
@@ -670,9 +684,22 @@ pub fn run() {
     }
     // The web engine. Its profile (cookies, extensions, history of the built-in browser) lives in
     // the data folder; a development build has its own, because it encrypts cookies with another key.
-    let profile = data.join(if cfg!(debug_assertions) { "chromium-dev" } else { "chromium" });
+    let profile = chromium_root(&data);
+    // The profiles of deleted organizations that were open: Chromium has let them go now.
+    #[cfg(target_os = "macos")]
+    if let Ok(list) = std::fs::read_to_string(profile.join(browser::TRASH)) {
+        for name in list.lines().filter(|n| n.starts_with("Org-") && !n.contains(['/', '\\']) && !n.contains("..")) {
+            let _ = std::fs::remove_dir_all(profile.join(name));
+        }
+        let _ = std::fs::remove_file(profile.join(browser::TRASH));
+    }
     #[allow(unused_mut)]
     let mut cef = tauri_runtime_cef::Cef::default().root_cache_path(profile);
+    // A test build is signed anew at each build: macOS would ask for the keychain password at each
+    // start. It encrypts cookies with Chromium's fixed key instead (its profiles are apart, see above).
+    if cfg!(debug_assertions) {
+        cef = cef.secret_storage(tauri_runtime_cef::SecretStorage::Mock);
+    }
     // The built-in browser loads unpacked extensions: its own helper, which turns the pages that
     // ask for a window into tabs, and the ones the user put in the "extensions" folder.
     #[cfg(target_os = "macos")]
@@ -683,6 +710,13 @@ pub fn run() {
             let list = extensions.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>().join(",");
             cef = cef.disable_features(["DisableLoadExtensionCommandLineSwitch"]).command_line_arg("load-extension", Some(list));
         }
+        // Each organization has a profile of its own (browser.rs). The interface keeps the first one:
+        // Chromium would otherwise start with the profile used last. Signing in to Chromium itself and
+        // its sync only work in Google Chrome: they are off (signing in to Google sites is not).
+        cef = cef
+            .command_line_arg("profile-directory", Some("Default"))
+            .command_line_arg("allow-browser-signin", Some("false"))
+            .command_line_arg("disable-sync", None::<String>);
     }
     let mut builder = tauri::Builder::default()
         .runtime(cef)
@@ -700,6 +734,7 @@ pub fn run() {
             startup_state,
             startup_retry,
             startup_open_existing,
+            startup_open_ready,
             app_quit,
             desktop_hello,
             desktop_notify,

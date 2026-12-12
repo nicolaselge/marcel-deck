@@ -38,8 +38,15 @@
     if (failed || locked) (primary.hidden ? retry : primary).focus();
   }
 
+  // Ready, yet still here a second later: the load of the deck came while this page was loading. Ask again.
+  let readySince = 0;
   async function poll() {
-    try { paint(await invoke('startup_state')); } catch { /* the native side is not ready yet */ }
+    let st;
+    try { st = await invoke('startup_state'); } catch { return; /* the native side is not ready yet */ }
+    paint(st);
+    if (st.phase !== 'ready') { readySince = 0; return; }
+    if (!readySince) readySince = Date.now();
+    else if (Date.now() - readySince > 1000) { readySince = Date.now(); invoke('startup_open_ready').catch(() => {}); }
   }
   if (!invoke) { $('text').textContent = 'This page belongs to the Marcel Deck app.'; return; }
   poll();

@@ -830,4 +830,5 @@ export default {
   "Nouvel onglet": "新标签页",
   "Fermer cet onglet : sa page se ferme": "关闭此标签页：其页面将关闭",
   "Ouvrir le navigateur de l'organisation": "打开组织的浏览器",
+  "Google refuse la connexion dans les navigateurs intégrés aux applications. Connectez-vous à ce site avec une autre méthode, ou ouvrez-le dans votre navigateur.": "Google 拒绝在应用内置的浏览器中登录。请用其他方式登录此网站，或在你的浏览器中打开它。",
 };

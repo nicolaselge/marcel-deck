@@ -830,4 +830,5 @@ export default {
   "Nouvel onglet": "Neuer Tab",
   "Fermer cet onglet : sa page se ferme": "Diesen Tab schließen: seine Seite wird geschlossen",
   "Ouvrir le navigateur de l'organisation": "Browser der Organisation öffnen",
+  "Google refuse la connexion dans les navigateurs intégrés aux applications. Connectez-vous à ce site avec une autre méthode, ou ouvrez-le dans votre navigateur.": "Google lässt keine Anmeldung in Browsern zu, die in Apps eingebaut sind. Melden Sie sich auf dieser Website anders an oder öffnen Sie sie in Ihrem Browser.",
 };

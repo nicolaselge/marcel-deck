@@ -39,7 +39,8 @@ export function browserTheme(dark, v) {
 }
 function sendTheme() {
   const n = native();
-  if (n?.theme && theme) { n.theme(theme.dark, theme.colors); resync(); }
+  // The organization on show when it is sent: at start the theme comes before this view is ready.
+  if (n?.theme && theme) { n.theme(theme.dark, theme.colors, x?.orgId?.() || ''); resync(); }
 }
 /** Any CSS color ("hsl(…)", "#abc", a name) as "#rrggbb", or '' when it is not one. */
 function hexOf(color) {
@@ -58,6 +59,8 @@ const baseOf = id => id.replace(/~[2-8]$/, '');
 const numOf = id => +(/~([2-8])$/.exec(id)?.[1] || 1);
 const tid = (base, n) => n > 1 ? `${base}~${n}` : base;
 const known = base => base.startsWith('org:') || x.state.sessions.has(base);
+/** The organization of a session or of "org:<org>": its Chromium profile holds the tabs. */
+const orgOf = base => base.startsWith('org:') ? base.slice(4) : x.state.sessions.get(base)?.orgId || '';
 const prefs = base => x.state.ui.web?.[base] || {};
 function setPrefs(base, patch) {
   const all = x.state.ui.web ||= {};
@@ -222,7 +225,7 @@ function sync() {
   const key = JSON.stringify(want);
   if (key === sync.last) return;
   sync.last = key;
-  n.place(want?.tab ?? null, want?.room ?? null, null, want?.tools ?? null);
+  n.place(want?.tab ?? null, want?.room ?? null, null, want?.tools ?? null, want ? orgOf(baseOf(want.tab)) : null);
 }
 const box = r => [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
 /** Chromium shows a new window (a page, the developer tools) a moment after it exists, and repaints them all
@@ -327,7 +330,7 @@ function paintRecent() {
 }
 function openUrl(url) {
   sync.last = '';
-  native()?.place(view.sid, box($('.wv-room', view.el).getBoundingClientRect()), url);
+  native()?.place(view.sid, box($('.wv-room', view.el).getBoundingClientRect()), url, null, orgOf(view.base));
 }
 
 // ---------- The view ----------
@@ -360,6 +363,7 @@ export function openBrowser(base, { title } = {}) {
         <button class="ibtn wv-close" data-a="close" aria-label="${t('Revenir aux sessions')}" data-tip="${t('Revenir aux sessions')}">${x.ico('x')}</button>
       </div>
     </header>
+    <div class="wv-note" role="alert" hidden>${x.ico('warning-circle')}<span></span><button type="button" class="ibtn sm" data-a="note" aria-label="${t('Fermer')}" data-tip="${t('Fermer')}">${x.ico('x')}</button></div>
     <div class="wv-frame">
       <span class="wv-load" hidden></span>
       <div class="wv-stage" data-dock="bottom">
@@ -386,6 +390,7 @@ export function openBrowser(base, { title } = {}) {
   $('.wv-go', el).hidden = off;
 
   $('[data-a=close]', el).onclick = closeBrowser;
+  $('[data-a=note]', el).onclick = () => { $('.wv-note', el).hidden = true; resync(); };
   const go = $('.wv-go input', el);
   $('.wv-go', el).onsubmit = e => {
     e.preventDefault();
@@ -441,8 +446,10 @@ function onNative(m) {
     listTab(id);
     if (m.url && known(base) && prefs(base).urls?.[numOf(id)] !== m.url) {
       // The last address of each tab, and the last sites of the session (they outlive their tabs).
+      // The pages of Chrome (settings, history…) are not sites.
       const site = u => { try { return new URL(u).host; } catch { return u; } }, old = Array.isArray(prefs(base).recent) ? prefs(base).recent : [];
-      setPrefs(base, { urls: { ...prefs(base).urls, [numOf(id)]: m.url }, recent: [m.url, ...old.filter(u => site(u) !== site(m.url))].slice(0, 6) });
+      const recent = /^https?:/.test(m.url) ? [m.url, ...old.filter(u => site(u) !== site(m.url))].slice(0, 6) : old;
+      setPrefs(base, { urls: { ...prefs(base).urls, [numOf(id)]: m.url }, recent });
     }
     if (m.select && known(base)) setPrefs(base, { tab: numOf(id) });
     if (view?.base !== base) return;
@@ -455,6 +462,14 @@ function onNative(m) {
     if (!pages.delete(id)) return;
     if (tabsOf(base).length > 1) dropTab(base, numOf(id));
     else if (view?.base === base) show();
+  } else if (m.type === 'google-refused') {
+    // The page covers the toasts: the note goes above it, in the view.
+    const text = t('Google refuse la connexion dans les navigateurs intégrés aux applications. Connectez-vous à ce site avec une autre méthode, ou ouvrez-le dans votre navigateur.');
+    const note = view?.base === base && $('.wv-note', view.el);
+    if (!note) return x.toast(text, 'error');
+    $('span', note).textContent = text;
+    note.hidden = false;
+    resync();
   } else if (m.type === 'devtools') {
     if (m.open) { toolsOf = id; if (asked?.tab === id) stopAsk(); } else if (toolsOf === id) toolsOf = '';
     if (view) paintTools();

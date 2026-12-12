@@ -830,4 +830,5 @@ export default {
   "Nouvel onglet": "新しいタブ",
   "Fermer cet onglet : sa page se ferme": "このタブを閉じる（ページも閉じます）",
   "Ouvrir le navigateur de l'organisation": "組織のブラウザーを開く",
+  "Google refuse la connexion dans les navigateurs intégrés aux applications. Connectez-vous à ce site avec une autre méthode, ou ouvrez-le dans votre navigateur.": "Google はアプリに組み込まれたブラウザでのログインを拒否します。このサイトには別の方法でログインするか、お使いのブラウザで開いてください。",
 };

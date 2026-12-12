@@ -830,4 +830,5 @@ export default {
   "Nouvel onglet": "Nuova scheda",
   "Fermer cet onglet : sa page se ferme": "Chiudi questa scheda: la sua pagina si chiude",
   "Ouvrir le navigateur de l'organisation": "Apri il browser dell'organizzazione",
+  "Google refuse la connexion dans les navigateurs intégrés aux applications. Connectez-vous à ce site avec une autre méthode, ou ouvrez-le dans votre navigateur.": "Google rifiuta l'accesso nei browser integrati nelle app. Accedi a questo sito in un altro modo o aprilo nel tuo browser.",
 };

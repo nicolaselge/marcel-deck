@@ -29,6 +29,13 @@
 .wv-tabs .term-tab.busy .tt-dot { background: var(--accent); animation: wv-beat 1s ease-in-out infinite; }
 @keyframes wv-beat { 50% { opacity: .35; transform: scale(.8); } }
 
+/* A note above the page (Google refused its sign-in): the native page would cover a toast. */
+.wv-note { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 8px 8px 12px; border-radius: 12px; color: var(--text); background: var(--deck2); box-shadow: inset 0 0 0 1px var(--line2); font-size: 13px; line-height: 1.4; animation: pop .25s var(--ease-out); }
+.wv-note[hidden] { display: none; }
+.wv-note > .ph { flex: none; font-size: 18px; color: var(--err); }
+.wv-note span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.wv-note .ibtn { flex: none; }
+
 /* ---------- The rooms: the page, the grip, the developer tools ---------- */
 .wv-frame { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 /* A thin line runs above the page while it loads. */
