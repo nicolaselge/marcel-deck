@@ -367,7 +367,8 @@
             "**Ontwikkelaarsconsole**: zet hem onder, links, boven of rechts, en sleep daarna de greep om de grootte te wijzigen.",
             "**Thema**: de werkbalk krijgt een Chrome-thema dat gemaakt is van de kleuren en het accent van de organisatie.",
             "**Extensies**: zet uitgepakte extensies in de map `extensions` van de gegevensmap, `~/.marcel-deck/extensions`. De app laadt ze bij het starten.",
-            "**Aanmeldingen**: je aanmeldingen bij sites blijven in het deck, los van je eigen browser. Alle organisaties delen ze."
+            "**Aanmeldingen**: elke organisatie heeft een eigen Chromium-profiel, los van je eigen browser: haar aanmeldingen bij sites, cookies, geschiedenis, opgeslagen wachtwoorden en extensies. De sessies van een organisatie gebruiken haar profiel. Als je een organisatie verwijdert, wordt haar profiel verwijderd.",
+            "**Menu's**: geschiedenis, downloads, bladwijzers, instellingen, wachtwoorden en extensies openen als tabbladen van het deck. Aanmelden bij Chromium zelf en synchroniseren zijn niet beschikbaar. Google weigert aanmelden bij zijn eigen sites in browsers die in apps zijn ingebouwd."
           ] },
           { "note": "Claude kan pagina's openen, lezen en erin klikken, met jouw toestemming. Typ je wachtwoorden zelf in de browser." }
         ]

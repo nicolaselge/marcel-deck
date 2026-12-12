@@ -6,7 +6,7 @@ Marcel Deck starts Claude Code sessions. These sessions read and change files an
 
 - The server listens on `127.0.0.1` only. Do not put it behind a public address or a reverse proxy without authentication. The deck has no login of its own.
 - Tokens and API keys are stored unencrypted in the data folder (`~/.marcel-deck`), in a file with mode 600.
-- The built-in browser (macOS) keeps its sign-ins (cookies) in one Chromium profile in the data folder, shared by all organisations. Claude asks before it navigates, clicks or types in it.
+- The built-in browser (macOS) keeps its sign-ins (cookies) in one Chromium profile for each organisation, in the data folder (`chromium/Org-<id>`). One organisation's pages cannot read another's cookies or storage. Deleting an organisation deletes its profile (at once, or at the next start when it is open). Claude asks before it navigates, clicks or types in it.
 - The "Allow everything" permission mode lets Claude act without asking. Use it only on a project with no risk.
 
 ## Report a vulnerability

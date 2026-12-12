@@ -622,7 +622,8 @@
               "**Console di sviluppo**: agganciala in basso, a sinistra, in alto o a destra, poi trascina la sua maniglia per cambiarne la dimensione.",
               "**Tema**: la barra degli strumenti usa un tema Chrome creato con i colori e l'accento dell'organizzazione.",
               "**Estensioni**: metti le estensioni decompresse nella cartella `extensions` della cartella dei dati, `~/.marcel-deck/extensions`. L'app le carica all'avvio.",
-              "**Accessi**: i tuoi accessi ai siti restano nel deck, separati dal tuo browser. Tutte le organizzazioni li condividono."
+              "**Accessi**: ogni organizzazione ha un proprio profilo Chromium, separato dal tuo browser: i suoi accessi ai siti, cookie, cronologia, password salvate ed estensioni. Le sessioni di un'organizzazione usano il suo profilo. Eliminare un'organizzazione elimina il suo profilo.",
+              "**Menu**: cronologia, download, preferiti, impostazioni, password ed estensioni si aprono in schede del deck. L'accesso a Chromium stesso e la sua sincronizzazione non sono disponibili. Google rifiuta l'accesso ai propri siti nei browser integrati nelle app."
             ]
           },
           {

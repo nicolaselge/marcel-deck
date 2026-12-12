@@ -367,7 +367,8 @@
             "**Developer console**: dock it at the bottom, left, top or right, then drag its handle to change its size.",
             "**Theme**: the toolbar takes a Chrome theme made from the colors and the accent of the organization.",
             "**Extensions**: put unpacked extensions in the `extensions` folder of the data folder, `~/.marcel-deck/extensions`. The app loads them at start.",
-            "**Sign-ins**: your sign-ins to sites stay in the deck, apart from your own browser. All organizations share them."
+            "**Sign-ins**: each organization has its own Chromium profile, apart from your own browser: its sign-ins to sites, cookies, history, saved passwords and extensions. The sessions of an organization use its profile. Deleting an organization deletes its profile.",
+            "**Menus**: history, downloads, bookmarks, settings, passwords and extensions open as tabs of the deck. Signing in to Chromium itself and its sync are not available. Google refuses sign-in to its own sites in browsers built into apps."
           ] },
           { "note": "Claude can open pages, read them and click in them, with your approval. Type your passwords yourself in the browser." }
         ]

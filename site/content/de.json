@@ -367,7 +367,8 @@
             "**Entwicklerkonsole**: Docke sie unten, links, oben oder rechts an und ziehe dann an ihrem Griff, um ihre Größe zu ändern.",
             "**Design**: Die Symbolleiste übernimmt ein Chrome-Design aus den Farben und der Akzentfarbe der Organisation.",
             "**Erweiterungen**: Lege entpackte Erweiterungen in den Ordner `extensions` des Datenordners, `~/.marcel-deck/extensions`. Die App lädt sie beim Start.",
-            "**Anmeldungen**: Deine Anmeldungen bei Websites bleiben im Deck, getrennt von deinem eigenen Browser. Alle Organisationen teilen sie."
+            "**Anmeldungen**: Jede Organisation hat ein eigenes Chromium-Profil, getrennt von deinem eigenen Browser: ihre Anmeldungen bei Websites, Cookies, Verlauf, gespeicherte Passwörter und Erweiterungen. Die Sitzungen einer Organisation nutzen ihr Profil. Wenn du eine Organisation löschst, wird ihr Profil gelöscht.",
+            "**Menüs**: Verlauf, Downloads, Lesezeichen, Einstellungen, Passwörter und Erweiterungen öffnen sich als Tabs im Deck. Die Anmeldung bei Chromium selbst und die Synchronisierung sind nicht verfügbar. Google lässt keine Anmeldung bei seinen eigenen Websites in Browsern zu, die in Apps eingebaut sind."
           ] },
           { "note": "Claude kann Seiten öffnen, lesen und darin klicken, mit deiner Zustimmung. Gib deine Passwörter im Browser selbst ein." }
         ]

@@ -367,7 +367,8 @@
             "**Console de desenvolvimento**: encaixe-o embaixo, à esquerda, em cima ou à direita e depois arraste a alça dele para alterar o tamanho.",
             "**Tema**: a barra de ferramentas recebe um tema do Chrome feito com as cores e a cor de destaque da organização.",
             "**Extensões**: coloque as extensões descompactadas na pasta `extensions` da pasta de dados, `~/.marcel-deck/extensions`. O app as carrega na inicialização.",
-            "**Logins**: seus logins nos sites ficam no deck, separados do seu navegador. Todas as organizações os compartilham."
+            "**Logins**: cada organização tem seu próprio perfil do Chromium, separado do seu navegador: seus logins nos sites, cookies, histórico, senhas salvas e extensões. As sessões de uma organização usam o perfil dela. Excluir uma organização exclui o perfil dela.",
+            "**Menus**: o histórico, os downloads, os favoritos, as configurações, as senhas e as extensões abrem em abas do deck. O login no próprio Chromium e a sincronização não estão disponíveis. O Google recusa o login nos próprios sites em navegadores integrados a aplicativos."
           ] },
           { "note": "O Claude pode abrir páginas, lê-las e clicar nelas, com a sua aprovação. Digite você mesmo suas senhas no navegador." }
         ]
