@@ -22,7 +22,7 @@ const MAX_PATCH = 600 * 1024;
 /** Runs git in `cwd`. Resolves { code, out, err }; never rejects on a non-zero exit. */
 function git(cwd, args, { max = 8 * 1024 * 1024, timeout = 15000 } = {}) {
   return new Promise(resolve => {
-    // safe.directory: in Docker the mounted repo can belong to another uid. No pager, no prompts, no optional locks.
+    // safe.directory: a repo (on a shared or external disk) can belong to another user. No pager, no prompts, no optional locks.
     execFile('git', ['-c', 'safe.directory=*', '-c', 'core.quotepath=off', '--no-pager', '--no-optional-locks', ...args],
       { cwd, maxBuffer: max, timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' } },
       (error, stdout, stderr) => resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, out: stdout || '', err: (stderr || '').trim(), overflow: error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' }));

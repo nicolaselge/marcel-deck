@@ -1,25 +1,63 @@
-// Marcel Deck — the built-in browser view: the pages of a session, or of an organization, shown live, in tabs.
-// The server drives the browser (server/browser.mjs) and sends pictures of the page; this view sends back the
-// clicks, the wheel and the keys. app.js passes its helpers in `x` (no globals shared between modules).
+// Marcel Deck — the built-in browser view: the pages of a session, or of an organization, in tabs.
+// The pages are real Chromium tabs that the desktop app holds (desktop/src-tauri/src/browser.rs). This view gives
+// each one a name and a room: the app puts the page of the tab on show exactly over `.wv-stage`, with its own
+// toolbar (address, back, extensions). A native page is always above the interface, so the view takes it away
+// while a dialog or a menu of the deck covers its room. app.js passes its helpers in `x`.
 
 import { t } from './i18n.js';
 
 let x;
-let view = null;   // { el, base, sid, w, h, url }: `base` is a session id or "org:<org>", `sid` the id of the tab on show
+let view = null;   // { el, base, sid, off, dock }: `base` is a session id or "org:<org>", `sid` the id of the tab on show
+let toolsOf = '';  // the tab whose developer tools are open
+let asked = null;  // { tab, tries, timer }: the tab that asked for its developer tools, until their window exists
+/** @type {Map<string, {url: string, title: string, loading: boolean}>} tab id -> its page in the app; a tab without one is empty */
+const pages = new Map();
 
-export function initBrowser(helpers) { x = helpers; }
+/** The app's side (web/desktop.js); undefined in a plain browser. */
+const native = () => window.__MARCEL_DESKTOP__?.browser ? window.__MARCEL_BROWSER__ : undefined;
+
+export function initBrowser(helpers) {
+  x = helpers;
+  window.addEventListener('marcel:browser', e => onNative(e.detail || {}));
+  // After a reload of the interface the app may still show a page: take it away, then ask what exists.
+  const hello = () => { const n = native(); if (n) { n.place(null, null); n.tabs(); sendTheme(); } };
+  if (window.__MARCEL_DESKTOP__?.ready) window.__MARCEL_DESKTOP__.ready.then(hello);
+}
 export const browserOpen = () => !!view;
 
+// ---------- Colors: Chromium takes the theme of the organization on show ----------
+
+let theme = null, themeTimer = 0;
+/** Called by app.js each time a theme applies (also while a theme is previewed in the settings), with its
+ *  colors (`v` of resolveTheme). Chromium gets a theme of its own made from them. */
+export function browserTheme(dark, v) {
+  const colors = {};
+  for (const k of ['bg', 'deck', 'deck2', 'sunken', 'line', 'text', 'muted', 'accent']) { const c = hexOf(v?.[k]); if (c) colors[k] = c; }
+  theme = { dark: !!dark, colors };
+  clearTimeout(themeTimer);
+  themeTimer = setTimeout(sendTheme, 600);   // the hue slider sends many: Chromium installs one theme
+}
+function sendTheme() {
+  const n = native();
+  if (n?.theme && theme) { n.theme(theme.dark, theme.colors); resync(); }
+}
+/** Any CSS color ("hsl(…)", "#abc", a name) as "#rrggbb", or '' when it is not one. */
+function hexOf(color) {
+  const c = document.createElement('canvas').getContext('2d');
+  c.fillStyle = '#000'; c.fillStyle = String(color || '').trim();
+  return /^#[0-9a-f]{6}$/i.test(c.fillStyle) ? c.fillStyle : '';
+}
+
 const $ = (s, el) => el.querySelector(s);
-const send = msg => x.send({ ...msg, sessionId: view.sid });
 
 // ---------- Tabs: several pages for the same session or organization (the same form as the terminals) ----------
 
-// The first tab has the id of the session or "org:<org>"; the others are "<id>~2" … "<id>~8" (the server knows this form).
+// The first tab has the id of the session or "org:<org>"; the others are "<id>~2" … "<id>~8" (the app and the server know this form).
 const MAX_TABS = 8;
 const baseOf = id => id.replace(/~[2-8]$/, '');
 const numOf = id => +(/~([2-8])$/.exec(id)?.[1] || 1);
 const tid = (base, n) => n > 1 ? `${base}~${n}` : base;
+const known = base => base.startsWith('org:') || x.state.sessions.has(base);
 const prefs = base => x.state.ui.web?.[base] || {};
 function setPrefs(base, patch) {
   const all = x.state.ui.web ||= {};
@@ -28,15 +66,21 @@ function setPrefs(base, patch) {
 }
 const tabsOf = base => { const l = prefs(base).tabs; return Array.isArray(l) && l.length ? l : [1]; };
 const tabOf = base => { const l = tabsOf(base), n = prefs(base).tab; return l.includes(n) ? n : l[0]; };
-const titles = new Map();   // tab id -> the title of its page, as last heard
 /** The name of a tab: the one the user gave, else the title of its page, else "Onglet n". */
-const nameOf = (base, n) => prefs(base).names?.[n] || titles.get(tid(base, n)) || t('Onglet {n}', { n });
+const nameOf = (base, n) => prefs(base).names?.[n] || pages.get(tid(base, n))?.title?.trim().slice(0, 60) || t('Onglet {n}', { n });
+/** A tab that the app or Claude opened joins the list of its session. */
+function listTab(id) {
+  const base = baseOf(id), n = numOf(id), list = tabsOf(base);
+  if (list.includes(n) || !known(base)) return false;
+  setPrefs(base, { tabs: [...list, n].sort((a, b) => a - b) });
+  return true;
+}
 let fresh = 0;
 
 function paintTabs() {
   if (!view) return;
   const base = view.base, box = $('.wv-tabs', view.el), list = tabsOf(base), on = tabOf(base);
-  box.innerHTML = `<span class="term-tablist" role="tablist">${list.map(n => `<span class="term-tab${n === on ? ' on' : ''}${n === fresh ? ' new' : ''}" data-n="${n}">
+  box.innerHTML = `<span class="term-tablist" role="tablist">${list.map(n => `<span class="term-tab${n === on ? ' on' : ''}${n === fresh ? ' new' : ''}${pages.get(tid(base, n))?.loading ? ' busy' : ''}" data-n="${n}">
       <button type="button" class="tt-name" role="tab" aria-selected="${n === on}" tabindex="${n === on ? 0 : -1}"><i class="tt-dot"></i><span></span></button>${n === on ? `<button type="button" class="tt-btn" data-a="rename">${x.ico('pencil-simple')}</button>` : ''}<button type="button" class="tt-btn" data-a="close">${x.ico('x')}</button>
     </span>`).join('')}</span>${list.length < MAX_TABS ? `<button type="button" class="ibtn sm tt-add" data-a="new">${x.ico('plus')}</button>` : ''}`;
   box.querySelectorAll('.term-tab').forEach((tab, i) => {
@@ -80,7 +124,7 @@ function renameTab(n) {
       if (v) names[n] = v; else delete names[n];
       setPrefs(base, { names });
     }
-    if (view?.base === base) { paintTabs(); if (save !== null) view.el.querySelector('.tt-name[aria-selected=true]')?.focus(); }
+    if (view?.base === base) { paintTabs(); view.el.querySelector('.tt-name[aria-selected=true]')?.focus(); }
   };
   input.onkeydown = e => {
     e.stopPropagation();   // the app's shortcuts do not see what is typed here
@@ -90,19 +134,28 @@ function renameTab(n) {
   input.onblur = () => end(true);
 }
 
-/** Shows the tab that the preferences name: the view leaves the page it showed and asks for the other one. */
+/** Shows the tab that the preferences name: its page, or the empty tab with its address field. */
 function show(focusTab = false) {
-  const el = view.el, id = tid(view.base, tabOf(view.base));
-  if (id !== view.sid) {
-    x.send({ type: 'browser.close', sessionId: view.sid });
-    view.sid = id; view.url = ''; view.typing = false;
-    $('.wv-screen img', el).hidden = true; $('.wv-empty', el).hidden = false; $('.wv-load', el).hidden = true;
-    $('.wv-url input', el).value = '';
-    if (!view.off) send({ type: 'browser.open', ...room() });
-  }
+  const el = view.el;
+  view.sid = tid(view.base, tabOf(view.base));
+  const page = pages.get(view.sid), live = !!page && !view.off;
+  el.classList.toggle('live', live);
+  $('.wv-empty', el).hidden = live;
+  if (!live) paintRecent();
+  $('.wv-load', el).hidden = !(live && page.loading);
+  // The developer tools belong to one page.
+  const tools = $('[data-a=tools]', el);
+  tools.disabled = !live;
+  paintTools();
   paintTabs();
+  sync();
   if (focusTab) el.querySelector('.tt-name[aria-selected=true]')?.focus();
-  else if (!view.off) $('.wv-url input', el).focus({ preventScroll: true });
+  else if (!live && !view.off) {
+    // An empty tab offers its last address again (the pages do not outlive the app).
+    const go = $('.wv-go input', el);
+    go.value = prefs(view.base).urls?.[tabOf(view.base)] || '';
+    go.focus({ preventScroll: true }); go.select();
+  }
 }
 function selectTab(n, focusTab = false) {
   if (!tabsOf(view.base).includes(n)) return;
@@ -116,26 +169,179 @@ function addTab() {
   setPrefs(view.base, { tabs: [...list, n], tab: n });
   fresh = n; show(); fresh = 0;
 }
-/** Removes a tab. `kill` also closes its page on the server (the user closed it here); without it the server already did. */
+/** Removes a tab. `kill` also closes its page in the app (the user closed it here); without it the page is already gone. */
 function dropTab(base, n, kill = false) {
   const list = tabsOf(base);
   if (!list.includes(n)) return;
   const id = tid(base, n);
-  if (kill) x.send({ type: 'browser.kill', sessionId: id });
-  titles.delete(id);
-  const names = { ...prefs(base).names }; delete names[n];
+  if (kill) { native()?.close(id); pages.delete(id); }
+  const names = { ...prefs(base).names }, urls = { ...prefs(base).urls }; delete names[n]; delete urls[n];
   if (list.length < 2) {
-    // The only tab: the browser closes. The next opening starts on an empty page.
-    setPrefs(base, { tabs: [1], tab: 1, names: {} });
-    if (view?.base === base) { view.sid = ''; closeBrowser(); }
+    // The only tab: it stays, empty. When the user closed it, the view closes too.
+    setPrefs(base, { tabs: [1], tab: 1, names: {}, urls: kill ? {} : prefs(base).urls });
+    if (view?.base === base) { if (kill) closeBrowser(); else show(); }
     return;
   }
   const rest = list.filter(v => v !== n);
-  setPrefs(base, { tabs: rest, tab: tabOf(base) === n ? rest[Math.max(0, list.indexOf(n) - 1)] : tabOf(base), names });
-  if (view?.base === base) { if (view.sid === id) view.sid = ''; show(); }
+  setPrefs(base, { tabs: rest, tab: tabOf(base) === n ? rest[Math.max(0, list.indexOf(n) - 1)] : tabOf(base), names, urls });
+  if (view?.base === base) show();
 }
-/** The room for the page, in CSS pixels. */
-const room = () => { const st = $('.wv-stage', view.el); return { w: st.clientWidth, h: st.clientHeight }; };
+
+// ---------- The room of the page ----------
+
+// The floating layers of the deck. The page is a native window above the deck: a layer that only
+// touches its room (a menu opened beside it) must hide it too.
+const LAYERS = '.popover, [role=dialog], [role=menu], [role=listbox]';
+
+/** Something of the deck (a dialog, a menu, the palette) is over the room of the page. */
+function covered(stage, r) {
+  for (const el of document.querySelectorAll(LAYERS)) {
+    if (stage.contains(el) || el.closest('.closing')) continue;
+    const o = el.getBoundingClientRect();
+    if (o.width && o.height && o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top) return true;
+  }
+  for (const fx of [.12, .5, .88]) for (const fy of [.1, .5, .9]) {
+    const el = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+    if (el && !stage.contains(el)) return true;
+  }
+  return false;
+}
+
+/** Tells the app which page to show and where; nothing when the tab is empty or its room is covered. */
+function sync() {
+  const n = native();
+  if (!n) return;
+  let want = null;
+  if (view && !view.off && pages.has(view.sid)) {
+    const stage = $('.wv-stage', view.el), r = $('.wv-room', stage).getBoundingClientRect();
+    const side = $('.wv-console', stage), c = side.hidden ? null : side.getBoundingClientRect();
+    const hide = covered(stage, r) || (!!c && covered(stage, c));
+    stage.classList.toggle('veiled', hide);
+    if (!hide && r.width >= 80 && r.height >= 80) want = { tab: view.sid, room: box(r), tools: c && c.width >= 80 && c.height >= 80 ? box(c) : null };
+  }
+  const key = JSON.stringify(want);
+  if (key === sync.last) return;
+  sync.last = key;
+  n.place(want?.tab ?? null, want?.room ?? null, null, want?.tools ?? null);
+}
+const box = r => [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
+/** Chromium shows a new window (a page, the developer tools) a moment after it exists, and repaints them all
+ *  when its colors change: it can leave them hidden. The view places them again a few times. */
+function resync() {
+  for (const ms of [0, 120, 400, 1000]) setTimeout(() => { sync.last = ''; sync(); }, ms);
+}
+
+// ---------- Developer tools ----------
+
+// The developer tools are a second native window. The view gives it a room beside the page, on the side the user
+// chose, with a grip between the two to share the place.
+const DOCKS = [['bottom', 'En bas', 0], ['left', 'À gauche', 90], ['top', 'En haut', 180], ['right', 'À droite', 270]];
+const SHARE = .42, SHARE_MIN = .15, SHARE_MAX = .85, ROOM_MIN = 140;
+const toolsOn = () => !!view && pages.has(view.sid) && (toolsOf === view.sid || asked?.tab === view.sid);
+function paintTools() {
+  const el = view.el, on = toolsOn(), b = $('[data-a=tools]', el), label = on ? t('Fermer la console de développement') : t('Ouvrir la console de développement');
+  b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', label); b.dataset.tip = label;
+  const dock = $('.wv-dock', el);
+  dock.hidden = !on;
+  dock.querySelectorAll('button').forEach(d => { const sel = d.dataset.v === view.dock; d.classList.toggle('on', sel); d.setAttribute('aria-checked', String(sel)); });
+  const stage = $('.wv-stage', el), split = $('.wv-split', el), side = $('.wv-console', el);
+  stage.dataset.dock = view.dock;
+  split.hidden = side.hidden = !on || view.off;
+  side.classList.toggle('wait', toolsOf !== view.sid);
+  split.setAttribute('aria-orientation', view.dock === 'left' || view.dock === 'right' ? 'vertical' : 'horizontal');
+  setShare(prefs(view.base).share, false);
+  sync();
+}
+/** The part of the room that the developer tools take. Each side keeps a usable size. */
+function setShare(v, save = true) {
+  const stage = $('.wv-stage', view.el), r = stage.getBoundingClientRect();
+  const size = view.dock === 'left' || view.dock === 'right' ? r.width : r.height;
+  const least = size > ROOM_MIN * 2 ? ROOM_MIN / size : .5;
+  const share = Math.min(Math.max(Number.isFinite(v) ? v : SHARE, Math.max(SHARE_MIN, least)), Math.min(SHARE_MAX, 1 - least));
+  stage.style.setProperty('--share', share.toFixed(4));
+  $('.wv-split', stage).setAttribute('aria-valuenow', Math.round(share * 100));
+  if (save) setPrefs(view.base, { share: Math.abs(share - SHARE) < .005 ? undefined : +share.toFixed(4) });
+  return share;
+}
+const shareNow = () => +$('.wv-stage', view.el).style.getPropertyValue('--share') || SHARE;
+function initSplit(el) {
+  const stage = $('.wv-stage', el), split = $('.wv-split', el);
+  let drag = false;
+  split.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    e.preventDefault(); split.setPointerCapture(e.pointerId);
+    drag = true; stage.classList.add('resizing');
+  });
+  split.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const r = stage.getBoundingClientRect();
+    setShare({ bottom: (r.bottom - e.clientY) / r.height, top: (e.clientY - r.top) / r.height, left: (e.clientX - r.left) / r.width, right: (r.right - e.clientX) / r.width }[view.dock], false);
+    sync();
+  });
+  const end = () => { if (!drag) return; drag = false; stage.classList.remove('resizing'); setShare(shareNow()); sync(); };
+  split.addEventListener('pointerup', end); split.addEventListener('pointercancel', end); split.addEventListener('lostpointercapture', end);
+  split.addEventListener('dblclick', () => { setShare(SHARE); sync(); });
+  split.addEventListener('keydown', e => {
+    const step = e.shiftKey ? .1 : .03, now = shareNow();
+    // The arrow that points to the page makes the console larger.
+    const grow = { bottom: 'ArrowUp', top: 'ArrowDown', left: 'ArrowRight', right: 'ArrowLeft' }[view.dock], less = { ArrowUp: 'ArrowDown', ArrowDown: 'ArrowUp', ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' }[grow];
+    const to = e.key === grow ? now + step : e.key === less ? now - step : e.key === 'Home' ? SHARE_MIN : e.key === 'End' ? SHARE_MAX : undefined;
+    if (to === undefined) return;
+    e.preventDefault(); e.stopPropagation(); setShare(to); sync();
+  });
+}
+/** Opens or closes the developer tools of the tab on show. Their room shows at once; the window comes when Chromium has it. */
+function toggleTools() {
+  const n = native(), tab = view.sid;
+  if (!n || !pages.has(tab)) return;
+  if (toolsOn()) { stopAsk(); n.devtools('close', tab); if (toolsOf !== tab) paintTools(); return; }
+  stopAsk();
+  asked = { tab, tries: 0, timer: 0 };
+  const ask = () => {
+    if (!asked || asked.tab !== tab) return;
+    if (asked.tries++ >= 4) { stopAsk(); if (view) paintTools(); return; }
+    n.devtools('open', tab);
+    asked.timer = setTimeout(ask, 1500);   // a page that just opened has no tools yet: ask again
+  };
+  ask();
+  paintTools();
+}
+function stopAsk() { if (asked) clearTimeout(asked.timer); asked = null; }
+
+// ---------- The empty tab ----------
+
+/** The pages this session or organization had: one press opens one again. */
+function paintRecent() {
+  const p = prefs(view.base), list = [...(Array.isArray(p.recent) ? p.recent : []), ...Object.values(p.urls || {})];
+  const hosts = new Map();
+  for (const u of list) if (typeof u === 'string' && cleanUrl(u)) { const host = new URL(u).host; if (!hosts.has(host)) hosts.set(host, u); }
+  const urls = [...hosts.values()].slice(0, 4), el = $('.wv-recent', view.el);
+  el.hidden = view.off || !urls.length;
+  el.replaceChildren(...urls.map((u, i) => {
+    const b = x.h(`<button type="button" class="wv-chip" style="--i:${i}">${x.ico('clock-counter-clockwise')}<span></span></button>`);
+    const host = new URL(u).host.replace(/^www\./, '');
+    $('span', b).textContent = host; b.dataset.tip = u; b.setAttribute('aria-label', t('Ouvrir {name}', { name: host }));
+    b.onclick = () => openUrl(u);
+    return b;
+  }));
+}
+function openUrl(url) {
+  sync.last = '';
+  native()?.place(view.sid, box($('.wv-room', view.el).getBoundingClientRect()), url);
+}
+
+// ---------- The view ----------
+
+/** An address typed by a person: "example.com" gets https. Returns '' when it is not a web address. */
+function cleanUrl(input) {
+  let s = String(input || '').trim();
+  if (!s) return '';
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = (/^(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(s) ? 'http://' : 'https://') + s;
+  try {
+    const u = new URL(s);
+    return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname && !/\s/.test(input.trim()) && !(u.port === location.port && ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(u.hostname)) ? u.href : '';
+  } catch { return ''; }
+}
 
 /** Opens the browser view of a session, or of an organization ("org:<org>", with its name as `title`), over the panes. */
 export function openBrowser(base, { title } = {}) {
@@ -144,158 +350,121 @@ export function openBrowser(base, { title } = {}) {
   title ??= s?.title || '';
   x.beforeView?.();
   if (view) closeBrowser();
-  const off = x.state.info?.browser === false;
-  const el = x.h(`<section class="webview" id="webView" aria-label="${t('Navigateur intégré')}">
-    <header class="wv-head">
-      <div class="wv-title"><h1>${t('Navigateur')}</h1><span class="wv-s">${x.esc(title)}</span></div>
-      <button class="ibtn wv-close" data-a="close" aria-label="${t('Revenir aux sessions')}" data-tip="${t('Revenir aux sessions')}">${x.ico('x')}</button>
-      <div class="wv-bar">
-        <button class="ibtn" data-a="back" aria-label="${t('Page précédente')}" data-tip="${t('Page précédente')}">${x.ico('arrow-left')}</button>
-        <button class="ibtn" data-a="forward" aria-label="${t('Page suivante')}" data-tip="${t('Page suivante')}">${x.ico('arrow-right')}</button>
-        <button class="ibtn" data-a="reload" aria-label="${t('Actualiser')}" data-tip="${t('Actualiser')}">${x.ico('arrow-clockwise')}</button>
-        <form class="wv-url"><span class="wv-load" hidden></span><input class="field-input" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-label="${t('Adresse de la page')}" placeholder="${t('Adresse')}"></form>
+  const off = !native();
+  const el = x.h(`<section class="webview" id="webView" aria-label="${t('Navigateur intégré')}${title ? ' — ' + x.esc(title) : ''}">
+    <header class="wv-bar">
+      <div class="wv-tabs term-tabs"></div>
+      <div class="wv-tools">
+        <div class="wv-dock" role="radiogroup" aria-label="${t('Position de la console')}" hidden>${DOCKS.map(([v, label, turn]) => `<button type="button" role="radio" data-v="${v}" aria-label="${t(label)}" data-tip="${t(label)}" style="--turn:${turn}deg">${x.ico('square-half-bottom')}</button>`).join('')}</div>
+        <button class="ibtn" data-a="tools" aria-pressed="false">${x.ico('bug-beetle')}</button>
+        <button class="ibtn wv-close" data-a="close" aria-label="${t('Revenir aux sessions')}" data-tip="${t('Revenir aux sessions')}">${x.ico('x')}</button>
       </div>
     </header>
-    <div class="wv-tabs term-tabs"></div>
-    <div class="wv-stage">
-      <div class="wv-screen" tabindex="0" role="application" aria-label="${t('Page affichée. Cliquez pour agir dans la page.')}">
-        <img alt="" draggable="false" hidden>
-        <div class="wv-empty">${x.ico('globe-hemisphere-west', 'duotone')}<p></p></div>
+    <div class="wv-frame">
+      <span class="wv-load" hidden></span>
+      <div class="wv-stage" data-dock="bottom">
+        <div class="wv-room">
+          <div class="wv-veil">${x.ico('globe-hemisphere-west', 'duotone')}</div>
+          <div class="wv-empty">
+            <div class="wv-orbit" aria-hidden="true"><i class="r1"></i><i class="r2"></i><i class="glow"></i>${x.ico('globe-hemisphere-west', 'duotone')}</div>
+            <h2></h2>
+            <form class="wv-go">${x.ico('magnifying-glass')}<input type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-label="${t('Adresse de la page')}" placeholder="exemple.com"><button type="submit" class="btn accent">${t('Ouvrir')}</button></form>
+            <div class="wv-recent" role="group" aria-label="${t('Pages récentes')}" hidden></div>
+            <p></p>
+          </div>
+        </div>
+        <div class="wv-split" role="separator" tabindex="0" aria-valuemin="${SHARE_MIN * 100}" aria-valuemax="${SHARE_MAX * 100}" aria-label="${t('Taille de la console')}" data-tip="${t('Glisser pour changer la taille')}" hidden></div>
+        <div class="wv-console" hidden><div class="wv-wait">${x.ico('bug-beetle')}<i></i><i></i><i></i></div></div>
       </div>
     </div>
-    <form class="wv-type">
-      <input class="field-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="${t('Texte à saisir dans la page')}" placeholder="${t('Texte à saisir dans la page')}">
-      <button type="button" class="ibtn" data-a="mask" aria-pressed="false" aria-label="${t('Masquer la saisie')}" data-tip="${t('Masquer la saisie')}">${x.ico('eye')}</button>
-      <button type="submit" class="btn">${t('Saisir')}</button>
-      <button type="button" class="btn ghost" data-a="enter">${t('Entrée')}</button>
-    </form>
   </section>`);
-  view = { el, base, sid: tid(base, tabOf(base)), w: 1280, h: 800, url: '', off };
-  const screen = $('.wv-screen', el), img = $('img', screen), url = $('.wv-url input', el), type = $('.wv-type input', el);
+  view = { el, base, sid: tid(base, tabOf(base)), off, dock: prefs(base).dock || 'bottom' };
+  $('.wv-empty h2', el).textContent = off ? t('Navigateur intégré') : t('Ouvrir une page');
   $('.wv-empty p', el).textContent = off
-    ? t("Le navigateur intégré n'est pas disponible ici. Il lui faut Google Chrome ou Microsoft Edge sur cette machine ; il ne fonctionne pas avec Docker.")
+    ? t("Le navigateur intégré fait partie de l'application Marcel Deck pour macOS. Il n'est pas disponible ici.")
     : t("Saisissez une adresse, ou demandez à Claude d'ouvrir une page. Vos connexions aux sites restent dans le deck, à part de votre navigateur.");
+  $('.wv-go', el).hidden = off;
 
   $('[data-a=close]', el).onclick = closeBrowser;
-  $('[data-a=back]', el).onclick = () => send({ type: 'browser.back' });
-  $('[data-a=forward]', el).onclick = () => send({ type: 'browser.forward' });
-  $('[data-a=reload]', el).onclick = () => send({ type: 'browser.reload' });
-  $('.wv-url', el).onsubmit = e => { e.preventDefault(); const v = url.value.trim(); view.typing = false; if (v) { send({ type: 'browser.nav', url: v }); screen.focus({ preventScroll: true }); } };
-  url.onfocus = () => url.select();
-  // An address being typed is not replaced by the one of the page.
-  url.oninput = () => { view.typing = true; };
-  url.onblur = () => { if (view) view.typing = false; };
-
-  // The text row: the only way to type on a touch screen, and the way to paste.
-  const mask = $('[data-a=mask]', el);
-  mask.onclick = () => { const on = type.type !== 'password'; type.type = on ? 'password' : 'text'; mask.setAttribute('aria-pressed', String(on)); mask.innerHTML = x.ico(on ? 'eye-slash' : 'eye'); };
-  $('.wv-type', el).onsubmit = e => { e.preventDefault(); if (type.value) { send({ type: 'browser.text', text: type.value }); type.value = ''; } else send({ type: 'browser.press', key: 'Enter' }); };
-  $('[data-a=enter]', el).onclick = () => send({ type: 'browser.press', key: 'Enter' });
-
-  // A point of the picture, in pixels of the page.
-  const at = e => {
-    const r = img.getBoundingClientRect();
-    if (!r.width || !r.height) return null;
-    const px = (e.clientX - r.left) / r.width * view.w, py = (e.clientY - r.top) / r.height * view.h;
-    return px < 0 || py < 0 || px > view.w || py > view.h ? null : { x: Math.round(px), y: Math.round(py) };
+  const go = $('.wv-go input', el);
+  $('.wv-go', el).onsubmit = e => {
+    e.preventDefault();
+    const url = cleanUrl(go.value);
+    if (!url) return x.toast(t("Cette adresse ne s'ouvre pas dans le navigateur intégré."), 'error');
+    openUrl(url);
+    go.value = '';
   };
-  // A click is a press and a release at the same place. A finger that moves scrolls the page.
-  let down = null;
-  screen.onpointerdown = e => { if (e.button !== 0 || img.hidden) return; down = { x: e.clientX, y: e.clientY, lastY: e.clientY, lastX: e.clientX, moved: false, touch: e.pointerType !== 'mouse' }; screen.setPointerCapture?.(e.pointerId); screen.focus({ preventScroll: true }); };
-  screen.onpointermove = e => {
-    if (!down) return;
-    if (!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.moved = true;
-    if (down.moved && down.touch) {
-      const p = at(e), r = img.getBoundingClientRect();
-      if (p) queueWheel(p, (down.lastX - e.clientX) / r.width * view.w, (down.lastY - e.clientY) / r.height * view.h);
-      down.lastX = e.clientX; down.lastY = e.clientY;
-    }
-  };
-  screen.onpointerup = e => { const d = down; down = null; if (!d || d.moved) return; const p = at(e); if (p) send({ type: 'browser.click', ...p }); };
-  screen.onpointercancel = () => { down = null; };
-  let wheel = null;
-  const queueWheel = (p, dx, dy) => {
-    if (wheel) { wheel.dx += dx; wheel.dy += dy; return; }
-    wheel = { ...p, dx, dy };
-    setTimeout(() => { const w = wheel; wheel = null; if (view) send({ type: 'browser.wheel', x: w.x, y: w.y, dx: Math.round(w.dx), dy: Math.round(w.dy) }); }, 50);
-  };
-  screen.addEventListener('wheel', e => { const p = at(e); if (!p) return; e.preventDefault(); queueWheel(p, e.deltaX, e.deltaY); }, { passive: false });
-  let hover = 0;
-  screen.addEventListener('mousemove', e => { if (down || img.hidden || Date.now() - hover < 80) return; const p = at(e); if (p) { hover = Date.now(); send({ type: 'browser.move', ...p }); } });
-
-  // Keys go to the page while the picture has the focus. Escape too: the close button leaves the view.
-  const KEYS = new Set(['Enter', 'Backspace', 'Tab', 'Escape', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
-  screen.onkeydown = e => {
-    if (img.hidden || e.isComposing) return;
-    const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); send({ type: 'browser.press', key: 'ControlOrMeta+a' }); }
-    else if (mod || e.altKey) return;   // the shortcuts of the deck and of the system stay theirs (paste arrives as a paste event)
-    else if (e.key.length === 1) { e.preventDefault(); send({ type: 'browser.text', text: e.key }); }
-    else if (KEYS.has(e.key)) { e.preventDefault(); e.stopPropagation(); send({ type: 'browser.press', key: (e.shiftKey && e.key === 'Tab' ? 'Shift+' : '') + e.key }); }
-  };
-  screen.onpaste = e => { const text = e.clipboardData?.getData('text/plain'); if (text) { e.preventDefault(); send({ type: 'browser.text', text: text.slice(0, 2000) }); } };
-  el.addEventListener('keydown', e => { if (e.key === 'Escape' && !screen.contains(e.target) && !document.querySelector('.scrim, .popover')) { e.stopPropagation(); closeBrowser(); } });
+  $('[data-a=tools]', el).onclick = toggleTools;
+  $('.wv-dock', el).querySelectorAll('button').forEach(d => { d.onclick = () => { view.dock = d.dataset.v; setPrefs(base, { dock: view.dock }); paintTools(); }; });
+  initSplit(el);
+  el.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.scrim, .popover')) { e.stopPropagation(); closeBrowser(); } });
 
   document.getElementById('app').append(el);
   document.getElementById('app').classList.add('web-on');
   document.getElementById('stage').inert = true;
-  paintTabs();
-  if (!off) {
-    send({ type: 'browser.open', ...room() });
-    // The page follows the room of the view: a turned phone, a resized window, the keyboard of a tablet.
-    let timer = 0, last = JSON.stringify(room());
-    view.ro = new ResizeObserver(() => {
-      clearTimeout(timer);
-      timer = setTimeout(() => { if (!view) return; const r = room(), k = JSON.stringify(r); if (k !== last && r.w > 0 && r.h > 0) { last = k; send({ type: 'browser.size', ...r }); } }, 250);
-    });
-    view.ro.observe($('.wv-stage', el));
-  }
-  (off ? $('[data-a=close]', el) : url).focus({ preventScroll: true });
+  // The page follows its room: a resized window, the side panel that opens, a dialog that comes over it.
+  view.ro = new ResizeObserver(sync);
+  for (const part of ['.wv-room', '.wv-console']) view.ro.observe($(part, el));
+  view.timer = setInterval(sync, 120);
+  show();
+  if (off) $('[data-a=close]', el).focus({ preventScroll: true });
 }
 
 export function closeBrowser() {
   if (!view) return;
-  if (view.sid) x.send({ type: 'browser.close', sessionId: view.sid });
   view.ro?.disconnect();
+  clearInterval(view.timer);
+  stopAsk();
+  if (toolsOf) native()?.devtools('close', toolsOf);
   view.el.remove(); view = null;
   document.getElementById('stage').inert = false;
   document.getElementById('app').classList.remove('web-on');
-}
-
-/** The socket is back: ask for the page again. */
-export function onBrowserSocket() { if (view?.sid && x.state.info?.browser !== false) send({ type: 'browser.open', ...room() }); }
-
-/** `browser.*` messages from the server. */
-export function onBrowserMessage(m) {
-  if (m.type === 'browser.used') {
-    // Claude works in a tab that this deck does not list yet: it appears.
-    const n = m.tab || 1, list = tabsOf(m.sessionId);
-    if (!list.includes(n) && x.state.sessions.has(m.sessionId)) { setPrefs(m.sessionId, { tabs: [...list, n].sort((a, b) => a - b) }); if (view?.base === m.sessionId) paintTabs(); }
-    return x.noteUsed?.(m.sessionId);
-  }
-  if (m.type === 'browser.gone') return dropTab(baseOf(String(m.sessionId)), numOf(String(m.sessionId)));
-  if (!view || m.sessionId !== view.sid) return;
-  const el = view.el, img = $('.wv-screen img', el), empty = $('.wv-empty', el);
-  if (m.type === 'browser.frame') {
-    img.src = 'data:image/jpeg;base64,' + m.data;
-    if (view.url) { img.hidden = false; empty.hidden = true; }
-  } else if (m.type === 'browser.state') {
-    if (m.closed) { img.hidden = true; empty.hidden = false; view.url = ''; $('.wv-load', el).hidden = true; return; }
-    view.w = m.width || view.w; view.h = m.height || view.h; view.url = m.url || '';
-    // The title of the page names its tab, unless the user named it.
-    const was = titles.get(view.sid) || '', now = m.url ? String(m.title || '').trim().slice(0, 60) : '';
-    if (now !== was) { if (now) titles.set(view.sid, now); else titles.delete(view.sid); if (!el.querySelector('.tt-input')) { const lab = el.querySelector('.term-tab.on .tt-name'); if (lab && !prefs(view.base).names?.[numOf(view.sid)]) { const name = nameOf(view.base, numOf(view.sid)); $('span', lab).textContent = name; lab.dataset.tip = name; lab.parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } } }
-    const url = $('.wv-url input', el);
-    if (!view.typing) { const sel = document.activeElement === url && url.value !== view.url; url.value = view.url; if (sel) url.select(); }
-    $('.wv-load', el).hidden = !m.loading;
-    $('.wv-screen', el).style.setProperty('--r', String(view.w / view.h));
-    img.hidden = !view.url; empty.hidden = !!view.url;
-  } else if (m.type === 'browser.error') {
-    x.toast(m.code === 'url' ? t("Cette adresse ne s'ouvre pas dans le navigateur intégré.")
-      : m.code === 'missing' ? t("Aucun navigateur trouvé sur cette machine. Installez Google Chrome ou Microsoft Edge.")
-        : m.code === 'start' ? t("Le navigateur intégré n'a pas démarré.") : t("La page n'a pas répondu. Réessayez."), 'error');
-  }
+  sync();
 }
 
 /** The view shows this session or organization. */
 export const browserBase = () => view?.base || '';
+
+// ---------- What the app and the server tell ----------
+
+/** `marcel:browser` events from the app: the life of the pages. */
+function onNative(m) {
+  const id = String(m.tab || ''), base = baseOf(id);
+  if (m.type === 'tabs' || m.type === 'opened' || (m.type === 'state' && m.loading === false)) resync();
+  if (m.type === 'tabs') {
+    pages.clear();
+    for (const p of m.tabs || []) { pages.set(p.tab, { url: p.url || '', title: p.title || '', loading: !!p.loading }); listTab(p.tab); }
+    if (view) show();
+  } else if (m.type === 'opened' || m.type === 'state') {
+    const had = pages.has(id), was = pages.get(id);
+    pages.set(id, { url: m.url ?? was?.url ?? '', title: m.title ?? was?.title ?? '', loading: m.type === 'opened' ? true : !!m.loading });
+    listTab(id);
+    if (m.url && known(base) && prefs(base).urls?.[numOf(id)] !== m.url) {
+      // The last address of each tab, and the last sites of the session (they outlive their tabs).
+      const site = u => { try { return new URL(u).host; } catch { return u; } }, old = Array.isArray(prefs(base).recent) ? prefs(base).recent : [];
+      setPrefs(base, { urls: { ...prefs(base).urls, [numOf(id)]: m.url }, recent: [m.url, ...old.filter(u => site(u) !== site(m.url))].slice(0, 6) });
+    }
+    if (m.select && known(base)) setPrefs(base, { tab: numOf(id) });
+    if (view?.base !== base) return;
+    if (!had || m.select) return show();
+    // The title of the page names its tab, unless the user is typing a name.
+    if (!view.el.querySelector('.tt-input')) paintTabs();
+    if (id === view.sid) $('.wv-load', view.el).hidden = !pages.get(id).loading;
+  } else if (m.type === 'closed') {
+    if (asked?.tab === id) stopAsk();
+    if (!pages.delete(id)) return;
+    if (tabsOf(base).length > 1) dropTab(base, numOf(id));
+    else if (view?.base === base) show();
+  } else if (m.type === 'devtools') {
+    if (m.open) { toolsOf = id; if (asked?.tab === id) stopAsk(); } else if (toolsOf === id) toolsOf = '';
+    if (view) paintTools();
+    if (m.open) resync();
+  }
+}
+
+/** `browser.*` messages from the server: Claude used the browser of a session. */
+export function onBrowserMessage(m) {
+  if (m.type !== 'browser.used' || !x) return;
+  if (listTab(tid(m.sessionId, m.tab || 1)) && view?.base === m.sessionId) paintTabs();
+  x.noteUsed?.(m.sessionId);
+}

@@ -395,7 +395,6 @@ export function mountTerminal(pane, s) {
   const head = $('.pane-head', pane), mode = $('.pane-head > .dd', pane);
   if (mode) mode.before(btn); else head.append(btn);
 
-  const docker = x.state.info?.runtime === 'docker';
   const dock = x.h(`<section class="term-dock" role="region" hidden>
     <div class="term-grip" role="separator" aria-orientation="horizontal" tabindex="0"><i></i></div>
     <div class="term-card">
@@ -416,7 +415,6 @@ export function mountTerminal(pane, s) {
   hide.dataset.tip = t('Masquer le terminal'); hide.dataset.kbd = 'alt+T';
   hide.onclick = () => setTerminal(sid, false);
   $('[data-a=max]', dock).onclick = () => { setPrefs(sid, { max: !prefs(sid).max }); layout(pane); cur(sid)?.term?.focus(); };
-  if (docker) $('.term-note', dock).dataset.tip = t("Ce terminal s'ouvre dans le conteneur Docker, pas sur votre machine.");
 
   // Keys typed in the terminal belong to the shell: the app's shortcuts do not see them
   // (Ctrl+K, Alt+N, Escape…). The terminal shortcut and, on a Mac, the Command shortcuts still work.
@@ -520,9 +518,8 @@ function wireGrip(pane, grip, sid) {
 function paint(T) {
   const dock = T.dock;
   if (!dock) return;
-  const docker = x.state.info?.runtime === 'docker';
   const shell = T.shell ? T.shell.split(/[\\/]/).pop().replace(/\.exe$/i, '') : '';
-  $('.term-note', dock).textContent = [shell, docker ? t('Dans le conteneur Docker') : ''].filter(Boolean).join(' · ');
+  $('.term-note', dock).textContent = shell;
   // The folder the shell of this tab is in now: it follows `cd`.
   const where = $('.term-path bdi', dock), dir = T.cwd || fview?.path || '';
   if (where && where.textContent !== dir) {

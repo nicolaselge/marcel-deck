@@ -5,7 +5,7 @@ import { kbd, keyText, isMac } from './keys.js';
 import { initGit, paintGit, onGit, gitEvent, openGitView, closeGitView, gitOpen, branchPicker } from './git.js';
 import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pruneTerminals, setTerminal, toggleTerminal, terminalOpen, termKey, openFolderTerminal, closeFolderTerminal, folderTerminalOpen } from './terminal.js';
 import { openInEditor } from './external.js';
-import { initBrowser, openBrowser, closeBrowser, browserOpen, onBrowserMessage, onBrowserSocket } from './browser.js';
+import { initBrowser, openBrowser, closeBrowser, browserOpen, onBrowserMessage, browserTheme } from './browser.js';
 import { initUpdate, check as checkUpdate, canUpdate } from './update.js';
 import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButtons, onFs, openOutside } from './editor.js';
 import { initStats, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf } from './stats.js';
@@ -76,21 +76,23 @@ const THEMES = {
   graphite: { name: t('Graphite'), dark: true, ambiance: 'none', v: { bg: '#0f1113', glow1: '#2a2f36', glow2: '#1b2a33', deck: '#171a1d', deck2: '#1e2226', sunken: '#0c0e10', line: '#2a2f34', line2: '#3a4046', text: '#eceef0', muted: '#9aa3ab', faint: '#626b73', accent: '#c8d3dd', accent2: '#8fd3ff', 'on-accent': '#111417', run: '#8fd3ff', wait: '#ffcc66', done: '#6fe3a8', err: '#ff6b7a' } },
   porcelain: { name: t('Porcelaine'), dark: false, ambiance: 'dots', v: { bg: '#eceef6', glow1: '#cfc8ff', glow2: '#bfe7f2', deck: '#ffffff', deck2: '#f6f7fc', sunken: '#f0f1f8', line: '#dcdff0', line2: '#c5c9e0', text: '#191b33', muted: '#5d6283', faint: '#9196b5', accent: '#5b4bff', accent2: '#0ea5c6', 'on-accent': '#ffffff', run: '#0ea5c6', wait: '#d98a00', done: '#12a36b', err: '#e0355d' } },
   abyss: { name: t('Abysse'), dark: true, ambiance: 'fireflies', v: { bg: '#04101c', glow1: '#06385a', glow2: '#0a4a44', deck: '#0a1b2b', deck2: '#0f2436', sunken: '#051320', line: '#17344a', line2: '#224863', text: '#e2f4ff', muted: '#84a8bf', faint: '#4e7088', accent: '#2fd6d0', accent2: '#7dffa8', 'on-accent': '#02201f', run: '#4fb8ff', wait: '#ffcf6b', done: '#7dffa8', err: '#ff6b88' } },
-  forest: { name: t('Forêt'), dark: true, ambiance: 'grain', v: { bg: '#0b130e', glow1: '#1f4a2a', glow2: '#4a3a12', deck: '#121d16', deck2: '#17251c', sunken: '#09100b', line: '#24382a', line2: '#324c3a', text: '#ecf5e8', muted: '#98ae9a', faint: '#5f7663', accent: '#8fd16a', accent2: '#f0b24a', 'on-accent': '#11210a', run: '#7fd0c0', wait: '#f0b24a', done: '#8fe38a', err: '#ff7566' } },
+  forest: { name: t('Forêt'), dark: true, ambiance: 'relief', v: { bg: '#0b130e', glow1: '#1f4a2a', glow2: '#4a3a12', deck: '#121d16', deck2: '#17251c', sunken: '#09100b', line: '#24382a', line2: '#324c3a', text: '#ecf5e8', muted: '#98ae9a', faint: '#5f7663', accent: '#8fd16a', accent2: '#f0b24a', 'on-accent': '#11210a', run: '#7fd0c0', wait: '#f0b24a', done: '#8fe38a', err: '#ff7566' } },
   midnight: { name: t('Minuit'), dark: true, ambiance: 'constellations', v: { bg: '#000000', glow1: '#0a1a3a', glow2: '#101018', deck: '#0a0a0c', deck2: '#111114', sunken: '#000000', line: '#222228', line2: '#33333c', text: '#f4f6fa', muted: '#9aa0ad', faint: '#5e6470', accent: '#4d8dff', accent2: '#e8eefc', 'on-accent': '#00112e', run: '#4d8dff', wait: '#ffc857', done: '#5fe3a1', err: '#ff5d73' } },
-  sand: { name: t('Sable'), dark: false, ambiance: 'grain', v: { bg: '#f3ece0', glow1: '#f2cfa8', glow2: '#e9d9a8', deck: '#fffdf8', deck2: '#faf5ea', sunken: '#f1e9da', line: '#e4d8c2', line2: '#d1c2a6', text: '#2b2118', muted: '#6f5f4d', faint: '#a39480', accent: '#c2512b', accent2: '#a8730a', 'on-accent': '#ffffff', run: '#1f7f9c', wait: '#b97a00', done: '#2f8f5b', err: '#cc3344' } },
+  sand: { name: t('Sable'), dark: false, ambiance: 'relief', v: { bg: '#f3ece0', glow1: '#f2cfa8', glow2: '#e9d9a8', deck: '#fffdf8', deck2: '#faf5ea', sunken: '#f1e9da', line: '#e4d8c2', line2: '#d1c2a6', text: '#2b2118', muted: '#6f5f4d', faint: '#a39480', accent: '#c2512b', accent2: '#a8730a', 'on-accent': '#ffffff', run: '#1f7f9c', wait: '#b97a00', done: '#2f8f5b', err: '#cc3344' } },
   mint: { name: t('Menthe'), dark: false, ambiance: 'dots', v: { bg: '#e9f4f0', glow1: '#b9ecd9', glow2: '#b8dff0', deck: '#ffffff', deck2: '#f4faf8', sunken: '#ecf5f2', line: '#d5e6e0', line2: '#bcd4cc', text: '#10302a', muted: '#4d6b64', faint: '#7c978f', accent: '#087a62', accent2: '#0e7fa6', 'on-accent': '#ffffff', run: '#0e7fa6', wait: '#c98600', done: '#1c9a55', err: '#d93a5b' } },
   lavender: { name: t('Lavande'), dark: false, ambiance: 'waves', v: { bg: '#f0edf7', glow1: '#dcc9ff', glow2: '#ffd0e4', deck: '#ffffff', deck2: '#f8f6fc', sunken: '#f1eef8', line: '#e0daee', line2: '#cbc2df', text: '#241b3a', muted: '#665c82', faint: '#9c93b6', accent: '#7a45e0', accent2: '#c93f85', 'on-accent': '#ffffff', run: '#3f7fd6', wait: '#cf8400', done: '#16a070', err: '#dc3558' } },
 };
-// The canvas draws every ambiance but `dots` and `grain` (style sheet) and `none`.
+// The canvas draws every ambiance but `dots` (style sheet) and `none`.
 const AMBIANCES = [
   { value: 'stars', label: t('Étoiles'), icon: 'shooting-star' }, { value: 'constellations', label: t('Constellations'), icon: 'graph' },
   { value: 'aurora', label: t('Aurores'), icon: 'rainbow' }, { value: 'fireflies', label: t('Lucioles'), icon: 'star-four' },
   { value: 'rain', label: t('Pluie'), icon: 'cloud-rain' }, { value: 'waves', label: t('Vagues'), icon: 'waves' },
   { value: 'grid', label: t('Grille'), icon: 'grid-four' }, { value: 'dots', label: t('Points'), icon: 'dots-nine' },
-  { value: 'grain', label: t('Grain'), icon: 'gradient' }, { value: 'none', label: t('Sobre'), icon: 'square' },
+  { value: 'relief', label: t('Relief'), icon: 'mountains' }, { value: 'none', label: t('Sobre'), icon: 'square' },
 ];
-const STILL_AMBIANCES = ['none', 'dots', 'grain'];
+const STILL_AMBIANCES = ['none', 'dots'];
+// Ambiances that were removed, and the one that took their place.
+const OLD_AMBIANCES = { grain: 'relief' };
 
 // ---------- State ----------
 
@@ -226,7 +228,7 @@ function resolveTheme(t = {}) {
     v.accent = p.dark ? `hsl(${t.hue} 90% 72%)` : `hsl(${t.hue} 78% 48%)`;
     v['on-accent'] = p.dark ? `hsl(${t.hue} 70% 9%)` : '#ffffff';
   }
-  return { v, dark: p.dark, ambiance: t.ambiance || p.ambiance, motion: t.motion || 'full' };
+  return { v, dark: p.dark, ambiance: OLD_AMBIANCES[t.ambiance] || t.ambiance || p.ambiance, motion: t.motion || 'full' };
 }
 
 function applyTheme(t) {
@@ -238,6 +240,7 @@ function applyTheme(t) {
   root.dataset.amb = r.ambiance;
   $('meta[name=theme-color]').content = r.v.bg;
   bg.set(r);
+  browserTheme(r.dark, r.v);
 }
 
 const tileVars = o => { const r = resolveTheme(o?.theme); return `--t-a:${r.v.accent};--t-b:${r.v.accent2};--t-on:${r.v['on-accent']}`; };
@@ -247,7 +250,7 @@ const miniTile = (o, style = '') => `<span class="mini-tile" style="${tileVars(o
 
 const bg = (() => {
   const c = $('#bg'), ctx = c.getContext('2d');
-  let mode = 'stars', motion = 'full', col = {}, w = 0, h = 0, stars = [], parts = [], raf = 0, last = 0, t = 0, shoot = null, nextShoot = 5;
+  let mode = 'stars', motion = 'full', col = {}, w = 0, h = 0, stars = [], parts = [], field = null, raf = 0, last = 0, t = 0, shoot = null, nextShoot = 5;
   const rnd = (a, b) => a + Math.random() * (b - a);
   const clamp = (n, a, b) => Math.max(a, Math.min(b, Math.round(n)));
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -322,6 +325,49 @@ const bg = (() => {
       ctx.stroke();
     }
   }
+  // The four edges of a cell crossed by a contour, for each of the 16 cases of marching squares
+  // (corners: top left 8, top right 4, bottom right 2, bottom left 1; edges: top 0, right 1, bottom 2, left 3).
+  const CROSS = [[], [3, 2], [2, 1], [3, 1], [0, 1], [3, 0, 2, 1], [0, 2], [3, 0], [3, 0], [0, 2], [0, 1, 3, 2], [0, 1], [3, 1], [2, 1], [3, 2], []];
+  function drawRelief() {
+    // Contour lines of a slow, folded landscape, as on a survey map: every fifth line is stronger.
+    const cell = Math.max(12, Math.sqrt(w * h / 12000)), cols = Math.ceil(w / cell) + 1, rows = Math.ceil(h / cell) + 1;
+    if (!field || field.length !== cols * rows) field = new Float32Array(cols * rows);
+    const s = t * .06, unit = Math.max(320, Math.min(w, h) * .55);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const x = i * cell / unit, y = j * cell / unit;
+      const wx = x + .5 * Math.sin(y * 1.7 + s * 1.3), wy = y + .5 * Math.cos(x * 1.4 - s);
+      field[j * cols + i] = Math.sin(wx * 2.1 + s) + Math.sin(wy * 2.6 - s * .7) + .55 * Math.sin((wx + wy) * 3.3 + s * 1.2) + .35 * Math.sin((wx - wy) * 4.4 - s * .9);
+    }
+    const at = (v0, v1, l) => (l - v0) / (v1 - v0);
+    // Each cell adds its own piece of line: round caps close the joins between pieces.
+    ctx.lineWidth = 1; ctx.lineCap = 'round';
+    for (let k = -12; k <= 12; k++) {
+      const level = k * .2, major = k % 5 === 0;
+      ctx.strokeStyle = major ? col.accent : col.star;
+      ctx.globalAlpha = col.starA * (major ? .2 : .085);
+      ctx.beginPath();
+      for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
+        const a = field[j * cols + i], b = field[j * cols + i + 1], c = field[(j + 1) * cols + i + 1], d = field[(j + 1) * cols + i];
+        const cross = CROSS[(a > level) << 3 | (b > level) << 2 | (c > level) << 1 | (d > level)];
+        if (!cross.length) continue;
+        const x0 = i * cell, y0 = j * cell;
+        for (let n = 0; n < cross.length; n += 2) for (let m = 0; m < 2; m++) {
+          const e = cross[n + m];
+          const px = e === 0 ? x0 + at(a, b, level) * cell : e === 2 ? x0 + at(d, c, level) * cell : e === 1 ? x0 + cell : x0;
+          const py = e === 3 ? y0 + at(a, d, level) * cell : e === 1 ? y0 + at(b, c, level) * cell : e === 2 ? y0 + cell : y0;
+          if (m) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+        }
+      }
+      ctx.stroke();
+    }
+    // A low light crosses the map: the lines it passes over take the second color.
+    const lx = w * (.5 + .42 * Math.sin(t * .07)), ly = h * (.45 + .3 * Math.sin(t * .05 + 1.3)), lr = Math.max(w, h) * .38;
+    const light = ctx.createRadialGradient(lx, ly, 0, lx, ly, lr);
+    light.addColorStop(0, col.accent2); light.addColorStop(1, 'transparent');
+    ctx.globalCompositeOperation = 'source-atop'; ctx.globalAlpha = .75;
+    ctx.fillStyle = light; ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+  }
   function drawConstellations(dt) {
     const far = 165;
     for (const n of parts) {
@@ -385,6 +431,7 @@ const bg = (() => {
     else if (mode === 'rain') drawRain(dt);
     else if (mode === 'fireflies') drawFireflies(dt);
     else if (mode === 'waves') drawWaves();
+    else if (mode === 'relief') drawRelief();
     else if (mode === 'constellations') drawConstellations(dt);
     ctx.globalAlpha = 1;
   }
@@ -670,7 +717,8 @@ function showTip(el) {
   const r = el.getBoundingClientRect();
   tip.style.left = '0px'; tip.style.top = '0px';
   const tw = tip.offsetWidth, th = tip.offsetHeight;
-  let top = r.bottom + 8; if (top + th > innerHeight - 8) top = r.top - th - 8;
+  // In the browser view the native page is above everything under its header: the tip goes over the control.
+  let top = r.bottom + 8; if (top + th > innerHeight - 8 || el.closest('.webview.live')) top = r.top - th - 8;
   const left = Math.max(8, Math.min(r.left + r.width / 2 - tw / 2, innerWidth - tw - 8));
   tip.style.left = left + 'px'; tip.style.top = top + 'px';
   tip.classList.add('on');
@@ -1013,7 +1061,7 @@ function connect() {
     else if (msg.type.startsWith('term.')) onTermMessage(msg);
     else if (msg.type.startsWith('browser.')) onBrowserMessage(msg);
   };
-  ws.onopen = () => { termSocket(); onBrowserSocket(); };   // open terminals join their shell again, the browser view its page
+  ws.onopen = () => { termSocket(); };   // open terminals join their shell again
   ws.onclose = () => setTimeout(connect, 1500);
 }
 const send = msg => state.ws?.readyState === 1 ? state.ws.send(JSON.stringify(msg)) : toast(t('Connexion au serveur perdue. Nouvelle tentative…'), 'error');
@@ -1163,10 +1211,12 @@ function folderItems(o, spaceId) {
   return [
     { icon: 'ph ph-terminal-window', label: t('Ouvrir un terminal ici'), sub: shortPath(f.path), run: () => openFolderTerminal(f.term, { title: f.title, path: f.path }) },
     { icon: 'ph ph-code', label: t("Ouvrir l'éditeur de fichiers"), run: () => openFolderEditor(f.term, { title: f.title, path: f.path, orgId: o.id }) },
-    ...(state.info?.runtime === 'docker' ? [] : [{ icon: 'ph ph-globe-hemisphere-west', label: t("Ouvrir le navigateur de l'organisation"), run: () => openBrowser(`org:${o.id}`, { title: o.name }) }]),
+    ...hasBrowser() ? [{ icon: 'ph ph-globe-hemisphere-west', label: t("Ouvrir le navigateur de l'organisation"), run: () => openBrowser(`org:${o.id}`, { title: o.name }) }] : [],
     { icon: 'ph ph-arrow-square-out', label: t("Ouvrir dans l'éditeur de code"), run: () => openIde(o, f.path) },
   ];
 }
+/** The built-in browser lives in the macOS app only: elsewhere its buttons and menu entries stay out. */
+const hasBrowser = () => !!window.__MARCEL_DESKTOP__?.browser;
 function openIde(o, path) {
   if (!openInEditor(o.editor, path)) toast(t("Le lien de l'éditeur de code n'est pas valide. Corrigez-le dans les réglages de l'organisation."), 'error');
 }
@@ -1458,12 +1508,21 @@ function renderRail() {
   const f = folderScope(o, board().id);
   const foot = $('#railFoot');
   foot.innerHTML = `${ico(o.rootOk === false ? 'warning' : 'folder-simple')}<span class="path" data-tip="${esc(f.path)}"><bdi dir="ltr">${esc(shortPath(f.path))}</bdi></span>
-    <span class="foot-acts"><button class="ibtn sm" data-a="term" aria-label="${t('Ouvrir un terminal ici')}" data-tip="${t('Ouvrir un terminal ici')}">${ico('terminal-window')}</button>${state.info?.runtime === 'docker' ? '' : `<button class="ibtn sm" data-a="web" aria-label="${t("Ouvrir le navigateur de l'organisation")}" data-tip="${t("Ouvrir le navigateur de l'organisation")}">${ico('globe-hemisphere-west')}</button>`}<button class="ibtn sm" data-a="files" aria-label="${t("Ouvrir l'éditeur de fichiers")}" data-tip="${t("Ouvrir l'éditeur de fichiers")}">${ico('code')}</button><button class="ibtn sm" data-a="ide" aria-label="${t("Ouvrir dans l'éditeur de code")}" data-tip="${t("Ouvrir dans l'éditeur de code")}">${ico('arrow-square-out')}</button></span>
-    <span class="tag">${state.info?.runtime === 'docker' ? 'Docker' : state.info?.runtime === 'desktop' ? t('App de bureau') : t('Natif')}</span>`;
-  $('[data-a=term]', foot).onclick = () => { closeDrawer(); openFolderTerminal(f.term, { title: f.title, path: f.path }); };
-  if ($('[data-a=web]', foot)) $('[data-a=web]', foot).onclick = () => { closeDrawer(); openBrowser(`org:${o.id}`, { title: o.name }); };
-  $('[data-a=files]', foot).onclick = () => { closeDrawer(); openFolderEditor(f.term, { title: f.title, path: f.path, orgId: o.id }); };
-  $('[data-a=ide]', foot).onclick = () => openIde(o, f.path);
+    <span class="foot-acts"></span>`;
+  // The same tools sit in the top bar, so they stay in reach when the list is hidden.
+  // Opening the folder in the code editor of the machine stays in the organization menu only.
+  const tools = [
+    ['term', 'terminal-window', t('Ouvrir un terminal ici'), () => openFolderTerminal(f.term, { title: f.title, path: f.path })],
+    ...hasBrowser() ? [['web', 'globe-hemisphere-west', t("Ouvrir le navigateur de l'organisation"), () => openBrowser(`org:${o.id}`, { title: o.name })]] : [],
+    ['files', 'code', t("Ouvrir l'éditeur de fichiers"), () => openFolderEditor(f.term, { title: f.title, path: f.path, orgId: o.id })],
+  ];
+  for (const [box, cls] of [[$('.foot-acts', foot), 'ibtn sm'], [$('#orgTools'), 'ibtn']]) {
+    box.replaceChildren(...tools.map(([a, icon, label, run]) => {
+      const b = h(`<button class="${cls}" data-a="${a}" aria-label="${label}" data-tip="${label}">${ico(icon)}</button>`);
+      b.onclick = () => { closeDrawer(); run(); };
+      return b;
+    }));
+  }
 }
 
 // Claude used the built-in browser in a session: say once where to watch it.
@@ -1579,7 +1638,7 @@ function sessionMenu(anchor, s) {
     { icon: 'ph ph-code', label: t("Ouvrir l'éditeur de fichiers"), keys: 'alt+E', run: () => openEditor(s.id) },
     { icon: 'ph ph-arrow-square-out', label: t("Ouvrir le dossier dans l'éditeur de code"), run: () => openOutside(s.id, s.cwd) },
     ...(s.git ? [{ icon: 'ph ph-git-diff', label: t('Voir les modifications'), keys: 'alt+G', run: () => openGitView(s.id, { scope: s.git.changed ? 'work' : 'branch' }) }, { icon: 'ph ph-swap', label: t('Changer de branche'), run: () => branchPicker(anchor, s.id) }] : []),
-    ...(state.info?.runtime === 'docker' ? [] : [{ icon: 'ph ph-globe-hemisphere-west', label: t('Ouvrir le navigateur intégré'), keys: 'alt+B', run: () => openBrowser(s.id) }]),
+    ...hasBrowser() ? [{ icon: 'ph ph-globe-hemisphere-west', label: t('Ouvrir le navigateur intégré'), keys: 'alt+B', run: () => openBrowser(s.id) }] : [],
     { icon: 'ph ph-terminal-window', label: terminalOpen(s.id) ? t('Masquer le terminal') : t('Ouvrir le terminal'), keys: 'alt+T', run: () => { const open = !terminalOpen(s.id); if (open && !visible) openSession(s.id); setTerminal(s.id, open, { focus: true }); } },
     ...(at > 0 ? [{ icon: 'ph ph-arrow-up', label: t('Monter dans la liste'), keys: 'alt+↑', run: () => nudgeSession(s, -1) }] : []),
     ...(at >= 0 && at < mates.length - 1 ? [{ icon: 'ph ph-arrow-down', label: t('Descendre dans la liste'), keys: 'alt+↓', run: () => nudgeSession(s, 1) }] : []),
@@ -1818,7 +1877,7 @@ function buildPane(sid, idx) {
     </header>`);
   head.append(...editorButtons(s.id));   // light editor, and the folder in the user's code editor
   const mode = dropdown({ value: s.permissionMode, options: MODES, label: t('Mode de permission'), className: 'compact', onChange: async v => {
-    if (v === 'bypassPermissions' && !(await confirmBox({ title: t('Tout autoriser ?'), text: state.info?.runtime === 'docker' ? t('Claude pourra lancer toute commande dans le conteneur et modifier vos projets sans vous demander.') : t('Claude pourra lancer toute commande sur cette machine sans vous demander.'), ok: t('Tout autoriser'), danger: true, icon: 'lightning' }))) {
+    if (v === 'bypassPermissions' && !(await confirmBox({ title: t('Tout autoriser ?'), text: t('Claude pourra lancer toute commande sur cette machine sans vous demander.'), ok: t('Tout autoriser'), danger: true, icon: 'lightning' }))) {
       mode.setValue(state.sessions.get(s.id).permissionMode); return;
     }
     api('PATCH', `/api/sessions/${s.id}`, { permissionMode: v }).catch(e => toast(e.message, 'error'));
@@ -2596,7 +2655,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
       const p = h(`<div class="tab-pane">
         <div class="field"><span class="field-label">${t('Nom')}</span><input class="field-input" id="og-name" value="${esc(draft.name)}" placeholder="${t('Par exemple : Pro, Perso, Freelance')}"></div>
         <div class="field"><span class="field-label">${t('Icône')}</span><div class="icon-grid"></div></div>
-        <div class="field"><span class="field-label">${t('Dossier des projets')}</span><div data-slot="folder"></div><span class="help">${t('Chaque sous-dossier est un projet.')}${state.info.runtime === 'docker' ? ' ' + t('Dans Docker, ce dossier doit être monté dans le conteneur.') : ''}</span></div>
+        <div class="field"><span class="field-label">${t('Dossier des projets')}</span><div data-slot="folder"></div><span class="help">${t('Chaque sous-dossier est un projet.')}</span></div>
         <div class="field"><span class="field-label">${t('Dossier de configuration Claude (facultatif)')}</span><input class="field-input" id="og-cfg" value="${esc(draft.configDir)}" placeholder="${t("Vide : ~/.claude, comme d'habitude")}">
           <span class="help">${t('Pour séparer complètement cette organisation : ses propres skills, plugins, réglages et historique (variable <code>CLAUDE_CONFIG_DIR</code>).')}</span></div>
         <div class="field" data-slot="smart"></div>
@@ -2662,13 +2721,11 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
           slot.append(secretField({ label: t('Jeton du compte Claude (facultatif)'), isSet: o.oauthTokenSet,
             placeholder: t('Collez le jeton ici'),
             onInput: v => { secrets.oauthToken = v; }, onClear: () => { secrets.oauthToken = null; } }));
-          slot.append(h(`<p class="help" style="margin:-8px 0 16px">${state.info.runtime === 'docker'
-            ? t('Créez un jeton avec <code>claude setup-token</code> (dans un terminal où Claude Code est installé, ou avec <code>docker compose run --rm deck claude setup-token</code>). Il utilise votre abonnement Pro, Max ou Ultra.')
-            : t('Sans jeton, le deck utilise la connexion de Claude Code de cette machine. Pour un autre compte Claude, collez un jeton créé avec <code>claude setup-token</code> depuis ce compte.')}</p>`));
+          slot.append(h(`<p class="help" style="margin:-8px 0 16px">${t('Sans jeton, le deck utilise la connexion de Claude Code de cette machine. Pour un autre compte Claude, collez un jeton créé avec <code>claude setup-token</code> depuis ce compte.')}</p>`));
           // Proven with Claude Code 2.1: CLAUDE_CODE_OAUTH_TOKEN turns the Chrome tools and the claude.ai connectors off.
-          if (state.info.runtime !== 'docker') slot.append(h(`<ul class="help auth-modes">
+          slot.append(h(`<ul class="help auth-modes">
             <li><b>${t('Sans jeton')}</b> ${t("Le deck utilise la connexion Claude de cette machine. L'extension Claude dans Chrome et les connecteurs claude.ai fonctionnent.")}</li>
-            <li><b>${t('Avec un jeton')}</b> ${t("Le deck utilise le compte du jeton. Claude Code coupe alors l'extension Chrome et les connecteurs claude.ai : Claude utilise à la place le navigateur intégré du deck.")}</li>
+            <li><b>${t('Avec un jeton')}</b> ${hasBrowser() ? t("Le deck utilise le compte du jeton. Claude Code coupe alors l'extension Chrome et les connecteurs claude.ai : Claude utilise à la place le navigateur intégré du deck.") : t("Le deck utilise le compte du jeton. Claude Code coupe alors l'extension Chrome et les connecteurs claude.ai : Claude n'a plus de navigateur.")}</li>
           </ul>`));
         } else {
           slot.append(secretField({ label: t('Clé API Anthropic'), isSet: o.apiKeySet, placeholder: 'sk-ant-…',
@@ -2889,7 +2946,7 @@ document.addEventListener('keydown', e => {
   else if (e.altKey && e.code === 'KeyS') { e.preventDefault(); closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); statsOpen() ? closeStats() : openStats(); }
   else if (termKey(e)) { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id) && !statsOpen() && !gitOpen() && !editorOpen() && !folderTerminalOpen()) { e.preventDefault(); toggleTerminal(id); } }
   else if (e.altKey && e.code === 'KeyE') { const id = board().panes[orgUi().focus]; if (editorOpen()) { e.preventDefault(); requestClose(); } else if (id && state.sessions.get(id)) { e.preventDefault(); openEditor(id); } }
-  else if (e.altKey && e.code === 'KeyB' && state.info?.runtime !== 'docker') { const id = board().panes[orgUi().focus]; e.preventDefault(); if (browserOpen()) closeBrowser(); else if (id && state.sessions.get(id)) openBrowser(id); else openBrowser(`org:${activeOrg().id}`, { title: activeOrg().name }); }
+  else if (e.altKey && e.code === 'KeyB' && hasBrowser()) { const id = board().panes[orgUi().focus]; e.preventDefault(); if (browserOpen()) closeBrowser(); else if (id && state.sessions.get(id)) openBrowser(id); else openBrowser(`org:${activeOrg().id}`, { title: activeOrg().name }); }
   else if (e.altKey && e.code === 'KeyG') { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id)?.git) { e.preventDefault(); gitOpen() ? closeGitView() : openGitView(id); } }
   else if (e.altKey && /^Digit[1-9]$/.test(e.code)) { const o = state.orgs[+e.code.slice(5) - 1]; if (o) { e.preventDefault(); switchOrg(o.id); } }
   else if (mod && /^[1-9]$/.test(e.key)) {
@@ -2958,7 +3015,6 @@ async function boot() {
   initUpdate({ h, ico, dialog, toast, runningCount: () => [...state.sessions.values()].filter(s => s.status === 'running').length });
   initGit({ h, esc, ico, api, state, status, toast, popover, segmented, dropdown, visibleSessions: () => [...visibleIds()], beforeView: () => { closeBrowser(); if (statsOpen()) closeStats(); closeEditor(); closeFolderTerminal(); closePopover(); } });
   initEditor({ h, esc, ico, api, state, toast, confirmBox, openGitView, beforeView: () => { closeBrowser(); if (statsOpen()) closeStats(); closeGitView(); closeFolderTerminal(); closePopover(); } });
-  initBrowser({ h, esc, ico, state, toast, send, saveUi, noteUsed: browserUsed, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closeFolderTerminal(); closePopover(); } });
   initStats({
     h, esc, ico, api, state, org, activeOrg, status, saveUi, toast, dialog, dropdown, segmented, md, shortPath, miniTile,
     money, fmtTok, currency, CURRENCIES, modelName, modelLabel, effortLabel,
@@ -2976,7 +3032,11 @@ async function boot() {
   });
   await wait(Math.max(0, 1000 - (performance.now() - started)));
   adoptSessions();
+  // After the first list of sessions: the app then tells which browser tabs still exist, and each finds its session.
+  initBrowser({ h, esc, ico, state, toast, saveUi, noteUsed: browserUsed, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closeFolderTerminal(); closePopover(); } });
   renderOrgSwitch(); renderTop(); renderRail();
+  // The browser buttons wait for the app to say it holds the browser (macOS).
+  window.__MARCEL_DESKTOP__?.ready?.then(() => { if (hasBrowser()) renderRail(); });
   $('#boot').classList.add('gone');
   setTimeout(() => $('#boot')?.remove(), 700);
   renderStage(true);

@@ -47,14 +47,6 @@ html[data-amb=dots] body {
     radial-gradient(color-mix(in oklab, var(--text) 8%, transparent) 1px, transparent 1px) 0 0 / 22px 22px,
     var(--bg);
 }
-/* Paper grain: a still noise over the glows. The same grey works on a dark and on a light theme. */
-html[data-amb=grain] body {
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .55 -.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 220px 220px,
-    radial-gradient(1100px 700px at 88% -12%, color-mix(in oklab, var(--glow1) 55%, transparent), transparent 62%),
-    radial-gradient(900px 640px at -8% 112%, color-mix(in oklab, var(--glow2) 45%, transparent), transparent 62%),
-    var(--bg);
-}
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 input, textarea { caret-color: var(--accent); outline: none; }
@@ -156,6 +148,7 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { o
 .radar .chip[data-k=unread].on { color: var(--done); }
 .kbd { font: 500 11px var(--font-code); color: var(--muted); padding: 1px 6px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); }
 
+.org-tools { display: flex; align-items: center; gap: inherit; flex: none; }
 .layout-pick { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 11px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); flex: none; }
 .layout-pick button { width: 30px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: var(--faint); transition: color .15s, background .15s; }
 .layout-pick button:hover { color: var(--text); }
@@ -239,7 +232,6 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { o
 .rail-foot { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint); }
 .rail-foot .ph { font-size: 15px; flex: none; }
 .rail-foot .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
-.rail-foot .tag { flex: none; padding: 1px 8px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); }
 
 /* ---------- Status orb ---------- */
 
@@ -712,6 +704,8 @@ html[data-motion=calm] .org-tile::after { animation: none; }
   .app:not(.drawer-open) .rail { visibility: hidden; }
   .drawer-scrim { position: fixed; inset: 58px 0 0 0; z-index: 7; background: color-mix(in oklab, var(--bg) 55%, transparent); backdrop-filter: blur(3px); animation: fade .25s; }
 }
+/* Below this width the top bar has no room for the folder tools: the drawer keeps them. */
+@media (max-width: 900px) { .org-tools { display: none; } }
 @media (max-width: 760px) {
   .topbar { gap: 4px; padding: 0 8px; }
   .boards, .layout-pick, .radar .chip:not([data-k=waiting]), .hide-sm { display: none; }
@@ -1216,6 +1210,7 @@ kbd {
 .rail-foot { gap: 6px; }
 .rail-foot .foot-acts { display: flex; gap: 0; flex: none; }
 .rail-foot .foot-acts .ibtn.sm { width: 26px; height: 26px; font-size: 14px; }
+@media (pointer: coarse) { .rail-foot .foot-acts .ibtn.sm { width: 44px; height: 44px; font-size: 18px; } }
 
 /* ---------- Folder picker ---------- */
 .folder-field .path em { font-style: normal; color: var(--muted); font-family: var(--font-ui); font-size: 13px; }
@@ -1241,12 +1236,11 @@ kbd {
 /* ---------- Context fields, mid dialogs ---------- */
 .dialog.mid { width: min(640px, 100%); }
 textarea.context-input { height: auto; resize: vertical; min-height: 72px; max-height: 50dvh; line-height: 1.5; padding-block: 9px; font-size: 13.5px; }
-/* A narrow rail (dragged under its default width): the button keeps its icon, the runtime tag goes. */
+/* A narrow rail (dragged under its default width): the button keeps its icon. */
 .rail { container: rail / inline-size; }
 @container rail (max-width: 268px) {
   .rail-head #newSession { padding-inline: 11px; }
   .rail-head #newSession span { display: none; }
-  .rail-foot .tag { display: none; }
 }
 
 /* ---------- Update of the desktop app (update.js) ---------- */

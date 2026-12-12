@@ -1,59 +1,150 @@
-/* Marcel Deck — the built-in browser view (web/browser.js). It takes the place of the panes, like the diff view. */
+/* Marcel Deck — the built-in browser view (web/browser.js). It takes the place of the panes, like the diff view.
+   The page and its developer tools are native Chromium windows that the app puts exactly over `.wv-room` and
+   `.wv-console`. macOS rounds their corners itself: while they show, their rooms draw no frame of their own. */
 .app.web-on .stage { visibility: hidden; }
-.webview { grid-column: 2; grid-row: 2; position: relative; z-index: 2; display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; padding: 12px; animation: fade .3s var(--ease-out); }
-.wv-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 2px 4px 0; }
-.wv-title { display: flex; align-items: baseline; gap: 12px; min-width: 0; flex: 0 1 auto; }
-.wv-title h1 { margin: 0; font: 500 20px/1.2 var(--font-display); letter-spacing: -.01em; }
-.wv-s { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.wv-bar { display: flex; align-items: center; gap: 4px; flex: 1 1 420px; min-width: 0; order: 2; }
-.wv-close { order: 3; margin-left: auto; }
-.wv-url { position: relative; flex: 1 1 0; min-width: 0; margin-left: 4px; }
-.wv-url .field-input { font-family: var(--font-code); font-size: 12.5px; }
-/* A page is loading: a thin line runs under the address. */
-.wv-load { position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 2px; overflow: hidden; pointer-events: none; }
-.wv-load::before { content: ''; position: absolute; inset: 0; width: 40%; border-radius: inherit; background: var(--accent); animation: wv-run 1.1s ease-in-out infinite; }
-@keyframes wv-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.webview { grid-column: 2; grid-row: 2; position: relative; z-index: 2; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; padding: 10px 12px 12px; animation: fade .3s var(--ease-out); }
+
+/* ---------- The bar: the tabs, then the console and close buttons ---------- */
+/* Too narrow for both: the buttons go up a line, the tabs stay just above the page. */
+.wv-bar { display: flex; align-items: center; flex-wrap: wrap-reverse; gap: 8px; min-width: 0; padding: 0 2px; }
+.wv-tools { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; }
+.wv-tools .ibtn[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.wv-tools .ibtn:disabled { opacity: .35; pointer-events: none; }
+/* Where the developer tools sit: one glyph, turned to each side. */
+.wv-dock { display: flex; gap: 2px; padding: 3px; margin-right: 4px; border-radius: 11px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); animation: pop .25s var(--ease-out); }
+.wv-dock[hidden] { display: none; }
+.wv-dock button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; font-size: 16px; color: var(--muted); transition: color .15s, background .15s, box-shadow .2s, transform .15s; }
+.wv-dock button .ph { transform: rotate(var(--turn, 0deg)); }
+.wv-dock button:hover { color: var(--text); background: var(--hover); }
+.wv-dock button:active { transform: scale(.9); }
+.wv-dock button.on { color: var(--accent); background: var(--deck2); box-shadow: inset 0 0 0 1px var(--line2), 0 4px 14px -6px var(--accent); }
+.wv-dock button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
 /* The tabs: the same ones as the terminals (terminal.css). */
-.wv-tabs { flex: none; flex-wrap: wrap; gap: 6px; padding: 0 4px; }
+.wv-tabs { flex: 1 1 240px; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .wv-tabs .term-tablist { gap: 6px; }
 .wv-tabs .tt-add { flex: none; width: 30px; height: 30px; border-radius: 10px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); transition: color .2s, background .2s, box-shadow .2s, transform .15s; }
 .wv-tabs .tt-add:hover { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .wv-tabs .tt-add:active { transform: scale(.92); }
+/* A page that loads: the dot of its tab beats. */
+.wv-tabs .term-tab.busy .tt-dot { background: var(--accent); animation: wv-beat 1s ease-in-out infinite; }
+@keyframes wv-beat { 50% { opacity: .35; transform: scale(.8); } }
+
+/* ---------- The rooms: the page, the grip, the developer tools ---------- */
+.wv-frame { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+/* A thin line runs above the page while it loads. */
+.wv-load { position: absolute; left: 14px; right: 14px; top: -5px; height: 2px; border-radius: 2px; overflow: hidden; pointer-events: none; z-index: 1; }
+.wv-load[hidden] { display: none; }
+.wv-load::before { content: ''; position: absolute; inset: 0; width: 40%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent2)); animation: wv-run 1.1s ease-in-out infinite; }
+@keyframes wv-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.wv-stage { --share: .42; --grip: 10px; position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.wv-stage[data-dock=top] { flex-direction: column-reverse; }
+.wv-stage[data-dock=right] { flex-direction: row; }
+.wv-stage[data-dock=left] { flex-direction: row-reverse; }
+.wv-room, .wv-console { position: relative; min-width: 0; min-height: 0; border-radius: 12px; overflow: hidden; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); transition: background .25s, box-shadow .25s; }
+.wv-room { flex: 1 1 0; }
+.wv-console { flex: 0 0 calc((100% - var(--grip)) * var(--share)); animation: fade .2s var(--ease-out); }
+.wv-console[hidden], .wv-split[hidden] { display: none; }
+/* The native windows are on show: no frame under them (their corners are not ours). */
+.webview.live .wv-stage:not(.veiled) .wv-room, .webview.live .wv-stage:not(.veiled) .wv-console:not(.wait) { background: transparent; box-shadow: none; }
+.wv-veil { position: absolute; inset: 0; display: none; place-items: center; color: var(--faint); }
+.wv-veil .ph-duotone { font-size: 40px; opacity: .5; }
+.webview.live .wv-veil { display: grid; }
+/* The developer tools are on their way: three dots wait in their room. */
+.wv-wait { position: absolute; inset: 0; display: none; place-content: center; grid-auto-flow: column; align-items: center; gap: 6px; color: var(--faint); }
+.wv-console.wait .wv-wait { display: grid; }
+.wv-wait .ph { font-size: 22px; margin-right: 6px; color: var(--accent); opacity: .7; }
+.wv-wait i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: hop 1.1s ease-in-out infinite; }
+.wv-wait i:nth-of-type(2) { animation-delay: .15s; }
+.wv-wait i:nth-of-type(3) { animation-delay: .3s; }
+/* The grip between the page and its developer tools: the gap itself, with a short bar that lights up. */
+.wv-split { position: relative; flex: 0 0 var(--grip); cursor: row-resize; touch-action: none; }
+.wv-stage[data-dock=left] .wv-split, .wv-stage[data-dock=right] .wv-split { cursor: col-resize; }
+.wv-split::after { content: ''; position: absolute; left: 50%; top: 50%; width: 36px; height: 4px; border-radius: 4px; background: var(--line2); transform: translate(-50%, -50%); transition: background .15s, box-shadow .15s, width .2s var(--ease-out), height .2s var(--ease-out); }
+.wv-stage[data-dock=left] .wv-split::after, .wv-stage[data-dock=right] .wv-split::after { width: 4px; height: 36px; }
+.wv-split:hover::after, .wv-split:focus-visible::after, .wv-stage.resizing .wv-split::after { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.wv-stage:is([data-dock=top], [data-dock=bottom]) .wv-split:is(:hover, :focus-visible)::after, .wv-stage.resizing:is([data-dock=top], [data-dock=bottom]) .wv-split::after { width: 56px; }
+.wv-stage:is([data-dock=left], [data-dock=right]) .wv-split:is(:hover, :focus-visible)::after, .wv-stage.resizing:is([data-dock=left], [data-dock=right]) .wv-split::after { height: 56px; }
+.wv-split:focus-visible { outline: none; }
+.wv-stage.resizing { cursor: row-resize; user-select: none; -webkit-user-select: none; }
+.wv-stage.resizing:is([data-dock=left], [data-dock=right]) { cursor: col-resize; }
+
+/* ---------- The empty tab ---------- */
+.wv-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; color: var(--muted); overflow: auto;
+  background: radial-gradient(60% 50% at 50% 38%, color-mix(in oklab, var(--accent) 9%, transparent), transparent 70%); }
+.wv-empty[hidden] { display: none; }
+.wv-empty > * { animation: wv-rise .6s var(--ease-out) both; }
+.wv-empty > :nth-child(2) { animation-delay: .06s; }
+.wv-empty > :nth-child(3) { animation-delay: .12s; }
+.wv-empty > :nth-child(4) { animation-delay: .18s; }
+.wv-empty > :nth-child(5) { animation-delay: .24s; }
+@keyframes wv-rise { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } }
+/* A globe with two orbits and a slow glow. */
+.wv-orbit { position: relative; width: 108px; height: 108px; display: grid; place-items: center; margin-bottom: 2px; }
+.wv-orbit .ph-duotone { position: relative; font-size: 46px; color: var(--accent); animation: wv-float 6s ease-in-out infinite; }
+.wv-orbit .glow { position: absolute; inset: 22px; border-radius: 50%; background: radial-gradient(circle, color-mix(in oklab, var(--accent) 38%, transparent), transparent 70%); filter: blur(10px); animation: wv-glow 5s ease-in-out infinite; }
+.wv-orbit .r1, .wv-orbit .r2 { position: absolute; border-radius: 50%; border: 1px solid color-mix(in oklab, var(--accent) 30%, transparent); }
+.wv-orbit .r1 { inset: 8px; animation: spin 16s linear infinite; }
+.wv-orbit .r2 { inset: -6px; border-color: color-mix(in oklab, var(--accent2) 22%, transparent); border-style: dashed; animation: spin 28s linear infinite reverse; }
+.wv-orbit .r1::after, .wv-orbit .r2::after { content: ''; position: absolute; top: 50%; left: -3px; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.wv-orbit .r2::after { left: auto; right: -2.5px; width: 5px; height: 5px; background: var(--accent2); box-shadow: 0 0 10px var(--accent2); }
+@keyframes wv-float { 50% { transform: translateY(-4px) rotate(-6deg); } }
+@keyframes wv-glow { 50% { opacity: .45; transform: scale(.85); } }
+.wv-empty h2 { margin: 0; font: 500 22px/1.25 var(--font-display); letter-spacing: -.01em; color: var(--text); text-wrap: balance; }
+.wv-empty p { margin: 0; max-width: 46ch; font-size: 13px; line-height: 1.5; text-wrap: pretty; color: var(--faint); }
+/* The address field: one capsule with its button inside, that glows while it has the focus. */
+.wv-go { display: flex; align-items: center; gap: 6px; width: min(540px, 100%); height: 50px; padding: 5px 5px 5px 16px; border-radius: 16px; background: var(--deck); box-shadow: inset 0 0 0 1px var(--line2), 0 14px 34px -20px #000; transition: box-shadow .25s, transform .25s var(--ease-out); }
+.wv-go[hidden] { display: none; }
+.wv-go:hover { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 35%, var(--line2)), 0 14px 34px -20px #000; }
+.wv-go:focus-within { box-shadow: inset 0 0 0 1px var(--accent-line), 0 0 0 4px var(--accent-soft), 0 16px 40px -18px var(--accent); transform: translateY(-1px); }
+.wv-go > .ph { flex: none; font-size: 17px; color: var(--faint); transition: color .2s; }
+.wv-go:focus-within > .ph { color: var(--accent); }
+.wv-go input { flex: 1 1 0; min-width: 0; height: 100%; padding: 0 4px; border: 0; background: none; box-shadow: none; outline: none; color: var(--text); font-family: var(--font-code); font-size: 13.5px; }
+.wv-go input::placeholder { color: var(--faint); }
+.wv-go .btn { flex: none; height: 40px; padding: 0 18px; border-radius: 12px; }
+/* The pages this session had: one press opens one again. */
+.wv-recent { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 540px; }
+.wv-recent[hidden] { display: none; }
+.wv-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; height: 30px; padding: 0 12px 0 10px; border-radius: 999px; font-size: 12.5px; color: var(--muted); background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); animation: wv-rise .5s var(--ease-out) both; animation-delay: calc(.3s + var(--i, 0) * .05s); transition: color .15s, background .15s, box-shadow .15s, transform .15s; }
+.wv-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wv-chip .ph { flex: none; font-size: 14px; color: var(--faint); transition: color .15s; }
+.wv-chip:hover { color: var(--text); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.wv-chip:hover .ph { color: var(--accent); }
+.wv-chip:active { transform: scale(.96); }
+.wv-chip:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
+
 @media (pointer: coarse) { .webview .wv-tabs .tt-add { width: 44px; height: 44px; } }
-.wv-stage { flex: 1 1 0; min-height: 0; display: grid; place-items: center; container-type: size; }
-/* The page takes the shape of this room (browser.size), so the picture fills it; at the size limits it keeps its own shape. */
-.wv-screen { --r: 1.6; position: relative; aspect-ratio: var(--r); width: min(100cqw, 100cqh * var(--r)); border-radius: 14px; overflow: hidden; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); cursor: default; touch-action: none; user-select: none; -webkit-user-select: none; }
-.wv-screen:focus-visible, .wv-screen:focus { outline: none; box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px var(--accent-soft); }
-.wv-screen img { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
-.wv-screen img[hidden], .wv-empty[hidden] { display: none; }
-.wv-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; color: var(--muted); }
-.wv-empty .ph-duotone { font-size: 44px; color: var(--accent); }
-.wv-empty p { margin: 0; max-width: 46ch; line-height: 1.5; }
-.wv-type { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.wv-type .field-input { flex: 1 1 0; }
-.wv-type .btn { flex: none; }
 @media (max-width: 760px) {
   .webview { padding: 8px; gap: 8px; }
-  .wv-title h1 { font-size: 18px; }
-  .wv-title { flex: 1 1 0; min-height: 44px; align-items: center; }
-  .wv-s { display: none; }
-  .wv-close { order: 1; }
-  .wv-bar { flex: 1 1 100%; }
-  .wv-screen { border-radius: 10px; }
-  /* A phone has little room: the tabs stay short and wrap with the add button; only the tab on show has its buttons. */
-  .wv-tabs { padding: 0; }
+  .wv-room, .wv-console { border-radius: 10px; }
+  .wv-empty { padding: 16px; gap: 14px; }
+  .wv-empty h2 { font-size: 19px; }
+  .wv-orbit { width: 88px; height: 88px; }
+  .wv-orbit .ph-duotone { font-size: 38px; }
+  /* A narrow window has little room: the tabs stay short and wrap with the add button; only the tab on show has its buttons. */
   .wv-tabs .term-tablist { display: contents; }
   .wv-tabs .term-tab:not(.on) [data-a=close] { display: none; }
   .wv-tabs .term-tab:not(.on) .tt-name { padding-right: 12px; border-radius: 10px; }
   .wv-tabs .tt-name > span { max-width: 9ch; }
 }
+@media (max-height: 520px) { .wv-orbit { display: none; } }
 @media (max-width: 400px) {
-  .wv-type { flex-wrap: wrap; }
-  .wv-type .field-input { flex: 1 1 calc(100% - 50px); }
-  .wv-type .btn { flex: 1 1 0; }
+  .wv-go { flex-wrap: wrap; height: auto; padding: 6px; gap: 6px; }
+  .wv-go > .ph { display: none; }
+  .wv-go input { flex: 1 1 100%; height: 40px; padding: 0 10px; }
+  .wv-go .btn { flex: 1 1 0; justify-content: center; }
 }
 @media (pointer: coarse) {
   .webview .ibtn { width: 44px; height: 44px; }
-  .webview .field-input, .wv-type .btn { height: 44px; }
+  .wv-dock button { width: 40px; height: 40px; }
+  .wv-go .btn { height: 44px; }
+  .wv-chip { height: 44px; }
+  .wv-stage { --grip: 16px; }
 }
-@media (prefers-reduced-motion: reduce) { .webview { animation: none; } .wv-load::before { animation: none; width: 100%; opacity: .6; } }
+@media (prefers-reduced-motion: reduce) {
+  .webview, .wv-dock, .wv-console, .wv-empty > *, .wv-chip { animation: none; }
+  .wv-orbit *, .wv-orbit .ph-duotone { animation: none; }
+  .wv-load::before { animation: none; width: 100%; opacity: .6; }
+  .wv-tabs .term-tab.busy .tt-dot, .wv-wait i { animation: none; }
+  .wv-go { transition: box-shadow .2s; }
+  .wv-go:focus-within { transform: none; }
+}

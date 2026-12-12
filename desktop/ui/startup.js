@@ -16,7 +16,7 @@
     page.dataset.phase = st.phase;
     const failed = st.phase === 'failed', locked = st.phase === 'locked';
     $('title').textContent = failed ? (st.after_start ? s.stopped_title : s.failed_title) : locked ? s.locked_title : 'Marcel Deck';
-    const mode = { native: s.mode_native, docker: s.mode_docker, desktop: s.mode_desktop }[st.mode] || st.mode || '';
+    const mode = { native: s.mode_native, desktop: s.mode_desktop }[st.mode] || st.mode || '';
     $('text').textContent = locked ? `${s.locked_text.replace('{mode}', mode)} ${s.locked_hint}` : failed ? '' : s.starting;
     $('details').hidden = !failed;
     if (failed) {

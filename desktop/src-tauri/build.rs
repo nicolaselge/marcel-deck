@@ -17,6 +17,12 @@ fn main() {
             "desktop_update_check",
             "desktop_update_install",
             "desktop_update_status",
+            // The built-in browser (macOS), see src/browser.rs.
+            "desktop_browser_place",
+            "desktop_browser_close",
+            "desktop_browser_devtools",
+            "desktop_browser_tabs",
+            "desktop_browser_theme",
         ]),
     ))
     .expect("failed to run tauri-build");

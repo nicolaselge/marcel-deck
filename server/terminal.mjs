@@ -32,8 +32,7 @@ const terms = new Map();
 
 function shellOf() {
   if (process.platform === 'win32') return { file: 'powershell.exe', args: [] };
-  const wanted = process.env.DECK_RUNTIME === 'docker' ? '/bin/bash' : process.env.SHELL;
-  const file = [wanted, '/bin/bash', '/bin/sh'].find(f => f && fs.existsSync(f));
+  const file = [process.env.SHELL, '/bin/bash', '/bin/sh'].find(f => f && fs.existsSync(f));
   // macOS terminals start a login shell: an app started from the Finder has a short PATH, the profile completes it.
   return { file, args: process.platform === 'darwin' ? ['-l'] : [] };
 }
