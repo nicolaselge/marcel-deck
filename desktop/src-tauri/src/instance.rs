@@ -32,6 +32,8 @@ pub fn claim(data_dir: &Path) -> bool {
         // A file system without locks: run, as without the guard.
         Err(std::fs::TryLockError::Error(_)) => return true,
     }
+    // The socket of the guard of 0.5.0 (macOS, Linux), now unused.
+    let _ = std::fs::remove_file(data_dir.join("instance.sock"));
     if let Ok(listener) = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)) {
         if let Ok(addr) = listener.local_addr() {
             let _ = std::fs::write(&port_file, addr.port().to_string());

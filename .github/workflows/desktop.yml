@@ -189,6 +189,29 @@ jobs:
         run: |
           { echo "RELEASE_BODY<<MARCEL_EOF"; node desktop/scripts/release-body.mjs; echo "MARCEL_EOF"; } >> "$GITHUB_ENV"
 
+      # Chromium 154 builds ANGLE into libcef: its archive has no libEGL and libGLESv2 any more, but the bundler of
+      # Tauri 3.0.0-alpha.6 still copies them on Windows and Linux. Build first (that downloads Chromium), then put two
+      # empty libraries under those names: Chromium loads neither. The packaging step below rebuilds nothing.
+      - name: Fill in the Chromium files the bundler expects (Windows, Linux)
+        if: env.WANTED == 'true' && !startsWith(matrix.os, 'macos')
+        shell: bash
+        working-directory: desktop
+        run: |
+          npm run tauri build -- --target ${{ matrix.target }} --no-bundle ${{ env.UPDATER_ARGS }}
+          if [ "$RUNNER_OS" = Windows ]; then root=$(cygpath -u "$LOCALAPPDATA"); lib=libcef.dll; ext=dll; else root="$HOME/.cache"; lib=libcef.so; ext=so; fi
+          found=$(find "$root" -path '*tauri-cef*' -name "$lib" -print -quit)
+          if [ -z "$found" ]; then echo "::error::No Chromium distribution under $root"; exit 1; fi
+          dir=$(dirname "$found")
+          mkdir -p "$RUNNER_TEMP/stub" && : > "$RUNNER_TEMP/stub/empty.rs"
+          for name in libEGL libGLESv2; do
+            if [ ! -e "$dir/$name.$ext" ]; then
+              rustc --crate-type cdylib --crate-name "$name" -C opt-level=s --out-dir "$RUNNER_TEMP/stub" "$RUNNER_TEMP/stub/empty.rs"
+              built=$(find "$RUNNER_TEMP/stub" -maxdepth 1 \( -name "$name.$ext" -o -name "lib$name.$ext" \) -print -quit)
+              cp "$built" "$dir/$name.$ext"
+              echo "Added an empty $name.$ext to $dir"
+            fi
+          done
+
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5   # v0
         if: env.WANTED == 'true'
         env:
