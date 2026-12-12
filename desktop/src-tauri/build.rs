@@ -7,6 +7,7 @@ fn main() {
             "startup_state",
             "startup_retry",
             "startup_open_existing",
+            "startup_open_ready",
             "app_quit",
             // The deck interface (http://127.0.0.1:<port>), see web/desktop.js.
             "desktop_hello",

@@ -830,4 +830,5 @@ export default {
   "Nouvel onglet": "Nueva pestaña",
   "Fermer cet onglet : sa page se ferme": "Cerrar esta pestaña: su página se cierra",
   "Ouvrir le navigateur de l'organisation": "Abrir el navegador de la organización",
+  "Google refuse la connexion dans les navigateurs intégrés aux applications. Connectez-vous à ce site avec une autre méthode, ou ouvrez-le dans votre navigateur.": "Google rechaza el inicio de sesión en los navegadores integrados en aplicaciones. Inicia sesión en este sitio de otra forma o ábrelo en tu navegador.",
 };

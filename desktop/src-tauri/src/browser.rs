@@ -5,6 +5,11 @@
 //! is not on show is taken off screen. The developer tools get an attached window of their own,
 //! on one side of the page.
 //!
+//! Each organization has a Chromium profile of its own (`<chromium>/Org-<org>`): its sign-ins,
+//! cookies, history, passwords and extensions stay with it. The tabs of a session use the profile
+//! of the organization of the session. The menus of Chrome open their pages as tabs of the app, and
+//! the parts of Chrome that only work in Google Chrome (profiles, sync) are hidden.
+//!
 //! The server reaches the pages through a socket in the data folder (file mode 600): it opens and
 //! closes tabs and sends DevTools commands for Claude's browser tools. No debugging port is open.
 //!
@@ -14,6 +19,7 @@
 //! queue.
 
 use std::cell::RefCell;
+use std::ffi::CStr;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -65,6 +71,12 @@ static SOCKET: OnceLock<PathBuf> = OnceLock::new();
 static BRIDGE: Mutex<Option<(TcpListener, String)>> = Mutex::new(None);
 /// The data folder of the app: the themes of the browser are written there.
 static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+/// The folder of the Chromium profiles (the root cache path of the app).
+static PROFILES: OnceLock<PathBuf> = OnceLock::new();
+/// The port of the helper extension: its requests get the organization of their profile.
+static BRIDGE_PORT: AtomicU16 = AtomicU16::new(0);
+/// The header that tells the bridge which organization's profile a request comes from.
+const ORG_HEADER: &str = "X-Marcel-Org";
 
 /// The NSWindow of a tab or of the developer tools, kept alive while the state holds it: Chromium frees
 /// it when the window closes (on quit too), and a message to a freed window aborts the app.
@@ -125,14 +137,30 @@ struct State {
     tools_room: Option<[f64; 4]>,
     /// A tab that is not on show but must paint: the server takes a picture of it.
     peek: Option<String>,
-    /// The theme of the browser: the folder of the one to install next, the one being installed,
-    /// the hidden page that installs it, and the color of the bar around the toolbar (ARGB).
-    theme_next: Option<PathBuf>,
-    theme_loading: Option<PathBuf>,
+    /// The organization of each session that has tabs ("org:<org>" carries its own).
+    orgs: HashMap<String, String>,
+    /// The Chromium profile of each organization that was opened.
+    profiles: HashMap<String, Profile>,
+    /// The theme of each organization: its folder, and whether it is dark.
+    themes: HashMap<String, (PathBuf, bool)>,
+    /// The themes to install (organization, folder), the one being installed, the hidden page that
+    /// installs it, and the color of the bar around the toolbar (ARGB).
+    theme_queue: Vec<(String, PathBuf)>,
+    theme_loading: Option<(String, PathBuf)>,
     theme_page: Option<(Window, BrowserView)>,
     bar: u32,
     /// The accent of the organization (ARGB): the focus rings and the profile button take it.
     accent: u32,
+}
+
+/// Work for the profile of an organization, once it is ready.
+type ProfileJob = Box<dyn FnOnce(&mut RequestContext)>;
+
+/// The profile of an organization: its context once Chromium has it ready, and the work that waits for it.
+#[derive(Default)]
+struct Profile {
+    context: Option<RequestContext>,
+    waiting: Vec<ProfileJob>,
 }
 
 thread_local! {
@@ -210,6 +238,363 @@ fn may_open(url: &str) -> bool {
     (url.starts_with("http://") || url.starts_with("https://") || url.starts_with("chrome-extension://") || url == "about:blank") && !is_deck(url)
 }
 
+/// The pages of Chrome that its menus open: the app opens them as tabs, for the user only (Claude
+/// and the extensions keep to `may_open`).
+fn is_chrome_page(url: &str) -> bool {
+    const PAGES: [&str; 6] = ["extensions", "settings", "history", "downloads", "bookmarks", "password-manager"];
+    let Some(rest) = url.strip_prefix("chrome://") else { return false };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    PAGES.contains(&host)
+}
+
+/// An address the user may open in a tab.
+fn may_show(url: &str) -> bool {
+    may_open(url) || is_chrome_page(url)
+}
+
+// ---------- Profiles: one for each organization ----------
+
+fn valid_org(org: &str) -> bool {
+    !org.is_empty() && org.len() <= 64 && org.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// The organization of the tabs `base`: "org:<org>", or the organization of the session.
+fn org_of(base: &str) -> Option<String> {
+    match base.strip_prefix("org:") {
+        Some(org) => valid_org(org).then(|| org.to_string()),
+        None => STATE.with(|s| s.borrow().orgs.get(base).cloned()),
+    }
+}
+
+/// Remembers the organization of a session, from the interface or the server.
+fn note_org(base: &str, org: Option<&str>) {
+    if let Some(org) = org.filter(|o| valid_org(o) && !base.is_empty() && !base.starts_with("org:")) {
+        STATE.with(|s| s.borrow_mut().orgs.insert(base.to_string(), org.to_string()));
+    }
+}
+
+/// Runs `job` with the context of the profile of `org`, at once when it is ready, or once Chromium
+/// has it ready (a new profile takes a moment: a page cannot open in it before).
+fn with_profile(org: &str, job: impl FnOnce(&mut RequestContext) + 'static) {
+    let mut job: Option<ProfileJob> = Some(Box::new(job));
+    let (ready, create) = STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        let create = !state.profiles.contains_key(org);
+        let profile = state.profiles.entry(org.to_string()).or_default();
+        match &profile.context {
+            Some(context) => (Some(context.clone()), false),
+            None => {
+                profile.waiting.extend(job.take());
+                (None, create)
+            }
+        }
+    });
+    if let (Some(mut context), Some(job)) = (ready, job) {
+        return job(&mut context);
+    }
+    if !create {
+        return;
+    }
+    let Some(root) = PROFILES.get() else { return profile_failed(org) };
+    // A direct child of the root: Chromium makes any other path a profile that forgets everything.
+    let path = root.join(format!("Org-{org}"));
+    let settings = RequestContextSettings { cache_path: CefString::from(path.to_string_lossy().as_ref()), ..Default::default() };
+    let mut handler = OrgProfile::new(org.to_string());
+    if request_context_create_context(Some(&settings), Some(&mut handler)).is_none() {
+        profile_failed(org);
+    }
+}
+
+/// Chromium did not make the profile: the work that waited for it is dropped (a later request
+/// tries again), and the theme being installed in it gives its place to the next one.
+fn profile_failed(org: &str) {
+    let theme = STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        state.profiles.remove(org);
+        let theme = state.theme_loading.as_ref().is_some_and(|(o, _)| o == org) && state.theme_page.is_none();
+        if theme {
+            state.theme_loading = None;
+        }
+        theme
+    });
+    if theme {
+        theme_next();
+    }
+}
+
+/// The profile of `org` is ready: its theme, then the pages that waited for it.
+fn profile_ready(org: &str, context: RequestContext) {
+    let (jobs, theme) = STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        let profile = state.profiles.entry(org.to_string()).or_default();
+        profile.context = Some(context.clone());
+        let jobs = std::mem::take(&mut profile.waiting);
+        (jobs, state.themes.get(org).cloned())
+    });
+    if let Some((folder, dark)) = theme {
+        apply_theme(org, &context, folder, dark);
+    }
+    let mut context = context;
+    for job in jobs {
+        job(&mut context);
+    }
+}
+
+wrap_request_context_handler! {
+    struct OrgProfile {
+        org: String,
+    }
+
+    impl RequestContextHandler {
+        fn on_request_context_initialized(&self, request_context: Option<&mut RequestContext>) {
+            if let Some(context) = request_context.map(|c| c.clone()) {
+                profile_ready(&self.org, context);
+            }
+        }
+
+        /// The helper extension of this profile hands a page over: the app learns its organization.
+        /// Called on the IO thread (the state of the tabs is not there).
+        fn resource_request_handler(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            _is_navigation: c_int,
+            _is_download: c_int,
+            _request_initiator: Option<&CefString>,
+            _disable_default_handling: Option<&mut c_int>,
+        ) -> Option<ResourceRequestHandler> {
+            let port = BRIDGE_PORT.load(Ordering::Relaxed);
+            let url = request.map(|r| CefString::from(&r.url()).to_string())?;
+            (port != 0 && url.starts_with(&format!("http://127.0.0.1:{port}/open/"))).then(|| NameOrg::new(self.org.clone()))
+        }
+    }
+}
+
+wrap_resource_request_handler! {
+    struct NameOrg {
+        org: String,
+    }
+
+    impl ResourceRequestHandler {
+        fn on_before_resource_load(&self, _browser: Option<&mut Browser>, _frame: Option<&mut Frame>, request: Option<&mut Request>, _callback: Option<&mut Callback>) -> ReturnValue {
+            if let Some(request) = request {
+                request.set_header_by_name(Some(&CefString::from(ORG_HEADER)), Some(&CefString::from(self.org.as_str())), 1);
+            }
+            ReturnValue::CONTINUE
+        }
+    }
+}
+
+/// The file of the profile folders to delete at the next start: Chromium keeps the files of an
+/// open profile in use until it quits.
+pub const TRASH: &str = "marcel-trash";
+
+/// Deletes the profiles (and their themes) of the organizations that are not in `keep`: they were
+/// deleted. A profile that is not open goes at once; an open one loses its tabs and goes at the next start.
+fn keep_profiles(keep: &[String]) {
+    let Some(root) = PROFILES.get() else { return };
+    let mut later = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(root) {
+        for path in entries.flatten().map(|e| e.path()) {
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let Some(org) = name.strip_prefix("Org-").filter(|o| valid_org(o) && path.is_dir()) else { continue };
+            if keep.iter().any(|k| k == org) {
+                continue;
+            }
+            if forget_profile(org) {
+                later.push(name.clone());
+            } else {
+                let _ = std::fs::remove_dir_all(&path);
+            }
+        }
+    }
+    if !later.is_empty() {
+        let old = std::fs::read_to_string(root.join(TRASH)).unwrap_or_default();
+        let mut lines: Vec<&str> = old.lines().filter(|l| !l.is_empty()).collect();
+        lines.extend(later.iter().map(String::as_str).filter(|n| !old.lines().any(|l| l == *n)));
+        let _ = std::fs::write(root.join(TRASH), lines.join("\n") + "\n");
+    }
+    if let Some(themes) = DATA_DIR.get().map(|d| d.join("browser-theme")) {
+        if let Ok(entries) = std::fs::read_dir(&themes) {
+            for path in entries.flatten().map(|e| e.path()) {
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                if name.strip_prefix("org-").is_some_and(|org| !keep.iter().any(|k| k == org)) {
+                    let _ = std::fs::remove_dir_all(&path);
+                }
+            }
+        }
+    }
+}
+
+/// Closes the tabs of `org` and lets its profile go. True when the profile was open.
+fn forget_profile(org: &str) -> bool {
+    let ids: Vec<String> = STATE.with(|s| s.borrow().tabs.iter().map(|t| t.id.clone()).collect());
+    for id in ids.iter().filter(|id| org_of(base_of(id)).as_deref() == Some(org)) {
+        close(id);
+    }
+    STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        state.orgs.retain(|_, o| o != org);
+        state.themes.remove(org);
+        state.theme_queue.retain(|(o, _)| o != org);
+        state.profiles.remove(org).is_some()
+    })
+}
+
+// ---------- The menus of Chrome ----------
+
+/// What the app does with a command of Chrome: open a page as a tab, open an empty tab, or nothing.
+#[derive(Clone, Copy, PartialEq)]
+enum Act {
+    Page(&'static str),
+    NewTab,
+    Block,
+}
+
+/// The commands the app takes over, by their id in this version of Chromium (they change between versions).
+fn acts() -> &'static HashMap<c_int, Act> {
+    static ACTS: OnceLock<HashMap<c_int, Act>> = OnceLock::new();
+    ACTS.get_or_init(|| {
+        let table: [(&CStr, Act); 34] = [
+            // Chrome opens these in a window of its own: the app opens them as tabs.
+            (c"IDC_NEW_TAB", Act::NewTab),
+            (c"IDC_NEW_WINDOW", Act::NewTab),
+            (c"IDC_SHOW_HISTORY", Act::Page("chrome://history/")),
+            (c"IDC_SHOW_DOWNLOADS", Act::Page("chrome://downloads/")),
+            (c"IDC_SHOW_BOOKMARK_MANAGER", Act::Page("chrome://bookmarks/")),
+            (c"IDC_MANAGE_EXTENSIONS", Act::Page("chrome://extensions/")),
+            (c"IDC_EXTENSIONS_SUBMENU_MANAGE_EXTENSIONS", Act::Page("chrome://extensions/")),
+            (c"IDC_EXTENSIONS_SUBMENU_VISIT_CHROME_WEB_STORE", Act::Page("https://chromewebstore.google.com/")),
+            (c"IDC_FIND_EXTENSIONS", Act::Page("https://chromewebstore.google.com/")),
+            (c"IDC_OPTIONS", Act::Page("chrome://settings/")),
+            (c"IDC_CLEAR_BROWSING_DATA", Act::Page("chrome://settings/clearBrowserData")),
+            (c"IDC_IMPORT_SETTINGS", Act::Page("chrome://settings/importData")),
+            (c"IDC_SHOW_PASSWORD_MANAGER", Act::Page("chrome://password-manager/passwords")),
+            (c"IDC_VIEW_PASSWORDS", Act::Page("chrome://password-manager/passwords")),
+            (c"IDC_PERFORMANCE", Act::Page("chrome://settings/performance")),
+            (c"IDC_OPEN_SAFETY_HUB", Act::Page("chrome://settings/safetyCheck")),
+            (c"IDC_ABOUT", Act::Page("chrome://settings/help")),
+            (c"IDC_HELP_PAGE_VIA_MENU", Act::Page("https://support.google.com/chrome/")),
+            // Chrome profiles, sign-in to Chrome and sync only work in Google Chrome; each
+            // organization already has its own profile. Private and new windows have no place in the app.
+            (c"IDC_PROFILE_MENU_IN_APP_MENU", Act::Block),
+            (c"IDC_SHOW_AVATAR_MENU", Act::Block),
+            (c"IDC_SHOW_SIGNIN", Act::Block),
+            (c"IDC_TURN_ON_SYNC", Act::Block),
+            (c"IDC_SHOW_SYNC_SETTINGS", Act::Block),
+            (c"IDC_MANAGE_GOOGLE_ACCOUNT", Act::Block),
+            (c"IDC_MANAGE_CHROME_PROFILES", Act::Block),
+            (c"IDC_OPEN_GUEST_PROFILE", Act::Block),
+            (c"IDC_ADD_NEW_PROFILE", Act::Block),
+            (c"IDC_CLOSE_PROFILE", Act::Block),
+            (c"IDC_NEW_INCOGNITO_WINDOW", Act::Block),
+            (c"IDC_NEW_ISOLATED_WINDOW", Act::Block),
+            (c"IDC_RESTORE_TAB", Act::Block),
+            // The theme comes from the organization; quitting is the app's.
+            (c"IDC_CUSTOMIZE_CHROME", Act::Block),
+            (c"IDC_SET_BROWSER_AS_DEFAULT", Act::Block),
+            (c"IDC_EXIT", Act::Block),
+        ];
+        table
+            .into_iter()
+            .filter_map(|(name, act)| {
+                let id = unsafe { cef::sys::cef_id_for_command_id_name(name.as_ptr()) };
+                (id >= 0).then_some((id, act))
+            })
+            .collect()
+    })
+}
+
+wrap_command_handler! {
+    struct PageCommands {
+        _unused: u8,
+    }
+
+    // cef-rs answers 0 for a method it is not given (C++ answers true): each one is here, and
+    // answers 1 for everything the app leaves to Chrome.
+    impl CommandHandler {
+        fn on_chrome_command(&self, browser: Option<&mut Browser>, command_id: c_int, _disposition: WindowOpenDisposition) -> c_int {
+            let Some(act) = acts().get(&command_id).copied() else { return 0 };
+            // The developer tools share this client: their commands stay theirs.
+            let Some(from) = tab_of_browser(browser) else { return 0 };
+            match act {
+                Act::Page(url) => post_open(from, url.to_string(), true),
+                Act::NewTab => post_open(from, "about:blank".to_string(), true),
+                Act::Block => {}
+            }
+            1
+        }
+        fn is_chrome_app_menu_item_visible(&self, _browser: Option<&mut Browser>, command_id: c_int) -> c_int {
+            (acts().get(&command_id) != Some(&Act::Block)) as c_int
+        }
+        fn is_chrome_app_menu_item_enabled(&self, _browser: Option<&mut Browser>, command_id: c_int) -> c_int {
+            (acts().get(&command_id) != Some(&Act::Block)) as c_int
+        }
+        fn is_chrome_page_action_icon_visible(&self, _icon_type: ChromePageActionIconType) -> c_int {
+            1
+        }
+        fn is_chrome_toolbar_button_visible(&self, button_type: ChromeToolbarButtonType) -> c_int {
+            (button_type != ChromeToolbarButtonType::AVATAR) as c_int
+        }
+    }
+}
+
+wrap_task! {
+    struct OpenFrom {
+        from: String,
+        url: String,
+        select: bool,
+    }
+
+    impl Task {
+        fn execute(&self) {
+            open_from(&self.from, &self.url, self.select);
+        }
+    }
+}
+
+wrap_task! {
+    struct LoadStart {
+        view: BrowserView,
+        url: String,
+        tries: u32,
+    }
+
+    impl Task {
+        fn execute(&self) {
+            match self.view.browser().and_then(|b| b.main_frame()) {
+                Some(frame) => frame.load_url(Some(&CefString::from(self.url.as_str()))),
+                // Not there yet: again a little later, for at most 5 seconds.
+                None if self.tries < 100 => {
+                    post_delayed_task(ThreadId::UI, Some(&mut LoadStart::new(self.view.clone(), self.url.clone(), self.tries + 1)), 50);
+                }
+                None => {}
+            }
+        }
+    }
+}
+
+/// Opens `url` as a tab next to the tab `from`, after the command of Chrome that asks for it.
+fn post_open(from: String, url: String, select: bool) {
+    post_task(ThreadId::UI, Some(&mut OpenFrom::new(from, url, select)));
+}
+
+/// Opens `url` in a new tab of the same session or organization as `from`; when every tab is
+/// taken, in the tab `from` itself.
+fn open_from(from: &str, url: &str, select: bool) {
+    if let Some(id) = free_id(base_of(from)) {
+        if open_tab(&id, url) {
+            tell(json!({ "type": "opened", "tab": id, "select": select }));
+        }
+        return;
+    }
+    let frame = STATE.with(|s| s.borrow().tabs.iter().find(|t| t.id == from).and_then(|t| t.view.browser()).and_then(|b| b.main_frame()));
+    if let Some(frame) = frame {
+        frame.load_url(Some(&CefString::from(url)));
+    }
+}
+
 // ---------- Chromium handlers ----------
 
 wrap_life_span_handler! {
@@ -240,21 +625,11 @@ wrap_life_span_handler! {
             if !as_tab || url.is_empty() {
                 return 0;
             }
-            if !may_open(&url) {
+            if !may_show(&url) {
                 return 1;
             }
-            let frame = browser.as_ref().and_then(|b| b.main_frame());
-            match tab_of_browser(browser).and_then(|from| free_id(base_of(&from))) {
-                Some(id) => {
-                    open_tab(&id, &url);
-                    tell(json!({ "type": "opened", "tab": id, "select": true }));
-                }
-                // Every tab is taken: the page loads in the tab of the link.
-                None => {
-                    if let Some(frame) = frame {
-                        frame.load_url(Some(&CefString::from(url.as_str())));
-                    }
-                }
+            if let Some(from) = tab_of_browser(browser) {
+                open_from(&from, &url, target_disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB);
             }
             1
         }
@@ -277,6 +652,13 @@ wrap_display_handler! {
         fn on_address_change(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, url: Option<&CefString>) {
             if frame.map(|f| f.is_main() != 0).unwrap_or(false) {
                 let url = url.map(|u| u.to_string()).unwrap_or_default();
+                // Google refuses its sign-in in browsers built into apps: the interface says so.
+                let mut browser = browser;
+                if url.starts_with("https://accounts.google.com/v3/signin/rejected") {
+                    if let Some(tab) = tab_of_browser(browser.as_deref_mut()) {
+                        tell(json!({ "type": "google-refused", "tab": tab }));
+                    }
+                }
                 touch(browser, |tab| tab.url = url);
             }
         }
@@ -302,8 +684,9 @@ wrap_load_handler! {
     impl LoadHandler {
         fn on_loading_state_change(&self, browser: Option<&mut Browser>, is_loading: c_int, _can_go_back: c_int, _can_go_forward: c_int) {
             if is_theme_page(browser.as_deref()) {
+                // The page is blank until the extensions page loads in it.
                 if is_loading == 0 {
-                    if let Some(frame) = browser.and_then(|b| b.main_frame()) {
+                    if let Some(frame) = browser.and_then(|b| b.main_frame()).filter(|f| CefString::from(&f.url()).to_string().starts_with("chrome://extensions")) {
                         theme_install(&frame);
                     }
                 }
@@ -346,6 +729,22 @@ wrap_request_handler! {
             let url = request.map(|r| CefString::from(&r.url()).to_string())?;
             is_deck(&url).then(|| Refuse::new(0))
         }
+
+        /// A link opened with a modifier, or a page of Chrome, asks for a new tab: Chrome would open it
+        /// in a window of its own. It opens as a tab of the app. Windows (sign-in pop-ups) stay as they are.
+        fn on_open_urlfrom_tab(&self, browser: Option<&mut Browser>, _frame: Option<&mut Frame>, target_url: Option<&CefString>, target_disposition: WindowOpenDisposition, _user_gesture: c_int) -> c_int {
+            let d = target_disposition;
+            let as_tab = [WindowOpenDisposition::NEW_FOREGROUND_TAB, WindowOpenDisposition::NEW_BACKGROUND_TAB, WindowOpenDisposition::SINGLETON_TAB, WindowOpenDisposition::SWITCH_TO_TAB].contains(&d);
+            let url = target_url.map(|u| u.to_string()).unwrap_or_default();
+            if !as_tab || url.is_empty() {
+                return 0;
+            }
+            let Some(from) = tab_of_browser(browser) else { return 0 };
+            if may_show(&url) {
+                post_open(from, url, d != WindowOpenDisposition::NEW_BACKGROUND_TAB);
+            }
+            1
+        }
     }
 }
 
@@ -371,7 +770,7 @@ wrap_dialog_handler! {
             if !is_theme_page(browser.as_deref()) {
                 return 0;
             }
-            let folder = STATE.with(|s| s.borrow().theme_loading.clone());
+            let folder = STATE.with(|s| s.borrow().theme_loading.as_ref().map(|(_, f)| f.clone()));
             let Some(callback) = callback else { return 0 };
             let mut list = CefStringList::default();
             if let Some(folder) = folder {
@@ -403,6 +802,9 @@ wrap_client! {
         }
         fn dialog_handler(&self) -> Option<DialogHandler> {
             Some(PageDialogs::new(0))
+        }
+        fn command_handler(&self) -> Option<CommandHandler> {
+            Some(PageCommands::new(0))
         }
     }
 }
@@ -466,7 +868,7 @@ wrap_browser_view_delegate! {
                 let Some(id) = from.and_then(|from| free_id(base_of(&from))) else { return 0 };
                 (ROLE_TAB, id)
             };
-            let mut delegate = AttachedWindow::new(RefCell::new(popup_browser_view.cloned()), role, id.clone(), NEXT_WINDOW.fetch_add(1, Ordering::Relaxed));
+            let mut delegate = AttachedWindow::new(RefCell::new(popup_browser_view.cloned()), role, id.clone(), NEXT_WINDOW.fetch_add(1, Ordering::Relaxed), String::new());
             window_create_top_level(Some(&mut delegate));
             if role == ROLE_TAB {
                 tell(json!({ "type": "opened", "tab": id, "select": true }));
@@ -483,6 +885,8 @@ wrap_window_delegate! {
         // The id of the tab, or of the tab that the developer tools inspect.
         tab: String,
         serial: usize,
+        // The address the page loads once its window exists ("" for a window that Chromium fills).
+        url: String,
     }
 
     impl ViewDelegate {
@@ -530,6 +934,11 @@ wrap_window_delegate! {
             }
             view.set_visible(1);
             window.layout();
+            // A page made in the profile of an organization does not load the address it is made with:
+            // it loads it once its browser exists.
+            if !self.url.is_empty() {
+                post_task(ThreadId::UI, Some(&mut LoadStart::new(browser_view.clone(), self.url.clone(), 0)));
+            }
             // The theme page works out of sight: it is never shown.
             if self.role == ROLE_THEME {
                 STATE.with(|s| s.borrow_mut().theme_page = Some((window.clone(), browser_view.clone())));
@@ -678,12 +1087,19 @@ fn exists(id: &str) -> bool {
     STATE.with(|s| s.borrow().tabs.iter().any(|t| t.id == id))
 }
 
-fn open_tab(id: &str, url: &str) {
-    let mut delegate = PageView::new(true);
-    let mut client = PageClient::new(0);
-    let view = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&BrowserSettings::default()), None, None, Some(&mut delegate));
-    let mut window = AttachedWindow::new(RefCell::new(view), ROLE_TAB, id.to_string(), NEXT_WINDOW.fetch_add(1, Ordering::Relaxed));
-    window_create_top_level(Some(&mut window));
+/// Opens the tab `id` in the profile of its organization. False when its organization is not known:
+/// a page never opens in a profile that is not its organization's.
+fn open_tab(id: &str, url: &str) -> bool {
+    let Some(org) = org_of(base_of(id)) else { return false };
+    let (id, url) = (id.to_string(), url.to_string());
+    with_profile(&org, move |context| {
+        let mut delegate = PageView::new(true);
+        let mut client = PageClient::new(0);
+        let view = browser_view_create(Some(&mut client), None, Some(&BrowserSettings::default()), None, Some(context), Some(&mut delegate));
+        let mut window = AttachedWindow::new(RefCell::new(view), ROLE_TAB, id, NEXT_WINDOW.fetch_add(1, Ordering::Relaxed), url);
+        window_create_top_level(Some(&mut window));
+    });
+    true
 }
 
 fn close_tools() {
@@ -765,8 +1181,11 @@ fn on_main(app: &AppHandle, work: impl FnOnce() + Send + 'static) {
 /// over `tools` when they are open. Without a tab or a room, no page is on show. `url` opens the tab
 /// when it has no page yet.
 #[tauri::command]
-pub fn desktop_browser_place(app: AppHandle, tab: Option<String>, room: Option<[f64; 4]>, url: Option<String>, tools: Option<[f64; 4]>) {
+pub fn desktop_browser_place(app: AppHandle, tab: Option<String>, org: Option<String>, room: Option<[f64; 4]>, url: Option<String>, tools: Option<[f64; 4]>) {
     on_main(&app, move || {
+        if let Some(tab) = &tab {
+            note_org(base_of(tab), org.as_deref());
+        }
         let shown = tab.filter(|_| room.is_some());
         let create = STATE.with(|s| {
             let mut state = s.borrow_mut();
@@ -781,7 +1200,9 @@ pub fn desktop_browser_place(app: AppHandle, tab: Option<String>, room: Option<[
             shown.clone().filter(|id| !state.tabs.iter().any(|t| &t.id == id))
         });
         match (create, url) {
-            (Some(id), Some(url)) if may_open(&url) => open_tab(&id, &url),
+            (Some(id), Some(url)) if may_show(&url) => {
+                open_tab(&id, &url);
+            }
             _ => arrange(),
         }
     });
@@ -800,13 +1221,13 @@ pub fn desktop_browser_devtools(app: AppHandle, action: String, tab: String) {
     }
 }
 
-/// The browser takes the theme of the organization on show. `colors` holds the colors of the deck
+/// The browser takes the theme of the organization on show (`org`, whose profile takes the theme). `colors` holds the colors of the deck
 /// ("#rrggbb"): bg, deck, sunken, line, text, muted, accent. The app writes a Chrome theme with them,
 /// in a folder of its own for each set of colors, and Chromium installs it: the toolbar, the address
 /// field, the menus and the new tab page take the colors of the deck. The bar around the toolbar
 /// takes the color of the deck at once.
 #[tauri::command]
-pub fn desktop_browser_theme(app: AppHandle, dark: bool, colors: HashMap<String, String>) {
+pub fn desktop_browser_theme(app: AppHandle, org: Option<String>, dark: bool, colors: HashMap<String, String>) {
     let rgb = |name: &str| -> Option<[u8; 3]> {
         let hex = colors.get(name)?.strip_prefix('#')?;
         let v = u32::from_str_radix(hex, 16).ok().filter(|_| hex.len() == 6)?;
@@ -836,10 +1257,10 @@ pub fn desktop_browser_theme(app: AppHandle, dark: bool, colors: HashMap<String,
     });
     let argb = |c: [u8; 3]| 0xFF00_0000 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32;
     let (bar, accent) = (argb(deck), argb(accent));
-    on_main(&app, move || set_theme(dark, theme, bar, accent));
+    on_main(&app, move || set_theme(org.filter(|o| valid_org(o)), dark, theme, bar, accent));
 }
 
-fn set_theme(dark: bool, theme: Json, bar: u32, accent: u32) {
+fn set_theme(org: Option<String>, dark: bool, theme: Json, bar: u32, accent: u32) {
     // The bar around the toolbar is the window of the tab: it changes at once.
     let windows: Vec<Window> = STATE.with(|s| {
         let mut state = s.borrow_mut();
@@ -852,22 +1273,45 @@ fn set_theme(dark: bool, theme: Json, bar: u32, accent: u32) {
     for window in &windows {
         window.theme_changed();
     }
-    if let Some(context) = request_context_get_global_context() {
-        context.set_chrome_color_scheme(if dark { ColorVariant::DARK } else { ColorVariant::LIGHT }, 0);
-    }
     // A folder per set of colors: Chromium installs a theme it does not know yet, then removes the old one.
-    let Some(root) = DATA_DIR.get().map(|d| d.join("browser-theme")) else { return };
+    let Some(org) = org else { return };
+    let Some(root) = theme_root(&org) else { return };
     let body = serde_json::to_string_pretty(&theme).unwrap_or_default();
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     std::hash::Hash::hash(&body, &mut hasher);
     let folder = root.join(format!("{:016x}", std::hash::Hasher::finish(&hasher)));
+    if !folder.join("manifest.json").is_file() && std::fs::create_dir_all(&folder).and_then(|_| std::fs::write(folder.join("manifest.json"), body)).is_err() {
+        return;
+    }
+    // The profile takes it now if it is open, or when it opens.
+    let context = STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        state.themes.insert(org.clone(), (folder.clone(), dark));
+        state.profiles.get(&org).and_then(|p| p.context.clone())
+    });
+    if let Some(context) = context {
+        apply_theme(&org, &context, folder, dark);
+    }
+}
+
+/// The folder of the themes of an organization.
+fn theme_root(org: &str) -> Option<PathBuf> {
+    DATA_DIR.get().map(|d| d.join("browser-theme").join(format!("org-{org}")))
+}
+
+/// The profile of `org` takes the theme in `folder`: the light or dark mode at once, the colors
+/// through the hidden extensions page when the profile does not have them yet.
+fn apply_theme(org: &str, context: &RequestContext, folder: PathBuf, dark: bool) {
+    context.set_chrome_color_scheme(if dark { ColorVariant::DARK } else { ColorVariant::LIGHT }, 0);
+    let Some(root) = theme_root(org) else { return };
     if std::fs::read_to_string(root.join("current")).ok().as_deref() == Some(&*folder.to_string_lossy()) {
         return;
     }
-    if std::fs::create_dir_all(&folder).and_then(|_| std::fs::write(folder.join("manifest.json"), body)).is_err() {
-        return;
-    }
-    STATE.with(|s| s.borrow_mut().theme_next = Some(folder));
+    STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        state.theme_queue.retain(|(o, _)| o != org);
+        state.theme_queue.push((org.to_string(), folder));
+    });
     theme_next();
 }
 
@@ -914,18 +1358,22 @@ fn theme_next() {
         if state.theme_page.is_some() || state.theme_loading.is_some() {
             return None;
         }
-        let next = state.theme_next.take()?;
+        if state.theme_queue.is_empty() {
+            return None;
+        }
+        let next = state.theme_queue.remove(0);
         state.theme_loading = Some(next.clone());
         Some(next)
     });
-    if next.is_none() {
-        return;
-    }
-    let mut delegate = PageView::new(false);
-    let mut client = PageClient::new(0);
-    let view = browser_view_create(Some(&mut client), Some(&CefString::from("chrome://extensions")), Some(&BrowserSettings::default()), None, None, Some(&mut delegate));
-    let mut window = AttachedWindow::new(RefCell::new(view), ROLE_THEME, String::new(), NEXT_WINDOW.fetch_add(1, Ordering::Relaxed));
-    window_create_top_level(Some(&mut window));
+    let Some((org, _)) = next else { return };
+    // The theme goes to the profile that runs the page: the one of the organization.
+    with_profile(&org, |context| {
+        let mut delegate = PageView::new(false);
+        let mut client = PageClient::new(0);
+        let view = browser_view_create(Some(&mut client), None, Some(&BrowserSettings::default()), None, Some(context), Some(&mut delegate));
+        let mut window = AttachedWindow::new(RefCell::new(view), ROLE_THEME, String::new(), NEXT_WINDOW.fetch_add(1, Ordering::Relaxed), "chrome://extensions/".to_string());
+        window_create_top_level(Some(&mut window));
+    });
 }
 
 /// The extensions page is ready: it installs the theme (the folder comes from `PageDialogs`).
@@ -938,19 +1386,24 @@ fn theme_install(frame: &Frame) {
     frame.execute_java_script(Some(&CefString::from(code.as_str())), Some(&CefString::from("chrome://extensions/")), 0);
 }
 
-/// The theme is installed: the page closes, the old folders go, and the next theme (if the colors
-/// changed meanwhile) comes.
+/// The theme is installed: the page closes, the old folders of the organization go, and the next
+/// theme (if the colors changed meanwhile, or for another organization) comes.
 fn theme_done() {
-    let (page, folder) = STATE.with(|s| {
+    let (page, loading) = STATE.with(|s| {
         let mut state = s.borrow_mut();
         (state.theme_page.as_ref().map(|(w, _)| w.clone()), state.theme_loading.take())
     });
-    if let (Some(folder), Some(root)) = (folder, DATA_DIR.get().map(|d| d.join("browser-theme"))) {
+    if let Some((org, folder, root)) = loading.and_then(|(org, folder)| { let root = theme_root(&org)?; Some((org, folder, root)) }) {
         let _ = std::fs::write(root.join("current"), folder.to_string_lossy().as_bytes());
+        // The colors may have changed meanwhile: the folders still to install stay.
+        let keep: Vec<PathBuf> = STATE.with(|s| {
+            let state = s.borrow();
+            state.theme_queue.iter().filter(|(o, _)| *o == org).map(|(_, f)| f.clone()).chain(state.themes.get(&org).map(|(f, _)| f.clone())).collect()
+        });
         if let Ok(entries) = std::fs::read_dir(&root) {
             for entry in entries.flatten() {
                 let path = entry.path();
-                if path.is_dir() && path != folder {
+                if path.is_dir() && path != folder && !keep.contains(&path) {
                     let _ = std::fs::remove_dir_all(path);
                 }
             }
@@ -987,9 +1440,12 @@ fn serve(request: Json, out: Sender<String>) {
             if tab.is_empty() {
                 return answer(json!({ "ok": false, "error": "no tab" }));
             }
+            note_org(base_of(&tab), request["org"].as_str());
             if !exists(&tab) {
                 let url = request["url"].as_str().filter(|u| may_open(u)).unwrap_or("about:blank").to_string();
-                open_tab(&tab, &url);
+                if !open_tab(&tab, &url) {
+                    return answer(json!({ "ok": false, "error": "The organization of this session is not known." }));
+                }
                 tell(json!({ "type": "opened", "tab": tab, "select": false }));
             }
             answer(json!({ "ok": true }));
@@ -1000,6 +1456,15 @@ fn serve(request: Json, out: Sender<String>) {
             } else {
                 close(&tab);
             }
+            answer(json!({ "ok": true }));
+        }
+        // The organizations that exist: the profiles of the others are deleted. Never with an empty list.
+        Some("profiles") => {
+            let keep: Vec<String> = request["keep"].as_array().map(|a| a.iter().filter_map(|v| v.as_str()).filter(|o| valid_org(o)).map(String::from).collect()).unwrap_or_default();
+            if keep.is_empty() {
+                return answer(json!({ "ok": false, "error": "no organization" }));
+            }
+            keep_profiles(&keep);
             answer(json!({ "ok": true }));
         }
         // The page paints while the server takes a picture of it, even when it is not on show.
@@ -1088,13 +1553,14 @@ chrome.tabs.onCreated.addListener(async tab => {{
     let url = tab.pendingUrl || tab.url || '';
     if (!url) {{ await new Promise(r => setTimeout(r, 150)); const t = await chrome.tabs.get(tab.id); url = t.pendingUrl || t.url || ''; }}
     await chrome.tabs.remove(tab.id);
-    if (/^(https?|chrome-extension):/.test(url)) fetch('http://127.0.0.1:{port}/open/{secret}?u=' + encodeURIComponent(url), {{ mode: 'no-cors' }});
+    if (/^(https?|chrome-extension):|^chrome:\/\/(extensions|settings|history|downloads|bookmarks|password-manager)\b/.test(url)) fetch('http://127.0.0.1:{port}/open/{secret}?u=' + encodeURIComponent(url), {{ mode: 'no-cors' }});
   }} catch (e) {{ console.warn('Marcel Deck', e); }}
 }});
 "#
     );
     std::fs::write(dir.join("manifest.json"), manifest.to_string()).ok()?;
     std::fs::write(dir.join("bridge.js"), script).ok()?;
+    BRIDGE_PORT.store(port, Ordering::Relaxed);
     *BRIDGE.lock().unwrap() = Some((listener, secret));
     Some(dir)
 }
@@ -1124,23 +1590,45 @@ fn start_bridge(handle: &AppHandle) {
     let prefix = format!("/open/{secret}?u=");
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
+            // The request line, then the headers: the profile names its organization (OrgProfile).
+            // A connection that stops half way does not hold the bridge.
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+            let mut reader = BufReader::new(&stream);
             let mut line = String::new();
-            let _ = BufReader::new(&stream).read_line(&mut line);
+            let _ = reader.read_line(&mut line);
+            let mut org = None;
+            for _ in 0..64 {
+                let mut header = String::new();
+                if reader.read_line(&mut header).unwrap_or(0) == 0 || header.trim().is_empty() {
+                    break;
+                }
+                if let Some((name, value)) = header.split_once(':') {
+                    if name.trim().eq_ignore_ascii_case(ORG_HEADER) {
+                        org = Some(value.trim().to_string()).filter(|o| valid_org(o));
+                    }
+                }
+            }
             let _ = (&stream).write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
             let Some(encoded) = line.split_whitespace().nth(1).and_then(|path| path.strip_prefix(prefix.as_str())) else { continue };
             let url = percent_decode(encoded);
-            if !may_open(&url) || url == "about:blank" {
+            if !may_show(&url) || url == "about:blank" {
                 continue;
             }
             let _ = handle.run_on_main_thread(move || {
-                // The page joins the tabs of the browser that was last on show.
-                let base = STATE.with(|s| base_of(&s.borrow().last).to_string());
+                // The page joins the tabs that were last on show, when they belong to its organization;
+                // otherwise the tabs of its organization.
+                let last = STATE.with(|s| base_of(&s.borrow().last).to_string());
+                let base = match org {
+                    Some(org) if org_of(&last).as_deref() != Some(org.as_str()) => format!("org:{org}"),
+                    _ => last,
+                };
                 if base.is_empty() {
                     return;
                 }
                 if let Some(id) = free_id(&base) {
-                    open_tab(&id, &url);
-                    tell(json!({ "type": "opened", "tab": id, "select": true }));
+                    if open_tab(&id, &url) {
+                        tell(json!({ "type": "opened", "tab": id, "select": true }));
+                    }
                 }
             });
         }
@@ -1167,6 +1655,18 @@ pub fn socket() -> Option<&'static Path> {
 pub fn setup(handle: &AppHandle, data_dir: &Path, log: impl Fn(&str)) {
     let _ = HANDLE.set(handle.clone());
     let _ = DATA_DIR.set(data_dir.to_path_buf());
+    let _ = PROFILES.set(crate::chromium_root(data_dir));
+    // Before 0.6.1 every tab shared one profile, and its themes sat at the top of this folder.
+    if let Ok(entries) = std::fs::read_dir(data_dir.join("browser-theme")) {
+        for path in entries.flatten().map(|e| e.path()) {
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if path.is_dir() && !name.starts_with("org-") {
+                let _ = std::fs::remove_dir_all(&path);
+            } else if name == "current" {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
     // Events for the interface leave from a thread of their own (see the top of this file).
     let (tx, rx) = channel::<String>();
     let _ = TO_PAGE.set(Mutex::new(tx));

@@ -830,4 +830,5 @@ export default {
   "Nouvel onglet": "New tab",
   "Fermer cet onglet : sa page se ferme": "Close this tab: its page closes",
   "Ouvrir le navigateur de l'organisation": "Open the organization's browser",
+  "Google refuse la connexion dans les navigateurs intégrés aux applications. Connectez-vous à ce site avec une autre méthode, ou ouvrez-le dans votre navigateur.": "Google refuses sign-in in browsers built into apps. Sign in to this site another way, or open it in your browser.",
 };

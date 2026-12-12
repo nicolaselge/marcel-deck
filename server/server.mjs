@@ -8,7 +8,7 @@ import { WebSocketServer } from 'ws';
 import { createServer } from 'node:http';
 import { query, listSessions, getSessionMessages, createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { setDeckPort, browserAvailable, browserTool, browserToolTab, browserRefLabel, closeBrowserTabs } from './browser.mjs';
+import { setDeckPort, browserAvailable, browserTool, browserToolTab, browserRefLabel, closeBrowserTabs, keepBrowserProfiles } from './browser.mjs';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -374,7 +374,7 @@ function deckTools(s) {
   // The built-in browser: tabs of its own for this session, in the app window. The user sees the same pages and uses them directly.
   const run = async (name, a) => {
     try {
-      const r = await browserTool(s.id, name, a);
+      const r = await browserTool(s.id, name, a, s.orgId);
       if (name !== 'tabs') broadcast({ type: 'browser.used', sessionId: s.id, tab: browserToolTab(s.id) });
       return r.image ? { content: [{ type: 'image', data: r.image, mimeType: 'image/jpeg' }] } : toolText(r.text);
     } catch (e) { return { content: [{ type: 'text', text: e.message }], isError: true }; }
@@ -699,6 +699,8 @@ app.delete('/api/orgs/:id', wrap(async (req, res) => {
   if (n) { saveSessions(); pushSessions(); }
   store.orgs = store.orgs.filter(x => x !== o); saveSettings(); pushOrgs();
   await closeBrowserTabs('org:' + o.id);
+  // Its sign-ins, cookies and history in the built-in browser go with it.
+  await keepBrowserProfiles(store.orgs.map(x => x.id));
   killTerminalsWhere(id => id === 'org:' + o.id || id.startsWith('org:' + o.id + ':') || id.startsWith('org:' + o.id + '~'));
   closeWatch('org:' + o.id);
   res.json({ ok: true });
@@ -1190,4 +1192,6 @@ server.listen(PORT, HOST, () => {
   console.log(`Marcel Deck  →  http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   console.log(`Projects     →  ${WORKSPACE}`);
   console.log(`Organizations →  ${store.orgs.map(o => `${o.name} (${o.auth === 'api' ? 'API key' : 'Claude account'})`).join(', ')}  [${RUNTIME}]`);
+  // Browser profiles of organizations deleted while the app could not delete them go now.
+  keepBrowserProfiles(store.orgs.map(o => o.id));
 });

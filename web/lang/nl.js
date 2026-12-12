@@ -830,4 +830,5 @@ export default {
   "Nouvel onglet": "Nieuw tabblad",
   "Fermer cet onglet : sa page se ferme": "Dit tabblad sluiten: de pagina sluit",
   "Ouvrir le navigateur de l'organisation": "Browser van de organisatie openen",
+  "Google refuse la connexion dans les navigateurs intégrés aux applications. Connectez-vous à ce site avec une autre méthode, ou ouvrez-le dans votre navigateur.": "Google weigert aanmelden in browsers die in apps zijn ingebouwd. Meld je op een andere manier aan bij deze site, of open hem in je browser.",
 };

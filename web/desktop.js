@@ -66,14 +66,15 @@
   // The app tells their life with 'marcel:browser' events (see desktop/src-tauri/src/browser.rs).
   const quiet = (cmd, args) => { invoke(cmd, args).catch(e => console.warn('Marcel Deck:', e)); };
   window.__MARCEL_BROWSER__ = {
-    /** Shows the tab `tab` over `room` ([x, y, width, height], CSS pixels) and its developer tools over `tools`; `url` opens it when it has no page. No tab: no page on show. */
-    place: (tab, room, url, tools) => quiet('desktop_browser_place', { tab: tab || null, room: room || null, url: url || null, tools: tools || null }),
+    /** Shows the tab `tab` over `room` ([x, y, width, height], CSS pixels) and its developer tools over `tools`; `url` opens it when it has no page.
+     *  `org`: the organization of the tab, whose Chromium profile it uses. No tab: no page on show. */
+    place: (tab, room, url, tools, org) => quiet('desktop_browser_place', { tab: tab || null, org: org || null, room: room || null, url: url || null, tools: tools || null }),
     close: tab => quiet('desktop_browser_close', { tab }),
     /** Developer tools of a tab: 'open' or 'close'. Their room comes with `place` (`tools`). */
     devtools: (action, tab) => quiet('desktop_browser_devtools', { action, tab: tab || null }),
     tabs: () => quiet('desktop_browser_tabs'),
-    /** The theme of the browser: `dark` mode and the colors of the organization ({ deck: "#rrggbb", … }). */
-    theme: (dark, colors) => quiet('desktop_browser_theme', { dark: !!dark, colors: colors || {} }),
+    /** The theme of the browser: `dark` mode and the colors of the organization `org` ({ deck: "#rrggbb", … }); its profile takes them. */
+    theme: (dark, colors, org) => quiet('desktop_browser_theme', { org: org || null, dark: !!dark, colors: colors || {} }),
   };
 
   // ---------- Projects folder: the system's folder chooser ----------

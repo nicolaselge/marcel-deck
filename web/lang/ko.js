@@ -830,4 +830,5 @@ export default {
   "Nouvel onglet": "새 탭",
   "Fermer cet onglet : sa page se ferme": "이 탭 닫기: 페이지가 닫힙니다",
   "Ouvrir le navigateur de l'organisation": "조직의 브라우저 열기",
+  "Google refuse la connexion dans les navigateurs intégrés aux applications. Connectez-vous à ce site avec une autre méthode, ou ouvrez-le dans votre navigateur.": "Google은 앱에 내장된 브라우저에서의 로그인을 거부합니다. 다른 방법으로 이 사이트에 로그인하거나 사용 중인 브라우저에서 여세요.",
 };

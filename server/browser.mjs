@@ -100,9 +100,10 @@ async function evaluate(tab, expression, ms = ACTION_MS) {
   return r.result?.value;
 }
 
-/** The tab exists and its page answers. A new tab needs a moment before it takes commands. */
-async function ready(tab) {
-  await ask({ op: 'open', tab });
+/** The tab exists and its page answers. A new tab needs a moment before it takes commands.
+ *  `org`: the organization of the session, whose Chromium profile holds the tab. */
+async function ready(tab, org) {
+  await ask({ op: 'open', tab, org });
   for (const end = Date.now() + 8000; ;) {
     try { await cdp(tab, 'Runtime.evaluate', { expression: '1' }, 3000); return; }
     catch (e) {
@@ -217,8 +218,8 @@ export function browserRefLabel(tabId, ref) {
   return line.startsWith(`[${ref}] `) ? line.slice(`[${ref}] `.length) : '';
 }
 
-/** Runs one tool for the session `sessionId`. Returns { text } or { image } (base64 JPEG); throws an Error with a short message. */
-export async function browserTool(sessionId, name, a = {}) {
+/** Runs one tool for the session `sessionId` of the organization `orgId`. Returns { text } or { image } (base64 JPEG); throws an Error with a short message. */
+export async function browserTool(sessionId, name, a = {}, orgId = '') {
   try {
     if (!SOCKET) fail('The built-in browser is not available here: it is part of the Marcel Deck app.');
     if (name === 'tabs') {
@@ -233,14 +234,14 @@ export async function browserTool(sessionId, name, a = {}) {
     const tab = tid(sessionId, toolTab.get(sessionId) || 1);
     if (name === 'navigate') {
       const url = cleanUrl(a.url);
-      await ready(tab);
+      await ready(tab, orgId);
       const from = await evaluate(tab, 'location.href').catch(() => '');
       const r = await cdp(tab, 'Page.navigate', { url }, NAV_MS);
       if (r?.errorText && r.errorText !== 'net::ERR_ABORTED') fail(`The page did not load: ${r.errorText}`);
       await settle(tab, from === url ? '' : from);
       return { text: await snapshot(tab) };
     }
-    await ready(tab);
+    await ready(tab, orgId);
     if (name === 'use_tab' || name === 'snapshot') return { text: await snapshot(tab) };
     if (name === 'screenshot') {
       // A page that is not on show does not paint: the app lets it paint, unseen, for the time of the picture.
@@ -296,6 +297,11 @@ export async function browserTool(sessionId, name, a = {}) {
 }
 /** The number of the tab that Claude's tools use in a session. */
 export const browserToolTab = sessionId => toolTab.get(sessionId) || 1;
+
+/** The organizations that exist (their ids): the app deletes the Chromium profiles of the others. */
+export async function keepBrowserProfiles(orgIds) {
+  if (SOCKET && orgIds.length) await ask({ op: 'profiles', keep: orgIds }).catch(() => {});
+}
 
 /** Closes every tab of a session, or of an organization ("org:<org>"): it was deleted. */
 export async function closeBrowserTabs(base) {

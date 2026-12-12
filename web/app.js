@@ -3033,7 +3033,7 @@ async function boot() {
   await wait(Math.max(0, 1000 - (performance.now() - started)));
   adoptSessions();
   // After the first list of sessions: the app then tells which browser tabs still exist, and each finds its session.
-  initBrowser({ h, esc, ico, state, toast, saveUi, noteUsed: browserUsed, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closeFolderTerminal(); closePopover(); } });
+  initBrowser({ h, esc, ico, state, toast, saveUi, orgId: () => activeOrg()?.id, noteUsed: browserUsed, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closeFolderTerminal(); closePopover(); } });
   renderOrgSwitch(); renderTop(); renderRail();
   // The browser buttons wait for the app to say it holds the browser (macOS).
   window.__MARCEL_DESKTOP__?.ready?.then(() => { if (hasBrowser()) renderRail(); });

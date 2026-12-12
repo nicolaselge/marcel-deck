@@ -830,4 +830,5 @@ export default {
   "Nouvel onglet": "Nova aba",
   "Fermer cet onglet : sa page se ferme": "Fechar esta aba: a página dela fecha",
   "Ouvrir le navigateur de l'organisation": "Abrir o navegador da organização",
+  "Google refuse la connexion dans les navigateurs intégrés aux applications. Connectez-vous à ce site avec une autre méthode, ou ouvrez-le dans votre navigateur.": "O Google recusa o login em navegadores integrados a aplicativos. Entre neste site de outra forma ou abra-o no seu navegador.",
 };
