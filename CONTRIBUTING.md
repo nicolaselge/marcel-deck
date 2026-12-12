@@ -4,7 +4,7 @@ Thank you for your help. This page tells you how to run the project, what the ru
 
 ## Run the deck for development
 
-You need Node.js 22 or newer, git and Claude Code.
+You need Node.js 22 or newer, git and Claude Code. The server runs alone, without the desktop app, and you open the interface in a browser. This is for development only: to use the deck, install the desktop app.
 
 ```bash
 cd server
@@ -13,9 +13,14 @@ cd ..
 WORKSPACE=~/code DATA_DIR=./test-data PORT=3739 node server/server.mjs
 ```
 
+Then open http://localhost:3739.
+
 - `WORKSPACE` is the folder that holds your projects.
 - `DATA_DIR` keeps the test data apart from your real deck (`~/.marcel-deck`).
+- `ALLOWED_HOSTS` lists more host names the server answers to, separated by commas. Without it the server answers to `localhost`, `127.0.0.1` and `[::1]` only.
 - The interface in `web/` has no build step. Reload the page to see a change.
+
+To build the desktop app you also need Rust 1.95 or newer, CMake, Ninja and the Tauri system dependencies; the first build downloads about 1 GB for Chromium. See [desktop/README.md](desktop/README.md).
 
 ## Rules of the code
 
@@ -77,4 +82,4 @@ A push to `main` publishes the site with GitHub Pages (`.github/workflows/pages.
 
 ## Report a bug
 
-Open an issue with your system, the mode (Docker or native), the steps and what you expected. Remove tokens, keys and private paths from logs before you paste them.
+Open an issue with your system, the version of the app, the steps and what you expected. Remove tokens, keys and private paths from logs before you paste them.

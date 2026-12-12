@@ -110,7 +110,7 @@ function keys(combo, names) {
 
 // Inline text: `code`, **bold**, [[keys]] and {repo}-style values from site.config.json.
 function inline(text, c) {
-  return esc(String(text).replace(/\{(repo|image)\}/g, (m, k) => cfg[k]))
+  return esc(String(text).replace(/\{repo\}/g, cfg.repo))
     .replace(/`([^`]+)`/g, (m, x) => `<code>${x}</code>`)
     .replace(/\*\*([^*]+)\*\*/g, (m, x) => `<strong>${x}</strong>`)
     .replace(/\[\[([^\]]+)\]\]/g, (m, x) => keys(x, c.site.keys));
@@ -118,7 +118,7 @@ function inline(text, c) {
 
 // ---------- Blocks of a documentation page ----------
 function codeBlock(code, c) {
-  const text = String(code).replace(/\{(repo|image)\}/g, (m, k) => cfg[k]);
+  const text = String(code).replace(/\{repo\}/g, cfg.repo);
   return `<div class="code"><pre tabindex="0"><code>${esc(text)}</code></pre><button type="button" class="copy" data-copy="${esc(text)}" data-done="${esc(c.site.copied)}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg><span>${esc(c.site.copy)}</span></button></div>`;
 }
 const shot = (name, alt, lang, eager = false) =>
@@ -256,7 +256,6 @@ function home(c, lang) {
   <p>${inline(h.download.text, c)}</p>
   ${downloads(c)}
   <a class="more" href="install.html#desktop"><span>${esc(h.download.guide)}</span>${ICON.arrow}</a>
-  <p class="dl-other">${inline(h.download.other, c)} <a href="install.html#docker">${esc(h.download.docker)}</a> <a href="install.html#native">${esc(h.download.native)}</a></p>
 </section>
 <section class="states">
   <h2>${inline(h.states.title, c)}</h2>

@@ -273,6 +273,9 @@ const LIMITS = { available: true, kind: 'account', plan: 'max', extra: null, at:
 ] };
 const inject = lang => `(() => {
   try { localStorage.clear(); localStorage.setItem('deck.lang', ${JSON.stringify(lang)}); } catch (e) {}
+  // The look of the macOS app: the interface thinks the app holds the built-in browser, so its buttons show.
+  // No page opens: without the app's side (__MARCEL_BROWSER__) the browser view does nothing.
+  window.__MARCEL_DESKTOP__ = { version: '', os: 'macos', schemes: [], browser: true, ready: Promise.resolve() };
   const LIVE = ${JSON.stringify(LIVE)}, LIMITS = ${JSON.stringify(LIMITS)};
   const fixSessions = list => list.map(s => LIVE[s.id] ? { ...s, ...LIVE[s.id] } : s);
   const fixMsg = raw => { try { const m = JSON.parse(raw); if (m.type === 'sessions') { m.sessions = fixSessions(m.sessions); return JSON.stringify(m); } } catch (e) {} return raw; };

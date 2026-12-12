@@ -194,8 +194,6 @@ html[data-os='mac'] .k-pc, html:not([data-os='mac']) .k-mac { display: none; }
 [data-dl=mac] .dl-card:not([data-dl=mac]) .btn.accent::after, [data-dl=win] .dl-card:not([data-dl=win]) .btn.accent::after, [data-dl=linux] .dl-card:not([data-dl=linux]) .btn.accent::after { content: none; }
 .dl-meta { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: center; margin: 0; color: var(--muted); font-size: .92rem; }
 .dl-meta a { display: inline-flex; align-items: center; min-height: 2.75rem; }
-.dl-other { margin: 0; padding-top: 1.1rem; border-top: 1px solid var(--line); color: var(--muted); display: flex; flex-wrap: wrap; gap: .15rem 1.25rem; align-items: center; }
-.dl-other a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .more, .next span { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; }
 .more { justify-self: start; text-decoration: none; min-height: 2.75rem; }
 .more svg, .next svg { transition: transform .15s; }
