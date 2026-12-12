@@ -4,7 +4,7 @@ name = "marcel-deck"
 version = "0.0.0"
 description = "Marcel Deck desktop app"
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.95"
 license = "MIT"
 publish = false
 
@@ -13,16 +13,18 @@ name = "marcel_deck_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "3.0.0-alpha", features = [] }
 
 [dependencies]
-tauri = { version = "2.13", features = ["tray-icon", "image-png"] }
-tauri-plugin-single-instance = "2"
-tauri-plugin-notification = "2"
-tauri-plugin-opener = "2"
-tauri-plugin-dialog = "2"
+tauri = { version = "3.0.0-alpha", features = ["tray-icon", "image-png"] }
+# The web engine: Chromium (CEF), for the interface and for the built-in browser.
+tauri-runtime-cef = { version = "3.0.0-alpha" }
+tauri-plugin-single-instance = "3.0.0-alpha"
+tauri-plugin-notification = "3.0.0-alpha"
+tauri-plugin-opener = "3.0.0-alpha"
+tauri-plugin-dialog = "3.0.0-alpha"
 # Off by default: the updater needs a signing key pair (see desktop/README.md).
-tauri-plugin-updater = { version = "2", optional = true }
+tauri-plugin-updater = { version = "3.0.0-alpha", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sys-locale = "0.3"
@@ -32,6 +34,12 @@ libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+# The built-in browser drives Chromium's own windows (browser.rs). The version is the one tauri-runtime-cef pins.
+[target.'cfg(target_os = "macos")'.dependencies]
+cef = "=154.5.0"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSGeometry"] }
 
 [features]
 updater = ["dep:tauri-plugin-updater"]

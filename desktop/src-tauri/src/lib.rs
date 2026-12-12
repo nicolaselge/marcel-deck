@@ -1,10 +1,14 @@
 //! Marcel Deck desktop app.
 //!
-//! This side only launches, shows and stops: it starts the same Node.js server as the Docker and
-//! native modes (server/server.mjs), shows its interface in a window, keeps a tray icon while the
-//! window is closed, and stops the server with every Claude Code process when the app quits.
+//! This side launches, shows and stops: it starts the Node.js server (server/server.mjs), shows
+//! its interface in a window, keeps a tray icon while the window is closed, and stops the server
+//! with every Claude Code process when the app quits. On macOS it also holds the pages of the
+//! built-in browser (browser.rs).
 
+#[cfg(target_os = "macos")]
+mod browser;
 mod i18n;
+mod instance;
 mod server;
 
 use std::{
@@ -112,7 +116,7 @@ fn plain(path: PathBuf) -> PathBuf {
     path
 }
 
-/// The data folder: the same as the native mode, so sessions and settings are shared.
+/// The data folder: the same as a server started from the source code, so sessions and settings are shared.
 /// `MARCEL_DECK_DATA_DIR` chooses another one (tests, a second profile).
 fn data_dir(home: &Path) -> PathBuf {
     if let Some(dir) = std::env::var_os("MARCEL_DECK_DATA_DIR").filter(|v| !v.is_empty()) {
@@ -165,6 +169,11 @@ fn server_env(app: &AppHandle, paths: &Paths) -> HashMap<OsString, OsString> {
     env.insert("DECK_RUNTIME".into(), "desktop".into());
     env.insert("DATA_DIR".into(), deck.data_dir.clone().into());
     env.insert("PUBLIC_DIR".into(), paths.web.clone().into());
+    // The built-in browser lives in this process: the server reaches its pages through this socket.
+    #[cfg(target_os = "macos")]
+    if let Some(socket) = browser::socket() {
+        env.insert("DECK_BROWSER_SOCKET".into(), socket.into());
+    }
     // Default projects folder of a first start. Later the folder of each organization is in the settings.
     if env.get(&OsString::from("WORKSPACE")).map(|v| v.is_empty()).unwrap_or(true) {
         let docs = app.path().document_dir().or_else(|_| app.path().home_dir()).unwrap_or_else(|_| PathBuf::from("."));
@@ -257,6 +266,8 @@ fn supervise(app: &AppHandle) {
                 ready = true;
                 deck.log.line(&format!("server ready on port {port}"));
                 *deck.ports.lock().unwrap() = vec![port];
+                #[cfg(target_os = "macos")]
+                browser::set_deck_port(port);
                 deck.set_phase(Phase::Ready { port });
                 if let Some(w) = main_window(app) {
                     let _ = w.navigate(local_url(port));
@@ -328,7 +339,7 @@ fn app_quit(app: AppHandle) {
 fn desktop_hello(app: AppHandle, deck: State<Deck>) -> serde_json::Value {
     deck.log.line("interface connected");
     let schemes: Vec<String> = OPEN_SCHEMES.iter().map(|s| s.to_string()).chain(deck.extra_schemes.lock().unwrap().iter().cloned()).collect();
-    serde_json::json!({ "version": app.package_info().version.to_string(), "os": std::env::consts::OS, "schemes": schemes })
+    serde_json::json!({ "version": app.package_info().version.to_string(), "os": std::env::consts::OS, "schemes": schemes, "browser": cfg!(target_os = "macos") })
 }
 
 /// Shows a system notification, but only when the user does not look at the deck: the window is
@@ -431,6 +442,10 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
             }
             return;
         }
+        #[cfg(target_os = "macos")]
+        if let WindowEvent::Resized(_) = event {
+            let _ = handle.run_on_main_thread(browser::arrange);
+        }
         if let WindowEvent::CloseRequested { api, .. } = event {
             if handle.state::<Deck>().has_tray.load(Ordering::SeqCst) {
                 api.prevent_close();
@@ -471,7 +486,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         });
     // macOS: a black "template" image that the menu bar colours. Elsewhere: the app icon.
     if cfg!(target_os = "macos") {
-        tray = tray.icon_templated(tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))?);
+        tray = tray.icon(tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))?).icon_as_template(true);
     } else if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
@@ -646,7 +661,31 @@ mod updater {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    let data = data_dir(&home);
+    // Chromium locks its profile before any plugin runs, so the single-instance plugin comes too
+    // late: a second launch asks the first one to show its window, here, before Chromium starts.
+    if !instance::claim(&data) {
+        return;
+    }
+    // The web engine. Its profile (cookies, extensions, history of the built-in browser) lives in
+    // the data folder; a development build has its own, because it encrypts cookies with another key.
+    let profile = data.join(if cfg!(debug_assertions) { "chromium-dev" } else { "chromium" });
+    #[allow(unused_mut)]
+    let mut cef = tauri_runtime_cef::Cef::default().root_cache_path(profile);
+    // The built-in browser loads unpacked extensions: its own helper, which turns the pages that
+    // ask for a window into tabs, and the ones the user put in the "extensions" folder.
+    #[cfg(target_os = "macos")]
+    {
+        let mut extensions = browser::user_extensions(&data);
+        extensions.extend(browser::prepare_bridge(&data));
+        if !extensions.is_empty() {
+            let list = extensions.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>().join(",");
+            cef = cef.disable_features(["DisableLoadExtensionCommandLineSwitch"]).command_line_arg("load-extension", Some(list));
+        }
+    }
     let mut builder = tauri::Builder::default()
+        .runtime(cef)
         // First plugin: a second launch only shows the window of the first one.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
         .plugin(tauri_plugin_notification::init())
@@ -669,7 +708,17 @@ pub fn run() {
             desktop_pick_files,
             desktop_update_check,
             desktop_update_install,
-            desktop_update_status
+            desktop_update_status,
+            #[cfg(target_os = "macos")]
+            browser::desktop_browser_place,
+            #[cfg(target_os = "macos")]
+            browser::desktop_browser_close,
+            #[cfg(target_os = "macos")]
+            browser::desktop_browser_devtools,
+            #[cfg(target_os = "macos")]
+            browser::desktop_browser_tabs,
+            #[cfg(target_os = "macos")]
+            browser::desktop_browser_theme
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -689,13 +738,16 @@ pub fn run() {
                 extra_schemes: Mutex::new(Vec::new()),
                 log: log.clone(),
                 tail: Arc::new(Mutex::new(VecDeque::new())),
-                data_dir,
+                data_dir: data_dir.clone(),
             });
             match build_tray(&handle) {
                 Ok(()) => app.state::<Deck>().has_tray.store(true, Ordering::SeqCst),
                 Err(e) => log.line(&format!("no tray icon: {e}")),
             }
             build_window(&handle)?;
+            instance::ready(&handle, show_window);
+            #[cfg(target_os = "macos")]
+            browser::setup(&handle, &data_dir, |line| log.line(line));
             launch(&handle);
             Ok(())
         });
@@ -710,7 +762,10 @@ pub fn run() {
                 api.prevent_exit();
             }
         }
-        RunEvent::Exit => app.state::<Deck>().stop_server(),
+        RunEvent::Exit => {
+            app.state::<Deck>().stop_server();
+            instance::release();
+        }
         _ => {}
     });
 }

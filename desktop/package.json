@@ -1,7 +1,7 @@
 {
   "name": "marcel-deck-desktop",
   "private": true,
-  "description": "Desktop app (Tauri 2) around the Marcel Deck server",
+  "description": "Desktop app (Tauri 3, Chromium runtime) around the Marcel Deck server",
   "type": "module",
   "scripts": {
     "prepare:bundle": "node scripts/prepare.mjs",
@@ -12,6 +12,6 @@
     "tauri": "tauri"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.13.0"
+    "@tauri-apps/cli": "3.0.0-alpha.6"
   }
 }

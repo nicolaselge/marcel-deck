@@ -1,4 +1,4 @@
-// UI audit for Marcel Deck (development only, not shipped in the Docker image).
+// UI audit for Marcel Deck (development only, not shipped in the app).
 // In the browser console:  (await import('/dev/ui-audit.js')).audit()
 // It reports: text cut off, elements that leave their container, siblings that overlap,
 // and floating layers (dialogs, menus, tooltips, toasts) that leave the viewport.

@@ -8,7 +8,7 @@ import { WebSocketServer } from 'ws';
 import { createServer } from 'node:http';
 import { query, listSessions, getSessionMessages, createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { initBrowser, setDeckPort, browserAvailable, browserMessage, browserDetach, browserTool, browserToolTab, browserRefLabel, closeBrowserTab, closeBrowsers, removeBrowserProfile } from './browser.mjs';
+import { setDeckPort, browserAvailable, browserTool, browserToolTab, browserRefLabel, closeBrowserTabs } from './browser.mjs';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -29,7 +29,6 @@ const WORKSPACE = path.resolve(process.env.WORKSPACE || path.join(os.homedir(), 
 const LEGACY_DATA = path.join(os.homedir(), '.claude-deck');
 const DEFAULT_DATA = path.join(os.homedir(), '.marcel-deck');
 const DATA_DIR = path.resolve(process.env.DATA_DIR || (!fs.existsSync(DEFAULT_DATA) && fs.existsSync(LEGACY_DATA) ? LEGACY_DATA : DEFAULT_DATA));
-initBrowser({ dataDir: DATA_DIR, port: PORT });
 const PUBLIC_DIR = path.resolve(process.env.PUBLIC_DIR || path.join(__dirname, '..', 'web'));
 const RUNTIME = process.env.DECK_RUNTIME || 'native';
 const LOG_DIR = path.join(DATA_DIR, 'logs');
@@ -89,7 +88,7 @@ async function lockOwner() {
 {
   const other = await lockOwner();
   if (other) {
-    const url = other.port ? `http://${other.runtime === 'docker' ? 'localhost' : '127.0.0.1'}:${other.port}` : null;
+    const url = other.port ? `http://127.0.0.1:${other.port}` : null;
     if (RUNTIME === 'desktop') machineLine('MARCEL_DECK_LOCKED', { pid: other.pid, port: other.port, runtime: other.runtime, url });
     console.error(`Marcel Deck already runs on this data folder (${DATA_DIR}): ${other.runtime} mode, process ${other.pid}${url ? `, ${url}` : ''}.\nStop it first, or start this one with another DATA_DIR.`);
     process.exit(LOCK_EXIT_CODE);
@@ -372,17 +371,17 @@ const DECK_READ_TOOLS = ['mcp__deck__terminal_list', 'mcp__deck__terminal_read',
 function deckTools(s) {
   const idOf = tab => tab === 1 ? s.id : `${s.id}~${tab}`;
   const tab = z.number().int().min(1).max(9).optional().describe('Terminal tab number, 1 by default.');
-  // The built-in browser: a tab of its own for this session. The user watches it in the deck and can click and type in it.
+  // The built-in browser: tabs of its own for this session, in the app window. The user sees the same pages and uses them directly.
   const run = async (name, a) => {
     try {
-      const r = await browserTool({ id: s.id, orgId: s.orgId }, name, a);
+      const r = await browserTool(s.id, name, a);
       if (name !== 'tabs') broadcast({ type: 'browser.used', sessionId: s.id, tab: browserToolTab(s.id) });
       return r.image ? { content: [{ type: 'image', data: r.image, mimeType: 'image/jpeg' }] } : toolText(r.text);
     } catch (e) { return { content: [{ type: 'text', text: e.message }], isError: true }; }
   };
   const ref = z.number().int().min(1).describe('The number of the control, from the last browser_snapshot.');
   const browserTools = !browserAvailable() ? [] : [
-    tool('browser_navigate', "Opens an address in the built-in browser of Marcel Deck (this session's own tab) and returns the page: its text and its controls, each with a number. Use the built-in browser to read or use a web page when the claude-in-chrome tools are not available, or when the user asks for it. The user sees the page live in the deck and can sign in there themselves. Sign-ins stay for the sessions of the same organization.",
+    tool('browser_navigate', "Opens an address in the built-in browser of Marcel Deck (this session's own tab) and returns the page: its text and its controls, each with a number. Use the built-in browser to read or use a web page when the claude-in-chrome tools are not available, or when the user asks for it. The user sees the same page in the deck and can sign in there themselves. Sign-ins stay in the deck, apart from the user's own browser.",
       { url: z.string().min(1).max(2000).describe('An http or https address.') }, a => run('navigate', a)),
     tool('browser_snapshot', 'Returns what the built-in browser shows now: address, title, text of the page, and its controls with their numbers. Take a new one after the page changed.', {}, () => run('snapshot')),
     tool('browser_screenshot', 'Returns a picture of what the built-in browser shows now. Use it when the layout or an image matters; browser_snapshot is cheaper for text.', {}, () => run('screenshot')),
@@ -473,8 +472,8 @@ async function runTurn(s, text) {
       settingSources: ['user', 'project', 'local'],
       // The deck's own tools: the terminal panel of the session and the built-in browser. Reading needs no question; acting does.
       mcpServers: { deck: deckTools(s) }, allowedTools: DECK_READ_TOOLS,
-      // Claude in Chrome: the CLI leaves its browser tools off unless asked. A container has no Chrome to reach.
-      ...(RUNTIME === 'docker' ? {} : { extraArgs: { chrome: null } }),
+      // Claude in Chrome: the CLI leaves its browser tools off unless asked.
+      extraArgs: { chrome: null },
       stderr: line => process.stderr.write(`[${s.id.slice(0, 8)}] ${line}`),
     },
   });
@@ -599,11 +598,11 @@ const app = express();
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]',
   ...String(process.env.ALLOWED_HOSTS || '').split(/[\s,]+/).filter(Boolean).map(h => h.toLowerCase().replace(/:\d+$/, ''))]);
 const hostAllowed = host => typeof host === 'string' && LOCAL_HOSTS.has(host.trim().toLowerCase().replace(/:\d+$/, ''));
-app.use((req, res, next) => hostAllowed(req.headers.host) ? next() : res.status(403).type('text/plain').send('Forbidden: unknown Host header. See ALLOWED_HOSTS in the README.\n'));
+app.use((req, res, next) => hostAllowed(req.headers.host) ? next() : res.status(403).type('text/plain').send('Forbidden: unknown Host header. See ALLOWED_HOSTS in CONTRIBUTING.md.\n'));
 app.get('/api/health', (req, res) => res.json({ ok: true, runtime: RUNTIME, version: VERSION, pid: process.pid }));
 app.use(express.json({ limit: '2mb' }));
 app.use(express.static(PUBLIC_DIR));
-// Icons and fonts are served locally: no CDN, works offline and in Docker.
+// Icons and fonts are served locally: no CDN, works offline.
 const NM = path.join(__dirname, 'node_modules');
 app.use('/vendor/phosphor', express.static(path.join(NM, '@phosphor-icons/web/src')));
 app.use('/vendor/unbounded', express.static(path.join(NM, '@fontsource-variable/unbounded')));
@@ -699,7 +698,7 @@ app.delete('/api/orgs/:id', wrap(async (req, res) => {
   for (const s of mine) await removeSession(s);
   if (n) { saveSessions(); pushSessions(); }
   store.orgs = store.orgs.filter(x => x !== o); saveSettings(); pushOrgs();
-  await removeBrowserProfile(o.id);   // its cookies and sign-ins go with it
+  await closeBrowserTabs('org:' + o.id);
   killTerminalsWhere(id => id === 'org:' + o.id || id.startsWith('org:' + o.id + ':') || id.startsWith('org:' + o.id + '~'));
   closeWatch('org:' + o.id);
   res.json({ ok: true });
@@ -833,9 +832,7 @@ app.post('/api/orgs/:id/check', wrap(async (req, res) => {
   if (!result.ok && /not logged in|\/login/i.test(result.message)) {
     result.message = org.auth === 'api'
       ? 'Aucune clé API valide. Collez une clé de console.anthropic.com.'
-      : (RUNTIME === 'docker'
-        ? 'Pas connecté. Créez un jeton avec « claude setup-token » et collez-le ici.'
-        : 'Pas connecté. Lancez « claude » dans un terminal puis /login, ou collez un jeton.');
+      : 'Pas connecté. Lancez « claude » dans un terminal puis /login, ou collez un jeton.';
   } else if (!result.ok && /invalid.*(api.?key|x-api-key)|authentication_error|401/i.test(result.message)) {
     result.message = org.auth === 'api' ? 'Clé API refusée. Vérifiez-la.' : 'Jeton refusé. Créez-en un nouveau avec « claude setup-token ».';
   }
@@ -967,7 +964,7 @@ app.patch('/api/sessions/:id', wrap(async (req, res) => {
 async function removeSession(s) {
   await stopTurn(s);
   killTerminalsWhere(id => id === s.id || id.startsWith(s.id + '~'));
-  await closeBrowserTab(s.id);
+  await closeBrowserTabs(s.id);
   closeWatch(s.id);
   sessions.delete(s.id);
   await fsp.rm(logPath(s.id), { force: true });
@@ -1123,18 +1120,6 @@ function termTarget(id) {
   return o ? { cwd: m[2] ? spaceBase(o, m[2]) : path.resolve(o.root) } : null;
 }
 
-// A browser tab belongs to a session or to an organization ("org:<org>"); "<id>~<n>" (n = 2 to 8) is one more tab.
-// Either way its pages live in the profile of that one organization: nothing is shared between organizations.
-function browserTarget(id) {
-  id = String(id);
-  const base = id.replace(/~[2-8]$/, '');
-  const s = sessions.get(base);
-  if (s) return { id, orgId: s.orgId };
-  const m = /^org:([\w-]+)$/.exec(base);
-  if (m && store.orgs.some(x => x.id === m[1])) return { id, orgId: m[1] };
-  throw new Error('Unknown session');
-}
-
 const server = createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws',
   // Same Host rule as HTTP, before the upgrade.
@@ -1149,7 +1134,7 @@ wss.on('connection', (ws, req) => {
   if (origin && originHost !== req.headers.host) { ws.close(1008, 'Bad origin'); return; }
   clients.add(ws);
   ws.send(JSON.stringify({ type: 'sessions', sessions: allSessions() }));
-  ws.on('close', () => { clients.delete(ws); termDetach(ws); browserDetach(ws); });
+  ws.on('close', () => { clients.delete(ws); termDetach(ws); });
   ws.on('message', async raw => {
     let msg; try { msg = JSON.parse(raw); } catch { return; }
     try {
@@ -1169,7 +1154,6 @@ wss.on('connection', (ws, req) => {
       }
       else if (msg.type === 'answer') answer(msg.id, msg);
       else if (typeof msg.type === 'string' && msg.type.startsWith('term.')) termMessage(ws, msg, termTarget);
-      else if (typeof msg.type === 'string' && msg.type.startsWith('browser.')) await browserMessage(ws, msg, browserTarget);
     } catch (e) {
       ws.send(JSON.stringify({ type: 'toast', level: 'error', text: e.message, key: e.key, vars: e.vars }));
     }
@@ -1186,7 +1170,6 @@ async function shutdown(code = 0) {
   shuttingDown = true;
   setTimeout(() => process.exit(code), 5000).unref();   // never hang on a turn that does not stop
   await killAllTerminals(600);
-  await Promise.race([closeBrowsers(), new Promise(r => setTimeout(r, 2500))]);
   await Promise.allSettled([...running.keys()].map(id => stopTurn(sessions.get(id), null, { keepQueue: true })));
   for (const ws of clients) ws.close(1001, 'Server stopped');
   server.close();

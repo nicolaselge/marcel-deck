@@ -1,14 +1,15 @@
-// Marcel Deck — bridge to the desktop app. Does nothing in a browser (Docker and native modes).
-// The web engines of the desktop app (WKWebView, WebView2, WebKitGTK) have no usable Notification API,
-// drop links that ask for a new window, and have no system folder chooser: the native side does these.
+// Marcel Deck — bridge to the desktop app. Does nothing in a browser (development mode).
+// The window of the desktop app has no usable Notification API, drops links that ask for a new window, and has
+// no system folder chooser: the native side does these. It also holds the pages of the built-in browser.
 // Loaded before app.js (classic script), so the hooks exist when the interface starts.
 (() => {
   const invoke = window.__TAURI__?.core?.invoke;
   if (typeof invoke !== 'function') return;
 
-  // What the app answers: { version, os, schemes }. `schemes` lists the link types the app accepts to open.
+  // What the app answers: { version, os, schemes, browser }. `schemes` lists the link types the app accepts to open;
+  // `browser` says that the app holds the built-in browser (macOS). `ready` resolves when the answer is here.
   const desktop = window.__MARCEL_DESKTOP__ = { version: '', os: '', schemes: [] };
-  invoke('desktop_hello').then(info => Object.assign(desktop, info)).catch(() => {});
+  desktop.ready = invoke('desktop_hello').then(info => { Object.assign(desktop, info); }).catch(() => {});
 
   // ---------- Links: the system browser, or the code editor ----------
 
@@ -57,6 +58,22 @@
     check: () => invoke('desktop_update_check'),
     install: () => invoke('desktop_update_install'),
     status: () => invoke('desktop_update_status'),
+  };
+
+  // ---------- Built-in browser ----------
+
+  // Used by browser.js. The pages are native Chromium tabs of the app; the interface names them and gives them a room.
+  // The app tells their life with 'marcel:browser' events (see desktop/src-tauri/src/browser.rs).
+  const quiet = (cmd, args) => { invoke(cmd, args).catch(e => console.warn('Marcel Deck:', e)); };
+  window.__MARCEL_BROWSER__ = {
+    /** Shows the tab `tab` over `room` ([x, y, width, height], CSS pixels) and its developer tools over `tools`; `url` opens it when it has no page. No tab: no page on show. */
+    place: (tab, room, url, tools) => quiet('desktop_browser_place', { tab: tab || null, room: room || null, url: url || null, tools: tools || null }),
+    close: tab => quiet('desktop_browser_close', { tab }),
+    /** Developer tools of a tab: 'open' or 'close'. Their room comes with `place` (`tools`). */
+    devtools: (action, tab) => quiet('desktop_browser_devtools', { action, tab: tab || null }),
+    tabs: () => quiet('desktop_browser_tabs'),
+    /** The theme of the browser: `dark` mode and the colors of the organization ({ deck: "#rrggbb", … }). */
+    theme: (dark, colors) => quiet('desktop_browser_theme', { dark: !!dark, colors: colors || {} }),
   };
 
   // ---------- Projects folder: the system's folder chooser ----------

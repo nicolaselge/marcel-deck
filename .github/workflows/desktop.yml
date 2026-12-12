@@ -49,7 +49,8 @@ jobs:
             bundles: nsis
             updater: true
           - name: Linux
-            os: ubuntu-22.04
+            # Chromium (CEF) builds on GTK 4.14: Ubuntu 24.04 is the first runner that has it.
+            os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             # No AppImage: linuxdeploy runs ldd on every binary of the bundle and stops on the embedded ones (Node.js, Claude Code).
             bundles: deb,rpm
@@ -79,7 +80,7 @@ jobs:
         if: env.WANTED == 'true' && startsWith(matrix.os, 'ubuntu')
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+          sudo apt-get install -y libgtk-4-dev librsvg2-dev libssl-dev patchelf
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
         if: env.WANTED == 'true'
@@ -96,6 +97,18 @@ jobs:
         with:
           workspaces: desktop/src-tauri -> target
           key: ${{ matrix.target }}
+
+      # The Chromium runtime (CEF) builds its wrapper with CMake and Ninja.
+      - name: Install Ninja
+        if: env.WANTED == 'true'
+        shell: bash
+        run: |
+          if command -v ninja >/dev/null; then exit 0; fi
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update && sudo apt-get install -y ninja-build ;;
+            macOS) brew install ninja ;;
+            Windows) choco install ninja -y ;;
+          esac
 
       - name: Install the Tauri CLI
         if: env.WANTED == 'true'
