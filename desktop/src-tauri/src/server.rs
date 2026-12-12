@@ -70,6 +70,8 @@ fn remember(tail: &Tail, line: &str) {
 }
 
 pub struct Server {
+    // The process group, stopped by signals on macOS and Linux; Windows uses the job object.
+    #[cfg_attr(not(unix), allow(dead_code))]
     pid: u32,
     stdin: Mutex<Option<ChildStdin>>,
     exited: Arc<(Mutex<bool>, Condvar)>,

@@ -22,7 +22,8 @@ tauri-runtime-cef = { version = "3.0.0-alpha" }
 tauri-plugin-single-instance = "3.0.0-alpha"
 tauri-plugin-notification = "3.0.0-alpha"
 tauri-plugin-opener = "3.0.0-alpha"
-tauri-plugin-dialog = "3.0.0-alpha"
+# The XDG portal for the file choosers on Linux, not GTK 3: the window runs on GTK 4, and both in one process stop it.
+tauri-plugin-dialog = { version = "3.0.0-alpha", default-features = false, features = ["xdg-portal"] }
 # Off by default: the updater needs a signing key pair (see desktop/README.md).
 tauri-plugin-updater = { version = "3.0.0-alpha", optional = true }
 serde = { version = "1", features = ["derive"] }
