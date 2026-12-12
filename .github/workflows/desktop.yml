@@ -205,7 +205,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/stub" && : > "$RUNNER_TEMP/stub/empty.rs"
           for name in libEGL libGLESv2; do
             if [ ! -e "$dir/$name.$ext" ]; then
-              rustc --crate-type cdylib --crate-name "$name" -C opt-level=s --out-dir "$RUNNER_TEMP/stub" "$RUNNER_TEMP/stub/empty.rs"
+              rustc --crate-type cdylib --crate-name "$name" -A warnings -C opt-level=s --out-dir "$RUNNER_TEMP/stub" "$RUNNER_TEMP/stub/empty.rs"
               built=$(find "$RUNNER_TEMP/stub" -maxdepth 1 \( -name "$name.$ext" -o -name "lib$name.$ext" \) -print -quit)
               cp "$built" "$dir/$name.$ext"
               echo "Added an empty $name.$ext to $dir"

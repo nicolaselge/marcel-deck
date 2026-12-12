@@ -19,9 +19,9 @@
     "keys": { "ctrl": "Ctrl", "alt": "Alt", "shift": "Mayús", "enter": "Intro", "esc": "Esc" },
     "download": {
       "mac": "macOS", "win": "Windows", "linux": "Linux",
-      "macNeed": "macOS 11 o posterior.",
+      "macNeed": "macOS 13 o posterior.",
       "winNeed": "Windows 10 u 11, 64 bits.",
-      "linuxNeed": "Distribución reciente de 64 bits, por ejemplo Ubuntu 22.04.",
+      "linuxNeed": "Una distribución de 64 bits de la generación de Ubuntu 24.04 o posterior (GTK 4.14, glibc 2.39): por ejemplo, Ubuntu 24.04, Debian 13 o Fedora 40.",
       "macArm": "Mac con Apple Silicon", "macIntel": "Mac con Intel", "winExe": "Instalador para Windows", "deb": "Paquete .deb", "rpm": "Paquete .rpm",
       "yours": "Tu sistema", "version": "Versión {v}", "all": "Todas las versiones", "mb": "MB"
     }
@@ -86,11 +86,8 @@
     ],
     "download": {
       "title": "Descarga la app de escritorio",
-      "text": "La app lo incluye todo: el deck, Node.js y Claude Code. La instalas como cualquier otra aplicación. Funciona en tu equipo y nada sale hacia un servidor de terceros.",
-      "guide": "Leer la guía de instalación",
-      "other": "¿Prefieres un servidor en el navegador?",
-      "docker": "Instalar con Docker",
-      "native": "Instalar sin Docker"
+      "text": "La app lo incluye todo: el deck, Chromium, Node.js y Claude Code. La instalas como cualquier otra aplicación. Funciona en tu equipo y nada sale hacia un servidor de terceros.",
+      "guide": "Leer la guía de instalación"
     },
     "open": {
       "title": "Libre, local y sin rastreo",
@@ -103,13 +100,13 @@
   },
   "install": {
     "title": "Instalación",
-    "lead": "Lo más sencillo es la app de escritorio: la descargas y la abres. Marcel Deck también se instala como servidor local, con o sin Docker.",
+    "lead": "Marcel Deck es una app de escritorio: la descargas y la abres.",
     "sections": [
       {
         "id": "desktop",
         "title": "Instalar la app de escritorio",
         "blocks": [
-          { "p": "La app de escritorio está disponible para macOS, Windows y Linux. Incluye el deck, Node.js y Claude Code: no instalas nada más para empezar." },
+          { "p": "La app de escritorio está disponible para macOS, Windows y Linux. Incluye el deck, Chromium, Node.js y Claude Code: no instalas nada más para empezar, ni siquiera Chrome, Edge o WebView2." },
           { "h": "1. Descarga el instalador" },
           { "downloads": true },
           { "note": "La app para macOS está firmada y certificada por Apple. El instalador de Windows todavía no está firmado: SmartScreen muestra una advertencia en el primer inicio. Los pasos siguientes explican cómo aceptarla." },
@@ -149,80 +146,21 @@
           { "ul": [
             "**Cerrar la ventana**: la app sigue activa detrás de su icono, en la barra de menús o en el área de notificación. Las sesiones continúan.",
             "**Salir**: la app detiene el servidor y todas las sesiones.",
-            "**Datos**: la app usa la carpeta `~/.marcel-deck`, igual que el modo sin Docker. Solo uno de los dos funciona a la vez.",
+            "**Datos**: la app usa la carpeta `~/.marcel-deck`.",
             "**Registro**: `~/.marcel-deck/logs/desktop.log`.",
             "**Git**: instala git para ver las ramas y los cambios de tus proyectos.",
             "**Chrome**: con la extensión Claude in Chrome, Claude puede usar tu navegador desde una sesión."
           ] },
           { "h": "Compilar la app a partir del código" },
-          { "p": "Necesitas Node.js 22 o posterior, Rust y las dependencias de sistema de Tauri. Después, los instaladores están en `desktop/src-tauri/target/release/bundle/`." },
+          { "p": "Necesitas Node.js 22 o posterior, Rust 1.95 o posterior, CMake, Ninja y las dependencias de sistema de Tauri. La primera compilación descarga Chromium, alrededor de 1 GB. Después, los instaladores están en `desktop/src-tauri/target/release/bundle/`." },
           { "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build" }
-        ]
-      },
-      {
-        "id": "choose",
-        "title": "Las otras formas de instalar",
-        "blocks": [
-          { "table": {
-            "head": ["", "App de escritorio", "Sin Docker (nativo)", "Con Docker"],
-            "rows": [
-              ["Herramientas de Claude Code", "Todas las herramientas de tu equipo", "Todas las herramientas de tu equipo", "Las herramientas de la imagen Linux"],
-              ["Conexión con cuenta de Claude", "La de `claude`, o `/login` en el terminal del deck", "Automática: la de `claude`", "Un token de `claude setup-token`"],
-              ["Servidores MCP de `~/.claude.json`", "Sí", "Sí", "No: usa `.mcp.json` en el proyecto"],
-              ["Aislamiento de tu equipo", "No", "No", "Sí"],
-              ["Instalar antes", "Nada", "Node.js 22, git y Claude Code", "Docker"]
-            ]
-          } },
-          { "p": "La app de escritorio y el modo sin Docker conservan todas tus herramientas. El modo Docker aísla el deck: Claude solo ve tus proyectos y tu carpeta `~/.claude`. Con Docker o sin Docker, abres el deck en tu navegador." }
-        ]
-      },
-      {
-        "id": "docker",
-        "title": "Instalar con Docker",
-        "blocks": [
-          { "p": "Necesitas Docker Desktop o Docker Engine, con Docker Compose. La imagen está disponible para procesadores Intel/AMD y ARM." },
-          { "ol": [
-            "Descarga el proyecto.",
-            "Copia `.env.example` como `.env`.",
-            "En `.env`, indica la carpeta de tus proyectos en `PROJECTS_DIR`.",
-            "En `.env`, quita el `#` del inicio de la línea `DECK_IMAGE` para usar la imagen precompilada.",
-            "Inicia el contenedor."
-          ] },
-          { "code": "git clone {repo}.git\ncd marcel-deck\ncp .env.example .env" },
-          { "code": "docker compose pull\ndocker compose up -d" },
-          { "p": "Después, abre `http://localhost:3737`." },
-          { "note": "Si tienes varias organizaciones, pon en `PROJECTS_DIR` una carpeta superior que contenga todas sus carpetas de proyectos. El contenedor no ve las demás carpetas." },
-          { "p": "En Linux, indica también tu identificador de usuario en `PUID`. El comando `id -u` lo muestra. Así, los archivos que escribe Claude te pertenecen." },
-          { "p": "Para construir la imagen tú mismo, deja `DECK_IMAGE` comentada y ejecuta:" },
-          { "code": "docker compose up -d --build" }
-        ]
-      },
-      {
-        "id": "native",
-        "title": "Instalar sin Docker",
-        "blocks": [
-          { "p": "Necesitas Node.js 22 o posterior, git y Claude Code. Inicia sesión una vez en Claude Code desde un terminal con `claude` y luego `/login`." },
-          { "h": "macOS y Linux" },
-          { "code": "git clone {repo}.git\ncd marcel-deck\n./start-native.sh" },
-          { "p": "De forma predeterminada, el deck busca tus proyectos en `~/Documents`. Para usar otra carpeta:" },
-          { "code": "WORKSPACE=~/code ./start-native.sh" },
-          { "h": "Windows" },
-          { "p": "En PowerShell:" },
-          { "code": "git clone {repo}.git\ncd marcel-deck\n.\\start-native.ps1" },
-          { "p": "Para usar otra carpeta de proyectos:" },
-          { "code": "$env:WORKSPACE = \"C:\\code\"\n.\\start-native.ps1" },
-          { "p": "Después, abre `http://localhost:3737`." }
         ]
       },
       {
         "id": "update",
         "title": "Actualizar",
         "blocks": [
-          { "p": "App de escritorio: descarga el nuevo instalador en esta página e instálalo sobre la versión anterior." },
-          { "p": "Con Docker:" },
-          { "code": "docker compose pull\ndocker compose up -d" },
-          { "p": "Sin Docker, actualiza el código y luego reinicia el deck:" },
-          { "code": "git pull\ncd server && npm install --omit=dev" },
+          { "p": "Descarga el nuevo instalador en esta página e instálalo sobre la versión anterior." },
           { "p": "Tus organizaciones, sesiones y ajustes se conservan." }
         ]
       },
@@ -230,10 +168,7 @@
         "id": "remove",
         "title": "Desinstalar",
         "blocks": [
-          { "p": "App de escritorio: sal de la app y elimínala como cualquier otra aplicación. Elimina también la carpeta de datos `~/.marcel-deck` si no quieres conservar nada." },
-          { "p": "Con Docker, este comando detiene el contenedor y elimina sus datos:" },
-          { "code": "docker compose down --volumes" },
-          { "p": "Sin Docker, detén el deck y después elimina la carpeta del proyecto y la carpeta de datos `~/.marcel-deck`." },
+          { "p": "Sal de la app y elimínala como cualquier otra aplicación. Elimina también la carpeta de datos `~/.marcel-deck` si no quieres conservar nada." },
           { "note": "El deck nunca elimina tus proyectos ni tu carpeta `~/.claude`." }
         ]
       }
@@ -241,35 +176,8 @@
   },
   "config": {
     "title": "Configuración",
-    "lead": "Casi todos los ajustes se hacen en la interfaz, por organización. Unos pocos ajustes de inicio están en un archivo o en variables de entorno.",
+    "lead": "Casi todos los ajustes se hacen en la interfaz, por organización.",
     "sections": [
-      {
-        "id": "start",
-        "title": "Ajustes de inicio",
-        "blocks": [
-          { "p": "Con Docker, estos ajustes están en el archivo `.env`, junto a `docker-compose.yml`." },
-          { "table": {
-            "head": ["Variable", "Función", "Valor predeterminado"],
-            "rows": [
-              ["`PROJECTS_DIR`", "La carpeta que contiene tus proyectos. Cada subcarpeta es un proyecto.", "Ninguno: hay que rellenarlo"],
-              ["`PUID`", "Tu identificador de usuario en el equipo.", "`1000`"],
-              ["`DECK_PORT`", "El puerto de la interfaz.", "`3737`"],
-              ["`DECK_IMAGE`", "La imagen de Docker que se usa.", "Imagen construida en local"],
-              ["`CLAUDE_CODE_OAUTH_TOKEN`", "Un token de cuenta de Claude, para todas las organizaciones sin token propio.", "Vacío"],
-              ["`ANTHROPIC_API_KEY`", "Una clave de API, para todas las organizaciones sin clave propia.", "Vacío"]
-            ]
-          } },
-          { "p": "Sin Docker, estos ajustes son variables de entorno que se pasan al iniciar el deck." },
-          { "table": {
-            "head": ["Variable", "Función", "Valor predeterminado"],
-            "rows": [
-              ["`WORKSPACE`", "La carpeta que contiene tus proyectos.", "`~/Documents`"],
-              ["`PORT`", "El puerto de la interfaz.", "`3737`"],
-              ["`DATA_DIR`", "La carpeta de datos del deck.", "`~/.marcel-deck`"]
-            ]
-          } }
-        ]
-      },
       {
         "id": "orgs",
         "title": "Organizaciones",
@@ -289,10 +197,7 @@
         "blocks": [
           { "p": "Abre los ajustes de la organización y luego la pestaña Conexión. Hay dos opciones." },
           { "h": "Cuenta de Claude (suscripción Pro, Max o Ultra)" },
-          { "p": "Sin Docker, deja el campo vacío: el deck usa la conexión de Claude Code. Con Docker, crea un token y pégalo en el campo:" },
-          { "code": "claude setup-token" },
-          { "p": "Si `claude` no está instalado en el equipo, usa el del contenedor:" },
-          { "code": "docker compose run --rm deck claude setup-token" },
+          { "p": "Sin token, el deck usa la conexión de Claude Code de este equipo. Para otra cuenta de Claude, pega un token creado con `claude setup-token` desde esa cuenta." },
           { "h": "Clave de API" },
           { "p": "Pega una clave de `console.anthropic.com`. Cada respuesta se factura y cada panel muestra el coste." },
           { "p": "Haz clic en “Probar la conexión” para comprobarlo." }
@@ -318,7 +223,7 @@
           { "ul": [
             "12 temas: 8 oscuros (Nebulosa, Aurora, Synthwave, Magma, Grafito, Abismo, Bosque, Medianoche) y 4 claros (Porcelana, Arena, Menta, Lavanda).",
             "Un color de énfasis libre.",
-            "4 fondos: estrellas, cuadrícula, puntos o liso.",
+            "10 fondos: estrellas, constelaciones, auroras, luciérnagas, lluvia, olas, cuadrícula, puntos, relieve o liso. Relieve dibuja curvas de nivel que se mueven despacio, con un brillo que se desplaza.",
             "Animaciones completas o suaves. El deck también respeta el ajuste “Reducir movimiento” del sistema."
           ] },
           { "p": "En la pestaña Alertas, elige el sonido de la organización y las notificaciones del sistema. El deck te avisa cuando una sesión espera, termina o falla." }
@@ -339,9 +244,9 @@
           { "note": "No expongas el deck a la red. Ejecuta comandos en tus archivos. De forma predeterminada, solo escucha en `127.0.0.1`." },
           { "ul": [
             "El deck guarda los tokens y las claves en texto plano, en un archivo que solo tú puedes leer, dentro de su carpeta de datos.",
-            "Sin Docker, no uses el modo “Permitir todo”, salvo en un proyecto sin riesgo.",
-            "Con Docker, Claude solo ve `PROJECTS_DIR` y tu carpeta `~/.claude`.",
-            "El deck solo responde a las direcciones `localhost`, `127.0.0.1` y `[::1]`. Detrás de un proxy inverso con nombre propio, pon ese nombre en la variable `ALLOWED_HOSTS`."
+            "No uses el modo “Permitir todo”, salvo en un proyecto sin riesgo.",
+            "El deck solo responde a las direcciones `localhost`, `127.0.0.1` y `[::1]`.",
+            "El navegador integrado solo abre direcciones `http` y `https`. Claude pregunta antes de abrir una página, hacer clic o escribir en ella."
           ] }
         ]
       }
@@ -430,9 +335,9 @@
             "**Guardar**: [[mod+S]] guarda el archivo abierto.",
             "**Archivo cambiado en el disco**: el editor vuelve a cargar el archivo. Si tienes cambios sin guardar, eliges entre tu versión y la del disco.",
             "**Límites**: el editor abre archivos de texto de 1 MB como máximo. No abre ningún archivo fuera de la carpeta de la sesión.",
-            "**Organización y espacio**: el botón de código, al final de la lista de sesiones, abre el editor en la carpeta de la organización. El menú de un espacio hace lo mismo con su carpeta."
+            "**Organización y espacio**: el botón del editor de archivos, en la barra superior y al final de la lista de sesiones, abre el editor en la carpeta del espacio activo, o en la carpeta de la organización cuando el espacio no tiene. El menú de un espacio hace lo mismo."
           ] },
-          { "p": "El botón “Abrir en el editor de código” abre la carpeta o el archivo en VS Code, Cursor u otro editor. Está en la cabecera del panel, en el editor del deck y en cada archivo de la vista de cambios." }
+          { "p": "El botón “Abrir en el editor de código” abre la carpeta o el archivo en VS Code, Cursor u otro editor. Está en la cabecera del panel, en el editor del deck, en cada archivo de la vista de cambios y en el menú de la organización." }
         ]
       },
       {
@@ -445,9 +350,26 @@
             "**Duración**: el terminal sigue en marcha cuando lo ocultas o cuando recargas la página. Se detiene con la sesión o con el deck.",
             "**Colores**: el terminal usa el tema de la organización.",
             "**Pestañas**: abre hasta 8 terminales con el botón +. El lápiz cambia el nombre de una pestaña, la cruz la cierra y detiene su shell.",
-            "**Organización y espacio**: el botón de terminal, al final de la lista de sesiones, abre los terminales de la carpeta de la organización en una vista completa. El menú de un espacio hace lo mismo con su carpeta. La barra muestra la carpeta en la que está el terminal activo."
+            "**Organización y espacio**: el botón de terminal, en la barra superior y al final de la lista de sesiones, abre los terminales de la carpeta del espacio activo en una vista completa, o de la carpeta de la organización cuando el espacio no tiene. El menú de un espacio hace lo mismo. La barra muestra la carpeta en la que está el terminal activo."
           ] },
-          { "note": "Este terminal es tuyo: Claude conserva su propia herramienta para ejecutar comandos. Con Docker, el terminal se abre en el contenedor, no en tu equipo." }
+          { "note": "Claude puede leer los terminales de su sesión y escribir comandos en ellos, con tu aprobación. Ves el comando y su salida en directo, y puedes responder en el mismo shell." }
+        ]
+      },
+      {
+        "id": "browser",
+        "title": "Navegador integrado",
+        "blocks": [
+          { "p": "El navegador integrado muestra páginas reales de Chromium dentro de la ventana de la app. Por ahora solo está en la app de macOS: en Windows y Linux, sus botones y sus entradas de menú están ocultos." },
+          { "p": "Cada sesión tiene su navegador: pulsa [[alt+B]] o elige “Abrir el navegador integrado” en el menú de la sesión. El botón del navegador, en la barra superior, abre el navegador de la organización." },
+          { "ul": [
+            "**Pestañas**: abre todas las pestañas que necesites. Una página que abre una ventana nueva abre una pestaña.",
+            "**Barra de direcciones**: escribe una dirección o pide a Claude que abra una página.",
+            "**Consola de desarrollo**: acóplala abajo, a la izquierda, arriba o a la derecha, y luego arrastra su tirador para cambiar su tamaño.",
+            "**Tema**: la barra de herramientas usa un tema de Chrome creado con los colores y el color de énfasis de la organización.",
+            "**Extensiones**: pon las extensiones descomprimidas en la carpeta `extensions` de la carpeta de datos, `~/.marcel-deck/extensions`. La app las carga al iniciarse.",
+            "**Inicios de sesión**: tus inicios de sesión en los sitios se quedan en el deck, aparte de tu navegador. Todas las organizaciones los comparten."
+          ] },
+          { "note": "Claude puede abrir páginas, leerlas y hacer clic en ellas, con tu aprobación. Escribe tú mismo tus contraseñas en el navegador." }
         ]
       },
       {
@@ -483,6 +405,7 @@
               ["[[alt+G]]", "Ver los cambios de git de la sesión activa"],
               ["[[alt+E]]", "Abrir o cerrar el editor de archivos de la sesión activa"],
               ["[[alt+T]]", "Abrir u ocultar el terminal de la sesión activa"],
+              ["[[alt+B]]", "Abrir o cerrar el navegador integrado de la sesión activa (macOS)"],
               ["[[mod+S]]", "Guardar el archivo abierto en el editor"],
               ["[[enter]]", "Enviar el mensaje"],
               ["[[shift+enter]]", "Nueva línea en el mensaje"],
@@ -498,8 +421,8 @@
           { "ul": [
             "El deck todavía no envía imágenes ni archivos en los mensajes.",
             "Las herramientas propias de la aplicación de escritorio de Claude no están disponibles: control del equipo, artifacts.",
-            "Con Docker, cada carpeta de proyectos debe estar dentro de `PROJECTS_DIR`.",
-            "La app de escritorio es una versión preliminar. El instalador de Windows todavía no está firmado."
+            "Por ahora, el navegador integrado solo está en la app de macOS.",
+            "El instalador de Windows todavía no está firmado."
           ] }
         ]
       }

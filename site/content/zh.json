@@ -19,9 +19,9 @@
     "keys": { "ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "enter": "Enter", "esc": "Esc" },
     "download": {
       "mac": "macOS", "win": "Windows", "linux": "Linux",
-      "macNeed": "macOS 11 或更高版本。",
+      "macNeed": "macOS 13 或更高版本。",
       "winNeed": "Windows 10 或 11，64 位。",
-      "linuxNeed": "较新的 64 位发行版，例如 Ubuntu 22.04。",
+      "linuxNeed": "Ubuntu 24.04 这一代或更新的 64 位发行版（GTK 4.14、glibc 2.39），例如 Ubuntu 24.04、Debian 13 或 Fedora 40。",
       "macArm": "搭载 Apple Silicon 的 Mac", "macIntel": "搭载 Intel 的 Mac", "winExe": "Windows 安装包", "deb": ".deb 软件包", "rpm": ".rpm 软件包",
       "yours": "你的系统", "version": "版本 {v}", "all": "所有版本", "mb": "MB"
     }
@@ -86,11 +86,8 @@
     ],
     "download": {
       "title": "下载桌面应用",
-      "text": "应用包含全部内容：Marcel Deck、Node.js 和 Claude Code。安装方式与其他应用程序相同。它在你的机器上运行，不会向第三方服务器发送任何数据。",
-      "guide": "阅读安装指南",
-      "other": "更想在浏览器中使用服务器？",
-      "docker": "使用 Docker 安装",
-      "native": "不使用 Docker 安装"
+      "text": "应用包含全部内容：Marcel Deck、Chromium、Node.js 和 Claude Code。安装方式与其他应用程序相同。它在你的机器上运行，不会向第三方服务器发送任何数据。",
+      "guide": "阅读安装指南"
     },
     "open": {
       "title": "开源、本地、无追踪",
@@ -103,13 +100,13 @@
   },
   "install": {
     "title": "安装",
-    "lead": "最简单的方式是桌面应用：下载后打开即可。Marcel Deck 也可以作为本地服务器安装，使用或不使用 Docker 都可以。",
+    "lead": "Marcel Deck 是桌面应用：下载后打开即可。",
     "sections": [
       {
         "id": "desktop",
         "title": "安装桌面应用",
         "blocks": [
-          { "p": "桌面应用支持 macOS、Windows 和 Linux。它内置 Marcel Deck、Node.js 和 Claude Code：开始使用时无需安装其他软件。" },
+          { "p": "桌面应用支持 macOS、Windows 和 Linux。它内置 Marcel Deck、Chromium、Node.js 和 Claude Code：开始使用时无需安装其他软件，连 Chrome、Edge 或 WebView2 都不需要。" },
           { "h": "1. 下载安装包" },
           { "downloads": true },
           { "note": "macOS 版应用已由 Apple 签名并公证。Windows 安装程序尚未签名：首次启动时，SmartScreen 会显示警告。下面的步骤说明如何允许它运行。" },
@@ -149,80 +146,21 @@
           { "ul": [
             "**关闭窗口**：应用会留在菜单栏或通知区域的图标中继续运行。会话不会中断。",
             "**退出**：应用会停止服务器和所有会话。",
-            "**数据**：应用使用 `~/.marcel-deck` 文件夹，与不使用 Docker 的模式相同。两者同一时间只能运行一个。",
+            "**数据**：应用使用 `~/.marcel-deck` 文件夹。",
             "**日志**：`~/.marcel-deck/logs/desktop.log`。",
             "**Git**：安装 git 后，可以查看项目的分支和更改。",
             "**Chrome**：安装 Claude in Chrome 扩展后，Claude 可以在会话中使用你的浏览器。"
           ] },
           { "h": "从源代码构建应用" },
-          { "p": "你需要 Node.js 22 或更高版本、Rust，以及 Tauri 的系统依赖。构建完成后，安装包位于 `desktop/src-tauri/target/release/bundle/`。" },
+          { "p": "你需要 Node.js 22 或更高版本、Rust 1.95 或更高版本、CMake、Ninja，以及 Tauri 的系统依赖。首次构建会下载约 1 GB 的 Chromium。构建完成后，安装包位于 `desktop/src-tauri/target/release/bundle/`。" },
           { "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build" }
-        ]
-      },
-      {
-        "id": "choose",
-        "title": "其他安装方式",
-        "blocks": [
-          { "table": {
-            "head": ["", "桌面应用", "不使用 Docker（本机）", "使用 Docker"],
-            "rows": [
-              ["Claude Code 的工具", "本机上的所有工具", "本机上的所有工具", "Linux 镜像中的工具"],
-              ["通过 Claude 账户连接", "使用 `claude` 的登录账户，或在 Marcel Deck 的终端中执行 `/login`", "自动：使用 `claude` 的登录账户", "使用 `claude setup-token` 创建的令牌"],
-              ["`~/.claude.json` 中的 MCP 服务器", "支持", "支持", "不支持：请使用项目中的 `.mcp.json`"],
-              ["与本机隔离", "否", "否", "是"],
-              ["需预先安装", "无", "Node.js 22、git 和 Claude Code", "Docker"]
-            ]
-          } },
-          { "p": "桌面应用和不使用 Docker 的模式保留你的所有工具。Docker 模式把 Marcel Deck 隔离起来：Claude 只能看到你的项目和 `~/.claude` 文件夹。无论是否使用 Docker，你都在浏览器中打开 Marcel Deck。" }
-        ]
-      },
-      {
-        "id": "docker",
-        "title": "使用 Docker 安装",
-        "blocks": [
-          { "p": "你需要 Docker Desktop 或 Docker Engine，以及 Docker Compose。镜像支持 Intel/AMD 和 ARM 处理器。" },
-          { "ol": [
-            "下载项目。",
-            "把 `.env.example` 复制为 `.env`。",
-            "在 `.env` 中，把你的项目文件夹填入 `PROJECTS_DIR`。",
-            "在 `.env` 中，删除 `DECK_IMAGE` 行前面的 `#`，以使用预构建的镜像。",
-            "启动容器。"
-          ] },
-          { "code": "git clone {repo}.git\ncd marcel-deck\ncp .env.example .env" },
-          { "code": "docker compose pull\ndocker compose up -d" },
-          { "p": "然后打开 `http://localhost:3737`。" },
-          { "note": "如果有多个组织，请在 `PROJECTS_DIR` 中填入包含所有组织项目文件夹的上级文件夹。容器看不到其他文件夹。" },
-          { "p": "在 Linux 上，还要把你的用户 ID 填入 `PUID`。命令 `id -u` 可显示该值。这样 Claude 写入的文件就归你所有。" },
-          { "p": "如果想自行构建镜像，请保持 `DECK_IMAGE` 为注释状态，然后运行：" },
-          { "code": "docker compose up -d --build" }
-        ]
-      },
-      {
-        "id": "native",
-        "title": "不使用 Docker 安装",
-        "blocks": [
-          { "p": "你需要 Node.js 22 或更高版本、git 和 Claude Code。先在终端中运行 `claude`，再执行 `/login`，登录一次 Claude Code。" },
-          { "h": "macOS 和 Linux" },
-          { "code": "git clone {repo}.git\ncd marcel-deck\n./start-native.sh" },
-          { "p": "默认情况下，Marcel Deck 在 `~/Documents` 中查找你的项目。若使用其他文件夹：" },
-          { "code": "WORKSPACE=~/code ./start-native.sh" },
-          { "h": "Windows" },
-          { "p": "在 PowerShell 中：" },
-          { "code": "git clone {repo}.git\ncd marcel-deck\n.\\start-native.ps1" },
-          { "p": "若使用其他项目文件夹：" },
-          { "code": "$env:WORKSPACE = \"C:\\code\"\n.\\start-native.ps1" },
-          { "p": "然后打开 `http://localhost:3737`。" }
         ]
       },
       {
         "id": "update",
         "title": "更新",
         "blocks": [
-          { "p": "桌面应用：在本页下载新的安装包，然后覆盖安装旧版本。" },
-          { "p": "使用 Docker：" },
-          { "code": "docker compose pull\ndocker compose up -d" },
-          { "p": "不使用 Docker 时，先获取最新代码，再重新启动 Marcel Deck：" },
-          { "code": "git pull\ncd server && npm install --omit=dev" },
+          { "p": "在本页下载新的安装包，然后覆盖安装旧版本。" },
           { "p": "你的组织、会话和设置都会保留。" }
         ]
       },
@@ -230,10 +168,7 @@
         "id": "remove",
         "title": "卸载",
         "blocks": [
-          { "p": "桌面应用：先退出应用，再像删除其他应用程序一样删除它。如果不想保留任何数据，请同时删除数据文件夹 `~/.marcel-deck`。" },
-          { "p": "使用 Docker 时，这条命令会停止容器并删除其数据：" },
-          { "code": "docker compose down --volumes" },
-          { "p": "不使用 Docker 时，先停止 Marcel Deck，再删除项目文件夹和数据文件夹 `~/.marcel-deck`。" },
+          { "p": "先退出应用，再像删除其他应用程序一样删除它。如果不想保留任何数据，请同时删除数据文件夹 `~/.marcel-deck`。" },
           { "note": "Marcel Deck 绝不会删除你的项目，也不会删除你的 `~/.claude` 文件夹。" }
         ]
       }
@@ -241,35 +176,8 @@
   },
   "config": {
     "title": "配置",
-    "lead": "几乎所有设置都在界面中完成，并按组织分别设置。少数启动设置放在文件或环境变量中。",
+    "lead": "几乎所有设置都在界面中完成，并按组织分别设置。",
     "sections": [
-      {
-        "id": "start",
-        "title": "启动设置",
-        "blocks": [
-          { "p": "使用 Docker 时，这些设置在 `.env` 文件中，该文件与 `docker-compose.yml` 位于同一文件夹。" },
-          { "table": {
-            "head": ["变量", "作用", "默认值"],
-            "rows": [
-              ["`PROJECTS_DIR`", "包含你所有项目的文件夹。每个子文件夹是一个项目。", "无：必须填写"],
-              ["`PUID`", "你在本机上的用户 ID。", "`1000`"],
-              ["`DECK_PORT`", "界面的端口。", "`3737`"],
-              ["`DECK_IMAGE`", "要使用的 Docker 镜像。", "本地构建的镜像"],
-              ["`CLAUDE_CODE_OAUTH_TOKEN`", "Claude 账户令牌，供所有没有自己令牌的组织使用。", "空"],
-              ["`ANTHROPIC_API_KEY`", "API 密钥，供所有没有自己密钥的组织使用。", "空"]
-            ]
-          } },
-          { "p": "不使用 Docker 时，这些是启动时传入的环境变量。" },
-          { "table": {
-            "head": ["变量", "作用", "默认值"],
-            "rows": [
-              ["`WORKSPACE`", "包含你所有项目的文件夹。", "`~/Documents`"],
-              ["`PORT`", "界面的端口。", "`3737`"],
-              ["`DATA_DIR`", "Marcel Deck 的数据文件夹。", "`~/.marcel-deck`"]
-            ]
-          } }
-        ]
-      },
       {
         "id": "orgs",
         "title": "组织",
@@ -289,10 +197,7 @@
         "blocks": [
           { "p": "打开组织设置，再打开“连接”选项卡。有两种选择。" },
           { "h": "Claude 账户（Pro、Max 或 Ultra 订阅）" },
-          { "p": "不使用 Docker 时，请将该字段留空：Marcel Deck 会使用 Claude Code 的登录账户。使用 Docker 时，请创建令牌并粘贴到该字段：" },
-          { "code": "claude setup-token" },
-          { "p": "如果本机没有安装 `claude`，请使用容器中自带的版本：" },
-          { "code": "docker compose run --rm deck claude setup-token" },
+          { "p": "没有令牌时，Marcel Deck 使用本机 Claude Code 的登录账户。若要使用其他 Claude 账户，请粘贴由该账户通过 `claude setup-token` 创建的令牌。" },
           { "h": "API 密钥" },
           { "p": "粘贴来自 `console.anthropic.com` 的密钥。每次回复都会计费，每个窗格都会显示费用。" },
           { "p": "点击“测试连接”进行验证。" }
@@ -318,7 +223,7 @@
           { "ul": [
             "12 种主题：8 种深色（星云、极光、Synthwave、岩浆、石墨、深海、森林、午夜）和 4 种浅色（瓷白、沙色、薄荷、薰衣草）。",
             "可自选的强调色。",
-            "4 种背景：星空、网格、圆点或简约。",
+            "10 种背景：星空、星座、极光、萤火虫、雨、波浪、网格、圆点、地形或简约。“地形”会绘制缓慢移动的等高线，并带有一道移动的光晕。",
             "动画可选“完整”或“柔和”。Marcel Deck 也会遵循系统的“减弱动态效果”设置。"
           ] },
           { "p": "在“提醒”选项卡中，选择此组织的声音和系统通知。会话在等待、完成或失败时，Marcel Deck 会提醒你。" }
@@ -339,9 +244,9 @@
           { "note": "不要把 Marcel Deck 暴露到网络上。它会对你的文件运行命令。默认情况下，它只监听 `127.0.0.1`。" },
           { "ul": [
             "Marcel Deck 把令牌和密钥以明文保存在其数据文件夹中的一个文件里，只有你能读取该文件。",
-            "不使用 Docker 时，请勿使用“全部允许”模式，除非项目没有任何风险。",
-            "使用 Docker 时，Claude 只能看到 `PROJECTS_DIR` 和你的 `~/.claude` 文件夹。",
-            "Marcel Deck 只响应 `localhost`、`127.0.0.1` 和 `[::1]` 这几个地址。如果它位于有自己名称的反向代理之后，请把该名称填入 `ALLOWED_HOSTS` 变量。"
+            "请勿使用“全部允许”模式，除非项目没有任何风险。",
+            "Marcel Deck 只响应 `localhost`、`127.0.0.1` 和 `[::1]` 这几个地址。",
+            "内置浏览器只打开 `http` 和 `https` 地址。Claude 在打开页面、在页面中点击或输入之前，会先征求你的同意。"
           ] }
         ]
       }
@@ -430,9 +335,9 @@
             "**保存**：按 [[mod+S]] 保存当前打开的文件。",
             "**文件在磁盘上已更改**：编辑器会重新加载该文件。如果你有未保存的修改，可以在你的版本和磁盘上的版本之间选择。",
             "**限制**：编辑器只打开不超过 1 MB 的文本文件。它不会打开会话文件夹之外的任何文件。",
-            "**组织和工作区**：会话列表底部的代码按钮会在组织文件夹中打开编辑器。工作区的菜单可为其文件夹执行同样的操作。"
+            "**组织和工作区**：顶部栏和会话列表底部的文件编辑器按钮会在当前工作区的文件夹中打开编辑器；如果工作区没有文件夹，则在组织文件夹中打开。工作区的菜单也能执行同样的操作。"
           ] },
-          { "p": "“在代码编辑器中打开”按钮会在 VS Code、Cursor 或其他编辑器中打开文件夹或文件。该按钮位于窗格标题栏、Marcel Deck 的编辑器，以及更改视图中的每个文件上。" }
+          { "p": "“在代码编辑器中打开”按钮会在 VS Code、Cursor 或其他编辑器中打开文件夹或文件。该按钮位于窗格标题栏、Marcel Deck 的编辑器、更改视图中的每个文件上，以及组织菜单中。" }
         ]
       },
       {
@@ -445,9 +350,26 @@
             "**运行时间**：隐藏终端或重新加载页面后，终端仍会继续运行。会话或 Marcel Deck 停止时，终端也会停止。",
             "**颜色**：终端使用组织的主题。",
             "**选项卡**：用 + 按钮最多可打开 8 个终端。铅笔用于重命名选项卡，叉号用于关闭选项卡并停止其 shell。",
-            "**组织和工作区**：会话列表底部的终端按钮会在完整视图中打开组织文件夹的终端。工作区的菜单可为其文件夹执行同样的操作。工具栏显示当前终端所在的文件夹。"
+            "**组织和工作区**：顶部栏和会话列表底部的终端按钮会在完整视图中打开当前工作区文件夹的终端；如果工作区没有文件夹，则打开组织文件夹的终端。工作区的菜单也能执行同样的操作。工具栏显示当前终端所在的文件夹。"
           ] },
-          { "note": "这个终端归你使用：Claude 仍用它自己的工具运行命令。使用 Docker 时，终端在容器中打开，而不是在你的本机上。" }
+          { "note": "经你同意后，Claude 可以读取其会话的终端，并在其中输入命令。你可以实时看到命令及其输出，也可以在同一个 shell 中回应。" }
+        ]
+      },
+      {
+        "id": "browser",
+        "title": "内置浏览器",
+        "blocks": [
+          { "p": "内置浏览器在应用窗口中显示真正的 Chromium 页面。目前只有 macOS 版应用提供它：在 Windows 和 Linux 上，它的按钮和菜单项会被隐藏。" },
+          { "p": "每个会话都有自己的浏览器：按 [[alt+B]]，或在会话菜单中选择“打开内置浏览器”。顶部栏中的浏览器按钮会打开组织的浏览器。" },
+          { "ul": [
+            "**标签页**：需要多少标签页就开多少。页面打开新窗口时，会改为打开一个标签页。",
+            "**地址栏**：输入地址，或让 Claude 打开页面。",
+            "**开发者控制台**：可停靠在底部、左侧、顶部或右侧，拖动其手柄可调整大小。",
+            "**主题**：工具栏使用由组织的颜色和强调色生成的 Chrome 主题。",
+            "**扩展**：把未打包的扩展放到数据文件夹中的 `extensions` 文件夹，即 `~/.marcel-deck/extensions`。应用会在启动时加载它们。",
+            "**登录信息**：你在网站上的登录信息保存在 Marcel Deck 中，与你自己的浏览器分开。所有组织共享这些登录信息。"
+          ] },
+          { "note": "经你同意后，Claude 可以打开页面、读取页面并在页面中点击。请在浏览器中自己输入密码。" }
         ]
       },
       {
@@ -483,6 +405,7 @@
               ["[[alt+G]]", "查看当前会话的 git 更改"],
               ["[[alt+E]]", "打开或关闭当前会话的文件编辑器"],
               ["[[alt+T]]", "打开或隐藏当前会话的终端"],
+              ["[[alt+B]]", "打开或关闭当前会话的内置浏览器（macOS）"],
               ["[[mod+S]]", "保存编辑器中打开的文件"],
               ["[[enter]]", "发送消息"],
               ["[[shift+enter]]", "在消息中换行"],
@@ -498,8 +421,8 @@
           { "ul": [
             "Marcel Deck 暂时还不能在消息中发送图片或文件。",
             "Claude 桌面应用专有的工具不可用：电脑控制、artifacts。",
-            "使用 Docker 时，每个项目文件夹都必须位于 `PROJECTS_DIR` 之下。",
-            "桌面应用目前是预览版。Windows 安装程序尚未签名。"
+            "目前只有 macOS 版应用提供内置浏览器。",
+            "Windows 安装程序尚未签名。"
           ] }
         ]
       }

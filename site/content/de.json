@@ -19,9 +19,9 @@
     "keys": { "ctrl": "Strg", "alt": "Alt", "shift": "Umschalt", "enter": "Eingabe", "esc": "Esc" },
     "download": {
       "mac": "macOS", "win": "Windows", "linux": "Linux",
-      "macNeed": "macOS 11 oder neuer.",
+      "macNeed": "macOS 13 oder neuer.",
       "winNeed": "Windows 10 oder 11, 64 Bit.",
-      "linuxNeed": "Aktuelle 64-Bit-Distribution, zum Beispiel Ubuntu 22.04.",
+      "linuxNeed": "Eine 64-Bit-Distribution der Generation von Ubuntu 24.04 oder neuer (GTK 4.14, glibc 2.39): zum Beispiel Ubuntu 24.04, Debian 13 oder Fedora 40.",
       "macArm": "Mac mit Apple Silicon", "macIntel": "Mac mit Intel", "winExe": "Windows-Installationsprogramm", "deb": ".deb-Paket", "rpm": ".rpm-Paket",
       "yours": "Dein System", "version": "Version {v}", "all": "Alle Versionen", "mb": "MB"
     }
@@ -86,11 +86,8 @@
     ],
     "download": {
       "title": "Lade die Desktop-App herunter",
-      "text": "Die App enthält alles: das Deck, Node.js und Claude Code. Du installierst sie wie jede andere Anwendung. Sie läuft auf deinem Rechner und nichts geht an einen fremden Server.",
-      "guide": "Installationsanleitung lesen",
-      "other": "Lieber ein Server im Browser?",
-      "docker": "Mit Docker installieren",
-      "native": "Ohne Docker installieren"
+      "text": "Die App enthält alles: das Deck, Chromium, Node.js und Claude Code. Du installierst sie wie jede andere Anwendung. Sie läuft auf deinem Rechner und nichts geht an einen fremden Server.",
+      "guide": "Installationsanleitung lesen"
     },
     "open": {
       "title": "Frei, lokal und ohne Tracking",
@@ -103,13 +100,13 @@
   },
   "install": {
     "title": "Installation",
-    "lead": "Am einfachsten ist die Desktop-App: Du lädst sie herunter und öffnest sie. Marcel Deck lässt sich auch als lokaler Server installieren, mit oder ohne Docker.",
+    "lead": "Marcel Deck ist eine Desktop-App: Du lädst sie herunter und öffnest sie.",
     "sections": [
       {
         "id": "desktop",
         "title": "Desktop-App installieren",
         "blocks": [
-          { "p": "Die Desktop-App gibt es für macOS, Windows und Linux. Sie enthält das Deck, Node.js und Claude Code: Für den Anfang installierst du nichts weiter." },
+          { "p": "Die Desktop-App gibt es für macOS, Windows und Linux. Sie enthält das Deck, Chromium, Node.js und Claude Code: Für den Anfang installierst du nichts weiter, nicht einmal Chrome, Edge oder WebView2." },
           { "h": "1. Lade das Installationsprogramm herunter" },
           { "downloads": true },
           { "note": "Die macOS-App ist von Apple signiert und notarisiert. Das Windows-Installationsprogramm ist noch nicht signiert: SmartScreen zeigt beim ersten Start eine Warnung. Die folgenden Schritte erklären, wie du sie bestätigst." },
@@ -149,80 +146,21 @@
           { "ul": [
             "**Fenster schließen**: Die App läuft hinter ihrem Symbol weiter, in der Menüleiste oder im Infobereich. Die Sitzungen laufen weiter.",
             "**Beenden**: Die App stoppt den Server und alle Sitzungen.",
-            "**Daten**: Die App nutzt den Ordner `~/.marcel-deck`, wie der Modus ohne Docker. Es läuft immer nur eines von beiden.",
+            "**Daten**: Die App nutzt den Ordner `~/.marcel-deck`.",
             "**Protokoll**: `~/.marcel-deck/logs/desktop.log`.",
             "**Git**: Installiere Git, um die Branches und Änderungen deiner Projekte zu sehen.",
             "**Chrome**: Mit der Erweiterung Claude in Chrome kann Claude aus einer Sitzung heraus deinen Browser nutzen."
           ] },
           { "h": "App aus dem Quellcode bauen" },
-          { "p": "Du brauchst Node.js 22 oder neuer, Rust und die Systemabhängigkeiten von Tauri. Die Installationsprogramme liegen danach in `desktop/src-tauri/target/release/bundle/`." },
+          { "p": "Du brauchst Node.js 22 oder neuer, Rust 1.95 oder neuer, CMake, Ninja und die Systemabhängigkeiten von Tauri. Der erste Build lädt Chromium herunter, etwa 1 GB. Die Installationsprogramme liegen danach in `desktop/src-tauri/target/release/bundle/`." },
           { "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build" }
-        ]
-      },
-      {
-        "id": "choose",
-        "title": "Die anderen Installationsarten",
-        "blocks": [
-          { "table": {
-            "head": ["", "Desktop-App", "Ohne Docker (nativ)", "Mit Docker"],
-            "rows": [
-              ["Tools von Claude Code", "Alle Tools deines Rechners", "Alle Tools deines Rechners", "Die Tools des Linux-Images"],
-              ["Anmeldung mit Claude-Konto", "Über `claude` oder mit `/login` im Terminal des Decks", "Automatisch: über `claude`", "Ein Token aus `claude setup-token`"],
-              ["MCP-Server aus `~/.claude.json`", "Ja", "Ja", "Nein: Verwende `.mcp.json` im Projekt"],
-              ["Isolation von deinem Rechner", "Nein", "Nein", "Ja"],
-              ["Vorher installieren", "Nichts", "Node.js 22, Git und Claude Code", "Docker"]
-            ]
-          } },
-          { "p": "Mit der Desktop-App und im Modus ohne Docker bleiben alle deine Tools verfügbar. Der Docker-Modus isoliert das Deck: Claude sieht nur deine Projekte und deinen Ordner `~/.claude`. Mit oder ohne Docker öffnest du das Deck in deinem Browser." }
-        ]
-      },
-      {
-        "id": "docker",
-        "title": "Mit Docker installieren",
-        "blocks": [
-          { "p": "Du brauchst Docker Desktop oder Docker Engine mit Docker Compose. Das Image gibt es für Intel/AMD- und ARM-Prozessoren." },
-          { "ol": [
-            "Lade das Projekt herunter.",
-            "Kopiere `.env.example` nach `.env`.",
-            "Trage in `.env` bei `PROJECTS_DIR` den Ordner deiner Projekte ein.",
-            "Entferne in `.env` das `#` vor der Zeile `DECK_IMAGE`, um das fertige Image zu verwenden.",
-            "Starte den Container."
-          ] },
-          { "code": "git clone {repo}.git\ncd marcel-deck\ncp .env.example .env" },
-          { "code": "docker compose pull\ndocker compose up -d" },
-          { "p": "Öffne danach `http://localhost:3737`." },
-          { "note": "Bei mehreren Organisationen trägst du bei `PROJECTS_DIR` einen übergeordneten Ordner ein, der alle ihre Projektordner enthält. Der Container sieht keine anderen Ordner." },
-          { "p": "Trage unter Linux auch deine Benutzer-ID bei `PUID` ein. Der Befehl `id -u` gibt sie aus. So gehören die Dateien, die Claude schreibt, dir." },
-          { "p": "Wenn du das Image selbst bauen möchtest, lass `DECK_IMAGE` auskommentiert und führe Folgendes aus:" },
-          { "code": "docker compose up -d --build" }
-        ]
-      },
-      {
-        "id": "native",
-        "title": "Ohne Docker installieren",
-        "blocks": [
-          { "p": "Du brauchst Node.js 22 oder neuer, Git und Claude Code. Melde dich einmalig in einem Terminal bei Claude Code an: zuerst `claude`, dann `/login`." },
-          { "h": "macOS und Linux" },
-          { "code": "git clone {repo}.git\ncd marcel-deck\n./start-native.sh" },
-          { "p": "Standardmäßig sucht das Deck deine Projekte in `~/Documents`. Für einen anderen Ordner:" },
-          { "code": "WORKSPACE=~/code ./start-native.sh" },
-          { "h": "Windows" },
-          { "p": "In PowerShell:" },
-          { "code": "git clone {repo}.git\ncd marcel-deck\n.\\start-native.ps1" },
-          { "p": "Für einen anderen Projektordner:" },
-          { "code": "$env:WORKSPACE = \"C:\\code\"\n.\\start-native.ps1" },
-          { "p": "Öffne danach `http://localhost:3737`." }
         ]
       },
       {
         "id": "update",
         "title": "Aktualisieren",
         "blocks": [
-          { "p": "Desktop-App: Lade das neue Installationsprogramm von dieser Seite herunter und installiere es über die alte Version." },
-          { "p": "Mit Docker:" },
-          { "code": "docker compose pull\ndocker compose up -d" },
-          { "p": "Ohne Docker holst du den aktuellen Code und startest das Deck dann neu:" },
-          { "code": "git pull\ncd server && npm install --omit=dev" },
+          { "p": "Lade das neue Installationsprogramm von dieser Seite herunter und installiere es über die alte Version." },
           { "p": "Deine Organisationen, Sitzungen und Einstellungen bleiben erhalten." }
         ]
       },
@@ -230,10 +168,7 @@
         "id": "remove",
         "title": "Deinstallieren",
         "blocks": [
-          { "p": "Desktop-App: Beende die App und lösche sie wie jede andere Anwendung. Lösche auch den Datenordner `~/.marcel-deck`, wenn du nichts behalten willst." },
-          { "p": "Mit Docker stoppt dieser Befehl den Container und löscht seine Daten:" },
-          { "code": "docker compose down --volumes" },
-          { "p": "Ohne Docker beendest du das Deck und löschst dann den Programmordner von Marcel Deck und den Datenordner `~/.marcel-deck`." },
+          { "p": "Beende die App und lösche sie wie jede andere Anwendung. Lösche auch den Datenordner `~/.marcel-deck`, wenn du nichts behalten willst." },
           { "note": "Das Deck löscht nie deine Projekte oder deinen Ordner `~/.claude`." }
         ]
       }
@@ -241,35 +176,8 @@
   },
   "config": {
     "title": "Konfiguration",
-    "lead": "Fast alle Einstellungen nimmst du in der Oberfläche vor, pro Organisation. Einige Starteinstellungen stehen in einer Datei oder in Umgebungsvariablen.",
+    "lead": "Fast alle Einstellungen nimmst du in der Oberfläche vor, pro Organisation.",
     "sections": [
-      {
-        "id": "start",
-        "title": "Starteinstellungen",
-        "blocks": [
-          { "p": "Mit Docker stehen diese Einstellungen in der Datei `.env` neben `docker-compose.yml`." },
-          { "table": {
-            "head": ["Variable", "Funktion", "Standardwert"],
-            "rows": [
-              ["`PROJECTS_DIR`", "Der Ordner mit deinen Projekten. Jeder Unterordner ist ein Projekt.", "Keiner: Pflichtangabe"],
-              ["`PUID`", "Deine Benutzer-ID auf dem Rechner.", "`1000`"],
-              ["`DECK_PORT`", "Der Port der Oberfläche.", "`3737`"],
-              ["`DECK_IMAGE`", "Das zu verwendende Docker-Image.", "Lokal gebautes Image"],
-              ["`CLAUDE_CODE_OAUTH_TOKEN`", "Ein Token eines Claude-Kontos, für alle Organisationen ohne eigenes Token.", "Leer"],
-              ["`ANTHROPIC_API_KEY`", "Ein API-Schlüssel, für alle Organisationen ohne eigenen Schlüssel.", "Leer"]
-            ]
-          } },
-          { "p": "Ohne Docker sind es Umgebungsvariablen, die du beim Start übergibst." },
-          { "table": {
-            "head": ["Variable", "Funktion", "Standardwert"],
-            "rows": [
-              ["`WORKSPACE`", "Der Ordner mit deinen Projekten.", "`~/Documents`"],
-              ["`PORT`", "Der Port der Oberfläche.", "`3737`"],
-              ["`DATA_DIR`", "Der Datenordner des Decks.", "`~/.marcel-deck`"]
-            ]
-          } }
-        ]
-      },
       {
         "id": "orgs",
         "title": "Organisationen",
@@ -289,10 +197,7 @@
         "blocks": [
           { "p": "Öffne die Einstellungen der Organisation und dann den Tab „Anmeldung“. Es gibt zwei Möglichkeiten." },
           { "h": "Claude-Konto (Pro-, Max- oder Ultra-Abonnement)" },
-          { "p": "Ohne Docker lässt du das Feld leer: Das Deck nutzt die Anmeldung von Claude Code. Mit Docker erstellst du ein Token und fügst es in das Feld ein:" },
-          { "code": "claude setup-token" },
-          { "p": "Wenn `claude` auf dem Rechner nicht installiert ist, nutze die Version im Container:" },
-          { "code": "docker compose run --rm deck claude setup-token" },
+          { "p": "Ohne Token nutzt das Deck die Claude-Code-Anmeldung dieses Rechners. Für ein anderes Claude-Konto füge ein Token ein, das du mit `claude setup-token` in diesem Konto erstellt hast." },
           { "h": "API-Schlüssel" },
           { "p": "Füge einen Schlüssel von `console.anthropic.com` ein. Jede Antwort wird abgerechnet, und jedes Panel zeigt die Kosten." },
           { "p": "Klicke zur Kontrolle auf „Anmeldung testen“." }
@@ -318,7 +223,7 @@
           { "ul": [
             "12 Designs: 8 dunkle (Nebel, Aurora, Synthwave, Magma, Graphit, Tiefsee, Wald, Mitternacht) und 4 helle (Porzellan, Sand, Minze, Lavendel).",
             "Eine frei wählbare Akzentfarbe.",
-            "4 Hintergrundmotive: Sterne, Raster, Punkte oder Schlicht.",
+            "10 Hintergrundmotive: Sterne, Sternbilder, Polarlichter, Glühwürmchen, Regen, Wellen, Raster, Punkte, Relief oder Schlicht. Relief zeichnet Höhenlinien, die sich langsam bewegen, mit einem wandernden Lichtschein.",
             "Animationen: Vollständig oder Dezent. Das Deck berücksichtigt auch die Systemeinstellung „Bewegung reduzieren“."
           ] },
           { "p": "Im Tab „Hinweise“ wählst du den Hinweiston der Organisation und die Systembenachrichtigungen. Das Deck benachrichtigt dich, wenn eine Sitzung wartet, endet oder fehlschlägt." }
@@ -339,9 +244,9 @@
           { "note": "Mach das Deck nicht über ein Netzwerk erreichbar. Es führt Befehle aus, die auf deine Dateien zugreifen. Standardmäßig ist es nur über `127.0.0.1` erreichbar." },
           { "ul": [
             "Das Deck speichert Tokens und Schlüssel im Klartext in einer Datei in seinem Datenordner, die nur du lesen kannst.",
-            "Nutze ohne Docker den Modus „Alles erlauben“ nur bei einem unkritischen Projekt.",
-            "Mit Docker sieht Claude nur `PROJECTS_DIR` und deinen Ordner `~/.claude`.",
-            "Das Deck antwortet nur auf die Adressen `localhost`, `127.0.0.1` und `[::1]`. Hinter einem Reverse-Proxy mit eigenem Namen trägst du diesen Namen in die Variable `ALLOWED_HOSTS` ein."
+            "Nutze den Modus „Alles erlauben“ nur bei einem unkritischen Projekt.",
+            "Das Deck antwortet nur auf die Adressen `localhost`, `127.0.0.1` und `[::1]`.",
+            "Der integrierte Browser öffnet nur `http`- und `https`-Adressen. Claude fragt nach, bevor es eine Seite öffnet, darin klickt oder tippt."
           ] }
         ]
       }
@@ -430,9 +335,9 @@
             "**Speichern**: [[mod+S]] speichert die geöffnete Datei.",
             "**Datei auf dem Datenträger geändert**: Der Editor lädt die Datei neu. Bei ungespeicherten Änderungen wählst du zwischen deiner Version und der Version auf dem Datenträger.",
             "**Grenzen**: Der Editor öffnet Textdateien bis höchstens 1 MB. Er öffnet keine Datei außerhalb des Sitzungsordners.",
-            "**Organisation und Arbeitsbereich**: Die Code-Schaltfläche unten in der Sitzungsliste öffnet den Editor im Organisationsordner. Das Menü eines Arbeitsbereichs macht dasselbe für dessen Ordner."
+            "**Organisation und Arbeitsbereich**: Die Schaltfläche des Datei-Editors, in der oberen Leiste und unten in der Sitzungsliste, öffnet den Editor im Ordner des aktiven Arbeitsbereichs, oder im Organisationsordner, wenn der Arbeitsbereich keinen hat. Das Menü eines Arbeitsbereichs macht dasselbe."
           ] },
-          { "p": "Die Schaltfläche „Im Code-Editor öffnen“ öffnet den Ordner oder die Datei in VS Code, Cursor oder einem anderen Editor. Du findest sie in der Kopfzeile des Panels, im Editor des Decks und bei jeder Datei in der Ansicht der Änderungen." }
+          { "p": "Die Schaltfläche „Im Code-Editor öffnen“ öffnet den Ordner oder die Datei in VS Code, Cursor oder einem anderen Editor. Du findest sie in der Kopfzeile des Panels, im Editor des Decks, bei jeder Datei in der Ansicht der Änderungen und im Menü der Organisation." }
         ]
       },
       {
@@ -445,9 +350,26 @@
             "**Laufzeit**: Das Terminal läuft weiter, wenn du es ausblendest oder die Seite neu lädst. Es endet mit der Sitzung oder mit dem Deck.",
             "**Farben**: Das Terminal übernimmt das Design der Organisation.",
             "**Tabs**: Öffne mit der Schaltfläche + bis zu 8 Terminals. Der Stift benennt einen Tab um, das Kreuz schließt ihn und beendet seine Shell.",
-            "**Organisation und Arbeitsbereich**: Die Terminal-Schaltfläche unten in der Sitzungsliste öffnet die Terminals des Organisationsordners in einer eigenen Ansicht. Das Menü eines Arbeitsbereichs macht dasselbe für dessen Ordner. Die Leiste zeigt den Ordner, in dem das aktive Terminal steht."
+            "**Organisation und Arbeitsbereich**: Die Terminal-Schaltfläche, in der oberen Leiste und unten in der Sitzungsliste, öffnet die Terminals des Ordners des aktiven Arbeitsbereichs in einer eigenen Ansicht, oder die des Organisationsordners, wenn der Arbeitsbereich keinen hat. Das Menü eines Arbeitsbereichs macht dasselbe. Die Leiste zeigt den Ordner, in dem das aktive Terminal steht."
           ] },
-          { "note": "Dieses Terminal gehört dir: Claude behält sein eigenes Tool, um Befehle auszuführen. Mit Docker öffnet sich das Terminal im Container, nicht auf deinem Rechner." }
+          { "note": "Claude kann die Terminals seiner Sitzung lesen und darin Befehle eingeben, mit deiner Zustimmung. Du siehst den Befehl und seine Ausgabe live und kannst in derselben Shell antworten." }
+        ]
+      },
+      {
+        "id": "browser",
+        "title": "Integrierter Browser",
+        "blocks": [
+          { "p": "Der integrierte Browser zeigt echte Chromium-Seiten im Fenster der App. Vorerst gibt es ihn nur in der macOS-App: Unter Windows und Linux sind seine Schaltflächen und Menüeinträge ausgeblendet." },
+          { "p": "Jede Sitzung hat ihren eigenen Browser: Drücke [[alt+B]] oder wähle „Integrierten Browser öffnen“ im Menü der Sitzung. Die Browser-Schaltfläche in der oberen Leiste öffnet den Browser der Organisation." },
+          { "ul": [
+            "**Tabs**: Öffne so viele Tabs, wie du brauchst. Eine Seite, die ein neues Fenster öffnet, öffnet einen Tab.",
+            "**Adressleiste**: Gib eine Adresse ein oder bitte Claude, eine Seite zu öffnen.",
+            "**Entwicklerkonsole**: Docke sie unten, links, oben oder rechts an und ziehe dann an ihrem Griff, um ihre Größe zu ändern.",
+            "**Design**: Die Symbolleiste übernimmt ein Chrome-Design aus den Farben und der Akzentfarbe der Organisation.",
+            "**Erweiterungen**: Lege entpackte Erweiterungen in den Ordner `extensions` des Datenordners, `~/.marcel-deck/extensions`. Die App lädt sie beim Start.",
+            "**Anmeldungen**: Deine Anmeldungen bei Websites bleiben im Deck, getrennt von deinem eigenen Browser. Alle Organisationen teilen sie."
+          ] },
+          { "note": "Claude kann Seiten öffnen, lesen und darin klicken, mit deiner Zustimmung. Gib deine Passwörter im Browser selbst ein." }
         ]
       },
       {
@@ -483,6 +405,7 @@
               ["[[alt+G]]", "Git-Änderungen der aktiven Sitzung ansehen"],
               ["[[alt+E]]", "Datei-Editor der aktiven Sitzung öffnen oder schließen"],
               ["[[alt+T]]", "Terminal der aktiven Sitzung öffnen oder ausblenden"],
+              ["[[alt+B]]", "Integrierten Browser der aktiven Sitzung öffnen oder schließen (macOS)"],
               ["[[mod+S]]", "Im Editor geöffnete Datei speichern"],
               ["[[enter]]", "Nachricht senden"],
               ["[[shift+enter]]", "Neue Zeile in der Nachricht"],
@@ -498,8 +421,8 @@
           { "ul": [
             "Das Deck kann noch keine Bilder oder Dateien in Nachrichten senden.",
             "Tools, die es nur in der Desktop-App von Claude gibt, sind nicht verfügbar: Computersteuerung, Artifacts.",
-            "Mit Docker muss jeder Projektordner unter `PROJECTS_DIR` liegen.",
-            "Die Desktop-App ist eine Vorschauversion. Das Windows-Installationsprogramm ist noch nicht signiert."
+            "Den integrierten Browser gibt es vorerst nur in der macOS-App.",
+            "Das Windows-Installationsprogramm ist noch nicht signiert."
           ] }
         ]
       }

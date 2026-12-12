@@ -1,18 +1,19 @@
 # Marcel Deck — desktop app
 
-A [Tauri 2](https://tauri.app) app for macOS, Windows and Linux. It does not replace anything: it starts the same server as the Docker and native modes (`../server/server.mjs`) and shows the same interface (`../web/`) in its own window.
+A [Tauri 3](https://tauri.app) app (alpha) with the Chromium runtime (CEF), for macOS 13 or later, Windows and Linux. Chromium is bundled: the machine needs no Chrome, Edge or WebView2. The Linux packages are built on Ubuntu 24.04 and need a system of that generation (GTK 4.14, glibc 2.39): Ubuntu 24.04 or later, Debian 13 or later, Fedora 40 or later. It starts the Node.js server (`../server/server.mjs`) and shows the interface (`../web/`) in its own window.
 
-The Rust side only launches, shows and stops:
+The Rust side launches, shows and stops. On macOS it also holds the pages of the built-in browser (`src/browser.rs`).
 
 - **Start.** It reads the environment of your login shell (macOS and Linux), starts the bundled Node.js with `server.mjs` on a free local port, waits for `GET /api/health`, then loads `http://127.0.0.1:<port>` in the window.
+- **One app at a time** (`src/instance.rs`, all platforms). Before Chromium starts, the app locks `instance.lock` in the data folder and listens on a local port, written in `instance.port`. A second launch finds the file locked, asks the first one through that port to show its window, and leaves.
 - **Window closed.** The app stays behind its tray icon (menu bar on macOS). The sessions keep running. The tray icon, the Dock icon or a second launch show the window again.
 - **Quit.** The server stops its turns and removes its lock. Then the app kills what is left: the process group on macOS and Linux, a job object on Windows.
 
-Data folder: `~/.marcel-deck`, the same as the native mode. Only one server can use it at a time; the app tells you when another one runs. Log of the app and of its server: `~/.marcel-deck/logs/desktop.log`.
+Data folder: `~/.marcel-deck`. Only one server can use it at a time; the app tells you when another one runs. Log of the app and of its server: `~/.marcel-deck/logs/desktop.log`.
 
 ## Develop and build
 
-You need Node.js 22 or newer, Rust (stable), and the [Tauri system dependencies](https://tauri.app/start/prerequisites/) of your system.
+You need Node.js 22 or newer, Rust 1.95 or newer, CMake, Ninja, and the [Tauri system dependencies](https://tauri.app/start/prerequisites/) of your system. The first build downloads Chromium (the CEF binaries, about 1 GB) into the cache of the system; set `CEF_PATH` to use a copy that is already there.
 
 ```bash
 cd desktop
@@ -49,7 +50,11 @@ The interface is a remote page for Tauri (`http://127.0.0.1:<port>`). It gets no
 - `desktop_notify`: show a system notification.
 - `desktop_open`: open a link outside the app. Only `http`, `https`, `mailto` and code editor links (`vscode://`, `cursor://`, `zed://`, JetBrains…). Never `file:`.
 - `desktop_pick_folder`: the system's folder chooser. Folders only.
+- `desktop_pick_files`: the system's file chooser. It returns the paths of the files the user picked.
 - `desktop_hello`: version and system.
+- `desktop_browser_*` (macOS): show a tab of the built-in browser over a room of the window, close it, open its developer tools, paint its toolbar with a Chrome theme made from the colors of the organization on show. A tab opens `http` and `https` addresses only, and never the deck itself.
+
+The server reaches the pages of the built-in browser through a socket in the data folder (`browser.sock`, mode 600) for Claude's browser tools. No debugging port is open.
 
 The window itself loads only the app's own page and the local server. `../web/desktop.js` is the bridge on the interface side; it does nothing in a browser.
 
@@ -77,13 +82,9 @@ The app updates itself on macOS and Windows: it asks the latest GitHub release f
 - Native side (`src/lib.rs`, module `updater`): `desktop_update_check`, `desktop_update_install` and `desktop_update_status`. A build without the `updater` feature answers "not supported".
 - Interface (`../web/update.js`): a button in the top bar when a version waits, the update window, and "Check for updates" in the command palette and in the tray menu. No server pushes a release to the app, so it asks GitHub: 4 seconds after the start, when the user comes back to the window, when the network returns, and every 30 minutes, with at least 10 minutes between two checks. A version seen for the first time opens the update window once (a notice instead when the user is typing).
 
-The updater needs a signing key pair, and no private key belongs in this repository. Until the keys exist, the builds have no updater. To turn it on:
+The updater needs a signing key pair. The key pair of this repository exists: its public key is in `src-tauri/tauri.updater.conf.json`, and the private key and its password are the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. No private key belongs in this repository. The workflow builds macOS and Windows with `--features updater --config src-tauri/tauri.updater.conf.json`. By hand: the same arguments to `npx tauri build`, with `TAURI_SIGNING_PRIVATE_KEY` set to the content of the key.
 
-1. `npx tauri signer generate -w ~/.tauri/marcel-deck.key`. Keep the private key and its password: a lost key means the installed apps cannot update any more.
-2. Add the repository secrets `TAURI_SIGNING_PRIVATE_KEY` (the content of the key file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-3. Put the public key (the `.pub` file) in `src-tauri/tauri.updater.conf.json`.
-
-The workflow then builds with `--features updater --config src-tauri/tauri.updater.conf.json` by itself. By hand: the same arguments to `npx tauri build`, with `TAURI_SIGNING_PRIVATE_KEY` set to the content of the key.
+For a fork, make your own key pair: run `npx tauri signer generate -w ~/.tauri/marcel-deck.key`, add the two secrets, and put your public key (the `.pub` file) in `src-tauri/tauri.updater.conf.json`. Keep the private key and its password: a lost key means the installed apps cannot update any more. Without the secrets, the workflow builds without the updater.
 
 Tested on macOS with a throwaway key and a local `latest.json`: 0.2.0 found 0.2.1, installed it and restarted. Not tested on Windows.
 
@@ -95,6 +96,6 @@ Tested on macOS with a throwaway key and a local `latest.json`: 0.2.0 found 0.2.
 
 ## Release
 
-`.github/workflows/desktop.yml` builds macOS (Apple Silicon and Intel), Windows (x64) and Linux (x64, Ubuntu 22.04) on a `v*` tag or by hand, and attaches the installers to a draft release.
+`.github/workflows/desktop.yml` builds macOS (Apple Silicon and Intel), Windows (x64) and Linux (x64, Ubuntu 24.04) on a `v*` tag or by hand, and attaches the installers to a draft release.
 
 After you publish the draft release, the website picks up the new installers at its next build: once a day, or at once when you run the `Website` workflow by hand. The download buttons of the site read the latest published release (`site/build.mjs`); until a release exists, they open the release page.
