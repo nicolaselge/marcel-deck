@@ -16,10 +16,11 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
-import { gitInfo, gitBrief, gitBranches, gitCheckout, gitDiff, gitFilePatch, gitReflog, userError } from './git.mjs';
-import { termMessage, termDetach, killTerminalsWhere, killAllTerminals, terminalAvailable, sessionTerminals, terminalText, terminalRun } from './terminal.mjs';
+import { gitInfo, gitBrief, gitBranches, gitCheckout, gitDiff, gitFilePatch, gitReflog, gitRepoOf, userError } from './git.mjs';
+import { termMessage, termDetach, killTerminalsWhere, killAllTerminals, terminalAvailable, sessionTerminals, terminalText, terminalRun, setProcsListener, terminalJobs, hasJobs, terminalCwd, stopJob } from './terminal.mjs';
+import { commandRisks } from './guard.mjs';
 import { fsTree, fsFind, fsRead, fsWrite, watchSession, unwatchSession, closeWatch, cleanEditor } from './files.mjs';
-import { initUsage, ledgerSeed, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, DECK_AGENTS, COST_POLICY, family } from './usage.mjs';
+import { initUsage, ledgerSeed, repairStats, repairLedger, flushLedger, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, DECK_AGENTS, COST_POLICY, family, TZ } from './usage.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3737);
@@ -111,8 +112,20 @@ for (const s of readJson(SESSIONS_FILE, [])) {
   if (s.status === 'running' || s.status === 'waiting') s.status = 'idle';
   // Messages queued for a turn that the last stop of the server cut: they are kept, the user sends them again.
   if (s.queue?.length) s.queuePaused = 'restart';
+  // No turn runs at start: a live cost or a working agent left by a crash would stay in the figures.
+  if (s.stats) { s.stats.live = null; for (const a of Object.values(s.stats.agents || {})) if (a.status === 'running') a.status = a.kind === 'main' ? 'idle' : 'stopped'; }
   sessions.set(s.id, s);
 }
+// Figures stored before the deck took the share of each turn in Claude Code's count were much too high
+// (see `repairStats`). The files are copied once before they are put right.
+if ([...sessions.values()].some(s => s.stats && !(s.stats.v >= 2) && s.stats.turns?.length)) {
+  for (const f of [SESSIONS_FILE, path.join(DATA_DIR, 'ledger.json')]) {
+    try { if (fs.existsSync(f) && !fs.existsSync(f + '.before-repair')) fs.copyFileSync(f, f + '.before-repair'); } catch { /* the repair goes on without the copy */ }
+  }
+}
+const repaired = repairStats([...sessions.values()]);
+// Then the part of the ledger that the sessions left do not explain (deleted sessions): an estimate, once.
+const repairedLedger = repairLedger([...sessions.values()]);
 if (usageInit.fresh) ledgerSeed([...sessions.values()]);
 /** Writes all session records. Temp file + rename: a crash never leaves a half-written file. */
 function saveSessions() {
@@ -120,6 +133,8 @@ function saveSessions() {
   fs.writeFileSync(tmp, JSON.stringify([...sessions.values()], null, 2));
   fs.renameSync(tmp, SESSIONS_FILE);
 }
+if (repaired) { saveSessions(); console.log(`Usage figures put right for ${repaired} session(s). Copies of the files before: sessions.json.before-repair, ledger.json.before-repair.`); }
+if (repairedLedger) console.log(`Spend history: the part left by deleted sessions was counted with the same fault. Estimate applied to ${repairedLedger.orgs} organization(s): $${repairedLedger.was.toFixed(2)} -> $${repairedLedger.now.toFixed(2)}. Copy of the file before: ledger.json.before-repair.`);
 
 // Organizations: each one has its own projects folder, Claude auth, theme, boards and sessions.
 // Auth: 'account' = Claude subscription (local login or CLAUDE_CODE_OAUTH_TOKEN), 'api' = ANTHROPIC_API_KEY.
@@ -221,7 +236,7 @@ function broadcast(msg) {
 // Sessions go to every page on each change: send the short live figures, not the full stats
 // (those come from GET /api/sessions/:id/stats).
 function publicSession(s) {
-  const { stats, gitTrail, ...rest } = s;
+  const { stats, gitTrail, sdk, ...rest } = s;   // `sdk`: the count of Claude Code, for the server only
   return {
     ...rest,
     sum: summary(s),
@@ -239,6 +254,12 @@ function pushStats(s) {
     statsTimers.delete(s.id);
     broadcast({ type: 'stats', sessionId: s.id, sum: summary(s) });
   }, 1000));
+}
+
+/** Adds a spend to the history and tells the pages, so an open stats view reads it again. */
+function spend(orgId, spent) {
+  ledgerAdd(orgId, spent);
+  broadcast({ type: 'ledger', orgId });
 }
 
 function update(s, patch) {
@@ -311,6 +332,7 @@ async function refreshGit(s, { quiet = false } = {}) {
   const job = (async () => {
     let info = null;
     try { info = await gitInfo(s.cwd); } catch { /* git missing or folder gone */ }
+    repoAt.set(s.id, info ? { tree: realOf(info.root), common: realOf(info.common) } : null);   // for the process safeguards
     const now = gitBrief(info), before = s.git || null;
     if (now && !s.gitStart) s.gitStart = { head: info.headFull, branch: now.branch, at: Date.now() };
     // HEAD's reflog holds every move in order (checkout, commit, reset, merge…): the new entries are what happened.
@@ -356,8 +378,126 @@ function contextPolicy(org, s) {
   return `Context written by the user in Marcel Deck (the app that runs this session). It applies to the whole session: keep it in mind for every answer. When two parts disagree, the most specific one wins (session, then space, then organization).\n\n${parts.join('\n\n')}`;
 }
 
+// One static line (a list here would change the system prompt between turns and lose its cache). The list rides with each message.
+const PROC_POLICY = `Marcel Deck (the app that runs this session) shows the user's terminals. Programs can run in them: a dev server, a watcher, a database. When a message ends with a <deck-processes> block, it lists the ones that run now in this project; the tool mcp__deck__terminal_list gives the jobs of this session's terminals. Before a git command that changes the files of the working tree (checkout, switch, restore, reset --hard, stash, pull, merge, rebase, clean) or anything that restarts or migrates what they use, check that list: never change the branch or the files under a running process without the user's agreement, do not stop it yourself, and do not start a second server on a port that is already in use. Marcel Deck asks the user before such a git command runs.`;
 const LANG_NOTE = lang => `<deck-setting>Response language chosen by the user in Marcel Deck: ${lang}. Write your messages to the user in ${lang}.</deck-setting>`;
-const stripNote = t => String(t).replace(/\n*<deck-setting>[\s\S]*?<\/deck-setting>\s*$/, '');
+const stripNote = t => String(t).replace(/(?:\n*<deck-(setting|processes)>[\s\S]*?<\/deck-\1>\s*)+$/, '');
+
+// ---------- Processes that run in the terminals ----------
+
+// terminal.mjs finds the jobs of each shell. Here: who owns each terminal, the snapshot for the pages
+// (`{type:'procs'}`, to every page: a page that never opened the terminal must know), and the safeguards.
+
+/** Who owns a terminal id: a session, an organization or a space (the ids of termTarget). */
+function procOwner(id) {
+  const tab = +(/~(\d)$/.exec(id)?.[1] || 1), base = String(id).replace(/~\d$/, '');
+  const s = sessions.get(base);
+  if (s) return { tab, owner: { kind: 'session', sessionId: s.id, orgId: s.orgId, spaceId: s.spaceId || '' }, title: s.title };
+  const m = /^org:([\w-]+)(?::([\w-]+))?$/.exec(base);
+  const o = m && store.orgs.find(x => x.id === m[1]);
+  if (!o) return null;
+  return { tab, owner: { kind: m[2] ? 'space' : 'org', orgId: o.id, spaceId: m[2] || '' }, title: (m[2] && getSpace(o, m[2])?.name) || o.name };
+}
+const procTerms = () => terminalJobs().map(t => { const who = procOwner(t.id); return who && { id: t.id, ...who, jobs: t.jobs }; }).filter(Boolean);
+const procSnapshot = () => ({ type: 'procs', terms: procTerms() });
+setProcsListener(() => broadcast(procSnapshot()));
+
+/** session id -> { tree, common } of its folder (real paths), or null outside git. Kept by refreshGit. */
+const repoAt = new Map();
+const repoCache = new Map();   // folder -> { at, repo }: the same answer for 5 s
+async function repoOf(cwd) {
+  const c = repoCache.get(cwd);
+  if (c && Date.now() - c.at < 5000) return c.repo;
+  const repo = await gitRepoOf(cwd).catch(() => null);
+  if (repoCache.size > 300) repoCache.clear();
+  repoCache.set(cwd, { at: Date.now(), repo });
+  return repo;
+}
+/** What two folders must share to share their files: the working tree, or the real path outside git. */
+const treeOf = async cwd => (await repoOf(cwd))?.tree || realOf(path.resolve(cwd));
+
+/**
+ * The jobs a change of files in a folder would hit. `repo` is the working tree of the folder ({ tree, common }, or null outside git,
+ * then `here` is its real path). { same }: jobs in the same working tree. { other }: same repository, another worktree
+ * (the files do not move there; a database or a port can still be shared).
+ * A program the user talks to (ssh, an editor, a REPL) does not count, unless it listens on a port.
+ */
+function risksIn(repo, here, skip) {
+  const out = { same: [], other: [] };
+  for (const t of procTerms()) for (const j of t.jobs) {
+    if (j.interactive && !j.ports.length || skip?.(t, j)) continue;
+    const item = { ...j, term: t.id, tab: t.tab, owner: t.owner, title: t.title };
+    if (repo && j.repo) { if (j.repo.tree === repo.tree) out.same.push(item); else if (j.repo.common === repo.common) out.other.push(item); }
+    else if (!repo && !j.repo && here && (inside(here, j.cwd) || inside(j.cwd, here))) out.same.push(item);
+  }
+  return out;
+}
+async function procRisks(cwd, { skip } = {}) {
+  if (!hasJobs()) return { same: [], other: [] };
+  const repo = await repoOf(cwd);
+  return risksIn(repo, repo ? '' : realOf(path.resolve(cwd)), skip);
+}
+
+const procAge = ms => { const m = Math.round(ms / 60000); return m < 1 ? 'less than a minute' : m < 90 ? `${m} min` : `${Math.round(m / 60)} h`; };
+const procWhere = (j, s) => j.owner.kind === 'session' ? (s && j.owner.sessionId === s.id ? `this session's terminal${j.tab > 1 ? ` (tab ${j.tab})` : ''}` : `the terminal of session "${j.title}"`) : `the ${j.owner.kind === 'space' ? 'space' : 'organization'} terminal "${j.title}"`;
+/** One job, in words, for Claude. */
+const procLine = (j, s) => `"${j.cmd}"${j.ports.length ? ` (listening on port${j.ports.length > 1 ? 's' : ''} ${j.ports.join(', ')})` : ''}, running for ${procAge(Date.now() - j.since)} in ${procWhere(j, s)}, folder ${j.cwd}${j.repo?.branch ? `, started on branch ${j.repo.branch}` : ''}${j.moved ? ` (the branch has moved to ${j.moved.to} since)` : ''}${j.suspended ? ', suspended' : ''}`;
+
+/** The note at the tail of a user message: what runs now in the working tree of the session and in its own terminals. '' when nothing runs. */
+function procNote(s) {
+  if (!hasJobs()) return '';
+  const known = repoAt.get(s.id) || null;
+  const r = risksIn(known, known ? '' : realOf(path.resolve(s.cwd)));
+  const seen = new Set(r.same.concat(r.other).map(j => `${j.term}:${j.pgid}`));
+  const own = procTerms().filter(t => t.owner.sessionId === s.id).flatMap(t => t.jobs.filter(j => !seen.has(`${t.id}:${j.pgid}`)).map(j => ({ ...j, term: t.id, tab: t.tab, owner: t.owner, title: t.title })));
+  const lines = [...r.same.concat(own).map(j => `- ${procLine(j, s)}`), ...r.other.map(j => `- ${procLine(j, s)} — same repository, another working tree: its files do not move with yours, but a database or a port can be shared`)].slice(0, 12);
+  if (!lines.length) return '';
+  return `<deck-processes>Programs that run now in the terminals of Marcel Deck, in this project (the user started them, or you did with terminal_run). Do not change the branch or the files under them and do not stop them without the user's agreement; do not start a second server on a port in use.\n${lines.join('\n')}</deck-processes>`;
+}
+
+// Claude is about to run a command that changes the files of a working tree where processes run: the user decides first,
+// in every permission mode. A PreToolUse hook runs before the permission step, also when the mode asks nothing
+// and inside sub-agents; `canUseTool` does not. The hook itself waits for the answer, on an approval card that shows the processes.
+const GUARD_WAIT = 55 * 60e3;   // under the hook's own timeout: no answer is a refusal, never a pass
+async function guardTool(s, input, signal) {
+  let risks, hit;
+  try {
+    if (!hasJobs()) return {};   // the normal case: no cost
+    const r = await commandRisks(input, { sessionId: s.id, sessionCwd: s.cwd, terminalCwd, procRisks });
+    if (!r) return {};
+    if (!r.same.length) {
+      // Another worktree of the same repository: its files do not move. Claude is told, the user is not asked.
+      return { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: `Marcel Deck: programs run in another working tree of this repository (a database or a port can be shared with them):\n${r.other.slice(0, 8).map(j => `- ${procLine(j, s)}`).join('\n')}` } };
+    }
+    risks = r.same; hit = r.hit;
+  } catch (e) {
+    console.warn(`Process guard: ${String(e?.message || e).split('\n')[0]}`);
+    return {};   // a fault of the guard never blocks Claude's commands
+  }
+  const allowed = await new Promise(resolve => {
+    const id = crypto.randomUUID();
+    let timer;
+    const end = ok => { clearTimeout(timer); resolve(ok); };
+    // No answer (stop, or the wait is over): the card closes as refused.
+    const drop = () => {
+      if (!pending.delete(id)) return;
+      end(false);
+      emit(s, { kind: 'answered', id, decision: 'deny' });
+      if (running.has(s.id)) update(s, { status: [...pending.values()].some(x => x.sessionId === s.id) ? 'waiting' : 'running' });
+    };
+    pending.set(id, { sessionId: s.id, resolve: r => end(r?.behavior === 'allow'), kind: 'approval', toolName: input.tool_name, input: input.tool_input });
+    // No "always": the answer holds for this command and these processes only.
+    emit(s, { kind: 'approval', id, toolName: input.tool_name, input: truncate(input.tool_input, 3000), canAlways: false,
+      guard: { what: hit.what, procs: risks.slice(0, 12).map(j => ({ cmd: j.cmd, ports: j.ports, since: j.since, cwd: j.cwd, branch: j.repo?.branch || '', fg: j.fg, suspended: j.suspended, term: j.term, tab: j.tab, pgid: j.pgid, owner: j.owner, title: j.title })) } });
+    update(s, { status: 'waiting' });
+    timer = setTimeout(drop, GUARD_WAIT); timer.unref?.();
+    if (signal?.aborted) drop(); else signal?.addEventListener('abort', drop, { once: true });
+  });
+  const list = risks.slice(0, 6).map(j => procLine(j, s)).join('; ');
+  if (!allowed) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `Marcel Deck: the user refused "${hit.what}" because programs run in this working tree: ${list}. Do not try another command with the same effect. Ask the user to stop them first, or work in another worktree.` } };
+  // The user just approved this exact command: no second question. In plan mode the usual rules still decide.
+  return input.permission_mode === 'plan' ? {} : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'Approved by the user in Marcel Deck, with the running processes shown.' } };
+}
 
 // ---------- Tools of the deck for Claude ----------
 
@@ -398,7 +538,7 @@ function deckTools(s) {
   return createSdkMcpServer({ name: 'deck', version: '1.0.0', tools: [
     ...browserTools,
     ...(!terminalAvailable() ? [] : [
-    tool('terminal_list', "Lists the terminals open in the user's terminal panel for this session (Marcel Deck): tab number, folder, shell, state.", {}, async () => {
+    tool('terminal_list', "Lists the terminals open in the user's terminal panel for this session (Marcel Deck): tab number, folder, shell, state, and the jobs that run in each one now (command, ports it listens on, how long).", {}, async () => {
       const list = sessionTerminals(s.id);
       return toolText(list.length ? JSON.stringify(list, null, 1) : 'No terminal is open in this session. terminal_run opens one.');
     }),
@@ -430,7 +570,7 @@ async function runTurn(s, text) {
   const org = getOrg(s.orgId);
   const tracker = new TurnTracker(s, text);
   const smart = org.smartAgents !== false;
-  const append = [smart ? COST_POLICY : '', org.claudeLang ? LANG_POLICY(org.claudeLang) : '', contextPolicy(org, s)].filter(Boolean).join('\n\n');
+  const append = [smart ? COST_POLICY : '', org.claudeLang ? LANG_POLICY(org.claudeLang) : '', terminalAvailable() ? PROC_POLICY : '', contextPolicy(org, s)].filter(Boolean).join('\n\n');
   refreshGit(s, { quiet: true });   // the position before Claude works: moves made outside the turn are not Claude's
 
   // Every tool that needs the user goes through here, including AskUserQuestion.
@@ -450,7 +590,8 @@ async function runTurn(s, text) {
 
   const q = query({
     // The language rule also rides with each message: a system prompt rule alone loses against skills or CLAUDE.md that say "answer in the user's language".
-    prompt: org.claudeLang ? `${text}\n\n${LANG_NOTE(org.claudeLang)}` : text,
+    // What runs in the terminals of this project rides the same way: it changes between turns, and a system prompt that changes loses its cache.
+    prompt: [text, procNote(s), org.claudeLang ? LANG_NOTE(org.claudeLang) : ''].filter(Boolean).join('\n\n'),
     options: {
       cwd: s.cwd,
       // Files attached from a browser are copied outside the project: Claude may read them without asking.
@@ -463,7 +604,12 @@ async function runTurn(s, text) {
       // Ultracode: standing multi-agent orchestration (workflows) for every turn of the session.
       ...(s.ultracode ? { settings: { ultracode: true } } : {}),
       canUseTool,
+      // Before a command that changes the files of a working tree where processes run, in every permission mode (see guardTool).
+      // The timeout is in seconds: the user has time to answer. A hook that fails blocks the command instead of letting it pass.
+      hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell|Monitor|mcp__deck__terminal_run', timeout: 3600, onFailure: 'block', hooks: [(input, toolUseID, { signal }) => guardTool(s, input, signal)] }] },
       abortController: abort,
+      // Stream events: only the end of each answer is read (`TurnTracker.onMessage`), for its real token count.
+      includePartialMessages: true,
       env: claudeEnv(org),
       // Same behaviour as Claude Code itself: its system prompt, and user + project + local settings.
       // "Optimise agents": the deck's own sub-agents (cheapest fitting model and effort) and the rule to use them.
@@ -478,11 +624,14 @@ async function runTurn(s, text) {
     },
   });
   const run = { q, abort, stopped: false };
+  // Resolved when the figures of the turn are stored: a stop of the server waits for it.
+  run.done = new Promise(resolve => { run.stored = resolve; });
   running.set(s.id, run);
 
   try {
     for await (const m of q) {
       if (tracker.onMessage(m)) pushStats(s);
+      if (m.type === 'stream_event') continue;   // many per answer, and only the tracker reads them
       if (m.type === 'rate_limit_event') noteRateLimit(org, m.rate_limit_info);
       if (m.type === 'system' && m.subtype === 'init') {
         update(s, {
@@ -498,13 +647,15 @@ async function runTurn(s, text) {
         // The user stopped the turn: the SDK reports it as an error ("error_during_execution" and a diagnostic line). It is not one.
         const halted = run.stopped && !!m.is_error;
         if (halted) run.saidStopped = true;
-        emit(s, { kind: 'result', ok: !m.is_error, stopped: halted || undefined, subtype: m.subtype, cost: m.total_cost_usd, ms: m.duration_ms, turns: m.num_turns,
+        // The cost of this turn alone: `total_cost_usd` counts the whole conversation when it was resumed.
+        const spent = tracker.finish(m);
+        if (spent) spend(s.orgId, spent);
+        // `v: 2`: the cost is the one of this turn. Lines written before held the count of the conversation; the page does not show it.
+        emit(s, { kind: 'result', v: 2, ok: !m.is_error, stopped: halted || undefined, subtype: m.subtype, cost: spent ? spent.cost : undefined, estimated: spent && !spent.exact ? true : undefined, ms: m.duration_ms, turns: m.num_turns,
           text: m.is_error && !halted ? (m.result || (m.errors || []).join('\n')) : undefined });
         if (m.is_error && s.queue?.length && !run.stopped) s.queuePaused = 'error';   // the next messages wait: they would fail the same way
-        const spent = tracker.finish(m);
-        if (spent) ledgerAdd(s.orgId, spent);
         update(s, { cost: ensureStats(s).cost });
-        limitsCache.delete(org.id);   // the plan limits moved
+        queueLimits(limitState(org));   // the plan limits moved
       }
     }
     update(s, { status: 'idle', unread: true });
@@ -518,7 +669,9 @@ async function runTurn(s, text) {
     update(s, { status: halted ? 'idle' : 'error', unread: true });
   } finally {
     const spent = tracker.finish(null);   // no result (stopped, error): keep the estimated spend
-    if (spent) { ledgerAdd(s.orgId, spent); update(s, { cost: ensureStats(s).cost }); }
+    queueLimits(limitState(org));   // a stopped or failed turn spent on the plan too
+    if (spent) { spend(s.orgId, spent); update(s, { cost: ensureStats(s).cost }); }
+    run.stored();
     // Questions left of this turn end with it, before a next turn can ask its own.
     for (const [id, p] of pending) if (p.sessionId === s.id) { pending.delete(id); p.resolve({ behavior: 'deny', message: 'Turn ended.' }); }
     running.delete(s.id);
@@ -680,12 +833,15 @@ app.post('/api/orgs', wrap(async (req, res) => {
   const o = { id: crypto.randomUUID().slice(0, 8), name: 'Nouvelle organisation', icon: 'briefcase', root: WORKSPACE, auth: 'account', theme: { preset: 'aurora' }, sound: defaultSound() };
   applyOrgPatch(o, req.body);
   store.orgs.push(o); saveSettings(); pushOrgs();
+  limitsFor(o);
   res.json(publicOrg(o));
 }));
 app.patch('/api/orgs/:id', wrap(async (req, res) => {
-  const o = getOrg(req.params.id);
+  const o = getOrg(req.params.id), account = limitSig(o);
   applyOrgPatch(o, req.body); saveSettings(); pushOrgs();
   modelCache.delete(o.id);
+  // Another login, key or token: the rings of the old account must not stay.
+  if (limitSig(o) !== account) { limitsFor(o); pruneLimits(); }
   res.json(publicOrg(o));
 }));
 app.delete('/api/orgs/:id', wrap(async (req, res) => {
@@ -698,6 +854,7 @@ app.delete('/api/orgs/:id', wrap(async (req, res) => {
   for (const s of mine) await removeSession(s);
   if (n) { saveSessions(); pushSessions(); }
   store.orgs = store.orgs.filter(x => x !== o); saveSettings(); pushOrgs();
+  pruneLimits();
   await closeBrowserTabs('org:' + o.id);
   // Its sign-ins, cookies and history in the built-in browser go with it.
   await keepBrowserProfiles(store.orgs.map(x => x.id));
@@ -753,44 +910,219 @@ async function withIdleQuery(org, fn, ms = 20000) {
 
 // ---------- Plan limits (5 hours, week, per model) ----------
 
-const limitsCache = new Map();   // org id -> { at, data }
+// One state per Claude account, not per organization: two organizations on the same login share one read.
+// Claude has no push for the plan usage. The deck reads it (an idle query: no token spent) and pushes
+// `{type:'limits'}` to the pages: after each turn, during turns, when Claude reports a limit, when a window
+// starts again, and on a timer while a page is connected (the account is also used outside the deck).
 const LIMIT_LABELS = { session: 'Session de 5 h', weekly_all: 'Semaine, tous modèles' };
-function normalizeLimits(rl) {
+const LIMIT_EVENTS = { five_hour: ['session', 'session'], seven_day: ['weekly_all', 'weekly'], seven_day_opus: ['weekly_scoped:Opus', 'weekly', 'Opus'], seven_day_sonnet: ['weekly_scoped:Sonnet', 'weekly', 'Sonnet'],
+  seven_day_overage_included: ['weekly_scoped:Fable', 'weekly', 'Fable'] };   // the weekly limit of one model, as Claude Code names it
+const LIMIT_GAP = 10e3;     // two reads of one account are at least this far apart
+const LIMIT_LIVE = 60e3;    // age that asks for a new read: account on screen, or a turn running
+const LIMIT_IDLE = 300e3;   // same, for the other accounts
+const LIMIT_TICK = 10e3;
+const limitsState = new Map();   // account signature -> state
+const limitSig = org => org.auth === 'api' ? null : crypto.createHash('sha256').update(`${org.configDir || ''}\n${cleanSecret(org.oauthToken)}`).digest('hex').slice(0, 16);
+const limitOrgs = st => store.orgs.filter(o => limitSig(o) === st.sig);
+function limitState(org) {
+  const sig = limitSig(org);
+  if (!sig) return null;
+  let st = limitsState.get(sig);
+  if (!st) limitsState.set(sig, st = { sig, data: null, at: 0, tried: 0, fails: 0, error: false, inflight: null, dirty: false, timer: null, resetTimer: null, live: {}, said: new Set(), sent: '' });
+  return st;
+}
+const limitEvent = (key, model) => key === 'session' ? 'five_hour' : key === 'weekly_all' ? 'seven_day' : /^opus$/i.test(model || '') ? 'seven_day_opus' : /^sonnet$/i.test(model || '') ? 'seven_day_sonnet' : model && key.startsWith('weekly_scoped') ? 'seven_day_overage_included' : undefined;
+/** Rows of the answer of Claude Code. `prev`: the rows before, to keep a model row when the answer does not say. */
+function normalizeLimits(rl, prev = []) {
   if (!rl) return [];
-  const pct = x => x?.percent_precise ?? x?.utilization_precise ?? x?.percent ?? x?.utilization ?? null;
+  const num = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
+  // `pct` is the figure on show (one decimal). `full` reads the whole number: a blocked account can show 99.x in the precise one.
+  const row = (key, group, model, x, more) => {
+    const used = num(x.percent ?? x.utilization);
+    return { key, group, label: model ? 'Semaine, {model}' : (LIMIT_LABELS[key] || key), model, pct: num(x.percent_precise ?? x.utilization_precise) ?? used,
+      full: used != null && used >= 100, resetsAt: x.resets_at || null, eventType: limitEvent(key, model), ...more };
+  };
   if (Array.isArray(rl.limits) && rl.limits.length) {
-    return rl.limits.map(l => ({
-      key: l.kind + (l.scope?.model?.display_name ? ':' + l.scope.model.display_name : ''), group: l.group,
-      label: l.scope?.model?.display_name ? 'Semaine, {model}' : (LIMIT_LABELS[l.kind] || l.kind), model: l.scope?.model?.display_name,
-      pct: pct(l), resetsAt: l.resets_at, severity: l.severity, active: !!l.is_active,
-    }));
+    return rl.limits.filter(l => l && l.kind).map(l => {
+      const model = l.scope?.model?.display_name || l.scope?.surface?.display_name || undefined;
+      return row(l.kind + (model ? ':' + model : ''), l.group, model, l, { severity: l.severity, active: !!l.is_active });
+    });
   }
   const out = [];
-  if (rl.five_hour) out.push({ key: 'session', group: 'session', label: LIMIT_LABELS.session, pct: pct(rl.five_hour), resetsAt: rl.five_hour.resets_at });
-  if (rl.seven_day) out.push({ key: 'weekly_all', group: 'weekly', label: LIMIT_LABELS.weekly_all, pct: pct(rl.seven_day), resetsAt: rl.seven_day.resets_at });
-  for (const m of rl.model_scoped || []) out.push({ key: 'weekly_scoped:' + m.display_name, group: 'weekly', label: `Semaine, ${m.display_name}`, pct: pct(m), resetsAt: m.resets_at });
+  if (rl.five_hour) out.push(row('session', 'session', undefined, rl.five_hour));
+  if (rl.seven_day) out.push(row('weekly_all', 'weekly', undefined, rl.seven_day));
+  const scoped = [...(Array.isArray(rl.model_scoped) ? rl.model_scoped : []), ...(rl.seven_day_opus ? [{ ...rl.seven_day_opus, display_name: 'Opus' }] : []), ...(rl.seven_day_sonnet ? [{ ...rl.seven_day_sonnet, display_name: 'Sonnet' }] : [])];
+  const seen = new Set();
+  for (const m of scoped) {
+    const name = String(m?.display_name || '').trim();
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    out.push(row('weekly_scoped:' + name, 'weekly', name, m));
+  }
+  // No `model_scoped` at all means "not known this time", an empty list means "none": keep a known model row only in the first case.
+  if (!Array.isArray(rl.model_scoped)) for (const p of prev) if (p.group === 'weekly' && p.model && !seen.has(p.model.toLowerCase()) && !(Date.parse(p.resetsAt) < Date.now())) out.push(p);
   return out;
 }
-async function getLimits(org, force = false) {
-  if (org.auth === 'api') return { available: false, kind: 'api', at: Date.now() };
-  const hit = limitsCache.get(org.id);
-  if (!force && hit && Date.now() - hit.at < 60e3) return hit.data;
-  let data;
-  try {
-    const u = await withIdleQuery(org, q => q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }));
-    const x = u.rate_limits?.extra_usage;
-    data = { available: !!u.rate_limits_available, kind: 'account', plan: u.subscription_type, limits: normalizeLimits(u.rate_limits),
-      extra: x?.is_enabled ? { used: x.used_credits, limit: x.monthly_limit, currency: x.currency || 'USD' } : null, at: Date.now() };
-  } catch (e) { data = { available: false, kind: 'account', error: String(e.message || e), at: Date.now() }; }
-  limitsCache.set(org.id, { at: Date.now(), data });
-  return data;
+/** What the pages get: the last read, plus what Claude said during turns since (never a secret, never a path). */
+function limitsView(st, now = Date.now()) {
+  const d = st.data;
+  const rows = (d?.limits || []).map(r => ({ ...r }));
+  for (const [type, lv] of Object.entries(st.live)) {
+    if (lv.resetsAt && Date.parse(lv.resetsAt) < now) { delete st.live[type]; continue; }   // that window is over
+    if (d?.available && lv.at <= st.at) continue;   // the read is more recent: it wins
+    const def = LIMIT_EVENTS[type];
+    // Several models can share one event type: the one in use (`active`) first.
+    let r = rows.find(x => x.eventType === type && x.active) || rows.find(x => x.eventType === type);
+    if (!r) {
+      // No read (a setup token cannot read the plan): the window Claude reported is all there is.
+      if (!def || d?.available || (lv.pct == null && lv.status === 'allowed')) continue;
+      rows.push(r = { key: def[0], group: def[1], label: def[2] ? 'Semaine, {model}' : LIMIT_LABELS[def[0]], model: def[2], pct: lv.pct, full: false, resetsAt: lv.resetsAt, eventType: type, live: true });
+    } else if (lv.pct != null) {
+      const same = !lv.resetsAt || !r.resetsAt || Math.abs(Date.parse(lv.resetsAt) - Date.parse(r.resetsAt)) < 600e3;
+      if (same) r.pct = Math.max(r.pct ?? 0, lv.pct);   // same window: a live figure never lowers the ring
+      else if (Date.parse(lv.resetsAt) > Date.parse(r.resetsAt)) { r.pct = lv.pct; r.resetsAt = lv.resetsAt; r.full = false; }   // a new window started
+    }
+    if (lv.status !== 'allowed') r.status = lv.status;
+    if (lv.status === 'rejected') r.full = true;
+  }
+  const rank = r => r.key === 'session' ? 0 : r.key === 'weekly_all' ? 1 : 2;
+  rows.sort((a, b) => rank(a) - rank(b));
+  return { available: !!d?.available, kind: 'account', plan: d?.plan || null, limits: rows, extra: d?.extra || null,
+    error: st.error || undefined, stale: (st.error && !!d) || undefined, at: st.at || null, now };
 }
-// A turn that hits a limit says so at once: keep it so the stats view shows it before the next refresh.
+function pushLimits(st, always = true) {
+  const view = limitsView(st), body = JSON.stringify({ ...view, now: 0 });
+  if (!always && body === st.sent) return;
+  st.sent = body;
+  for (const o of limitOrgs(st)) broadcast({ type: 'limits', orgId: o.id, limits: view });
+}
+/** Extra credits in whole units. Claude gives these amounts in the smallest unit of the currency (cents for USD). */
+function limitCredits(x) {
+  const currency = String(x.currency || 'USD').toUpperCase();
+  let digits = 2;
+  try { digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits; } catch {}
+  const unit = 10 ** digits, num = v => typeof v === 'number' && Number.isFinite(v) ? v / unit : null;
+  return { used: num(x.used_credits), limit: num(x.monthly_limit), currency };
+}
+// At most two reads at a time: each one starts a Claude Code process.
+let limitRuns = 0; const limitWaiters = [];
+/** Reads the limits of one account now and pushes them. One read at a time per account; never throws. */
+function readLimits(st) {
+  if (st.inflight) return st.inflight;
+  clearTimeout(st.timer); st.timer = null; st.dirty = false;
+  st.inflight = (async () => {
+    while (limitRuns >= 2) await new Promise(r => limitWaiters.push(r));
+    limitRuns++;
+    try {
+      const org = limitOrgs(st)[0];
+      if (!org) return;
+      const u = await withIdleQuery(org, q => q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }));
+      const x = u?.rate_limits?.extra_usage;
+      const extra = x?.is_enabled ? limitCredits(x) : null;
+      st.data = { available: !!u?.rate_limits_available, plan: u?.subscription_type || null, limits: normalizeLimits(u?.rate_limits, st.data?.limits),
+        extra };
+      st.at = Date.now(); st.fails = 0; st.error = false;
+    } catch { st.fails++; st.error = true; }   // the last good rows stay, marked as old
+    finally { st.tried = Date.now(); limitRuns--; limitWaiters.shift()?.(); }
+  })().finally(() => {
+    st.inflight = null;
+    if (!limitsState.has(st.sig) || limitsState.get(st.sig) !== st) return;   // the account is gone
+    pushLimits(st); armLimitReset(st);
+    if (st.dirty) queueLimits(st);   // a turn ended while the read ran: its figures may miss it
+  });
+  return st.inflight;
+}
+// After a failed read the next ones wait longer: 30 s, 60 s, then 2 min.
+const limitGap = st => st.fails ? Math.min(120e3, 30e3 * 2 ** (st.fails - 1)) : LIMIT_GAP;
+/** Asks for a read soon. Calls that come together (several turns ending) make one read. */
+function queueLimits(st, ms = 2000) {
+  if (!st) return;
+  if (st.inflight) { st.dirty = true; return; }
+  if (st.timer) return;
+  st.timer = setTimeout(() => {
+    st.timer = null;
+    if (clients.size) readLimits(st); else st.tried = 0;   // no page: the next one that connects reads again
+  }, Math.max(ms, st.tried + limitGap(st) - Date.now()));
+  st.timer.unref?.();
+}
+/** A window that starts again empties its ring: read 5 s after the earliest reset. */
+function armLimitReset(st) {
+  clearTimeout(st.resetTimer); st.resetTimer = null;
+  const next = Math.min(...limitsView(st).limits.map(r => Date.parse(r.resetsAt)).filter(ts => ts > Date.now()));
+  if (!Number.isFinite(next)) return;
+  st.resetTimer = setTimeout(() => {
+    st.resetTimer = null;
+    if (clients.size) queueLimits(st, 0); else st.tried = 0;   // no page: the next one that connects reads again
+    pushLimits(st, false);
+  }, Math.min(next - Date.now() + 5000, 2 ** 31 - 1));
+  st.resetTimer.unref?.();
+}
+/** For the REST route and the refresh button. `force`: read now, unless a read ended less than 3 s ago. */
+async function getLimits(org, force = false) {
+  const st = limitState(org);
+  if (!st) return { available: false, kind: 'api', at: Date.now(), now: Date.now() };
+  if (st.inflight || Date.now() - st.tried >= (force ? 3000 : Math.max(LIMIT_LIVE, limitGap(st)))) await readLimits(st);
+  return limitsView(st);
+}
+/** An organization was added, or its account changed: the pages get the right rings at once. */
+function limitsFor(org) {
+  const st = limitState(org);
+  if (!st) { broadcast({ type: 'limits', orgId: org.id, limits: { available: false, kind: 'api', at: Date.now(), now: Date.now() } }); return; }
+  // Never read: `null` tells the pages to drop the rings of the account before. A failed read is said too.
+  broadcast({ type: 'limits', orgId: org.id, limits: st.data || st.tried ? limitsView(st) : null });
+  if (clients.size && Date.now() - st.tried >= LIMIT_LIVE) readLimits(st);
+}
+/** Forgets the accounts no organization uses any more (organization deleted, login changed). */
+function pruneLimits() {
+  for (const [sig, st] of limitsState) if (!limitOrgs(st).length) { clearTimeout(st.timer); clearTimeout(st.resetTimer); limitsState.delete(sig); }
+}
+/** A page connected: what is known goes at once, then every account read more than a minute ago is read again. */
+function limitsHello(ws) {
+  for (const o of store.orgs) {
+    const st = limitState(o);
+    if (!st) continue;
+    if (st.data || st.tried || Object.keys(st.live).length) ws.send(JSON.stringify({ type: 'limits', orgId: o.id, limits: limitsView(st) }));
+    if (Date.now() - st.tried >= Math.max(LIMIT_LIVE, limitGap(st))) readLimits(st);
+  }
+}
+// While a page is connected: the account on screen and the accounts with a turn running are read every minute,
+// the others every 5 minutes. No page, no read.
+let limitTick = null;
+function limitsClock() {
+  if (!clients.size) { clearInterval(limitTick); limitTick = null; return; }
+  if (limitTick) return;
+  limitTick = setInterval(() => {
+    const watched = new Set([...clients].filter(ws => ws.readyState === 1 && ws.limitsWatch).map(ws => ws.limitsWatch));
+    const busy = new Set([...running.keys()].map(id => sessions.get(id)?.orgId));
+    for (const st of limitsState.values()) {
+      if (st.inflight || st.timer) continue;
+      const orgs = limitOrgs(st);
+      if (!orgs.length) continue;
+      const hot = orgs.some(o => watched.has(o.id) || busy.has(o.id));
+      if (Date.now() - st.tried >= Math.max(hot ? LIMIT_LIVE - LIMIT_TICK : LIMIT_IDLE, limitGap(st))) readLimits(st);
+    }
+  }, LIMIT_TICK);
+  limitTick.unref?.();
+}
+// A turn reports its limits as they change: the ring moves at once, and the next read confirms.
 function noteRateLimit(org, info) {
   if (!info) return;
-  const hit = limitsCache.get(org.id);
-  if (hit) hit.data.live = { status: info.status, type: info.rateLimitType, pct: info.utilization != null ? info.utilization * (info.utilization <= 1 ? 100 : 1) : null, resetsAt: info.resetsAt, at: Date.now() };
-  if (info.status === 'rejected' || info.status === 'allowed_warning') broadcast({ type: 'limit', orgId: org.id, info });
+  const st = limitState(org);
+  if (st && info.rateLimitType) {
+    const u = typeof info.utilization === 'number' && Number.isFinite(info.utilization) ? info.utilization : null;
+    // Claude gives a share of the limit (0.42). A value above 1.5 can only be a percent already.
+    const pct = u == null ? null : Math.max(0, Math.min(100, u > 1.5 ? u : u * 100));
+    const ts = Number(info.resetsAt) || 0;
+    st.live[info.rateLimitType] = { status: info.status || 'allowed', pct, resetsAt: ts ? new Date(ts < 1e12 ? ts * 1000 : ts).toISOString() : null, at: Date.now() };
+    pushLimits(st, false); armLimitReset(st);
+    if (info.status !== 'allowed') queueLimits(st);
+  }
+  if (info.status !== 'rejected' && info.status !== 'allowed_warning') return;
+  // One toast per limit, level and window: Claude repeats the warning at each message of the turn.
+  const said = st?.said, key = `${org.id}|${info.rateLimitType}|${info.status}|${info.resetsAt || ''}`;
+  if (said?.has(key)) return;
+  if (said) { if (said.size > 200) said.clear(); said.add(key); }
+  broadcast({ type: 'limit', orgId: org.id, info: { status: info.status, rateLimitType: info.rateLimitType, resetsAt: info.resetsAt } });
 }
 
 // Models that Claude Code offers to this org's account, with their versions (Fable, Opus 5.5…).
@@ -968,7 +1300,7 @@ async function removeSession(s) {
   killTerminalsWhere(id => id === s.id || id.startsWith(s.id + '~'));
   await closeBrowserTabs(s.id);
   closeWatch(s.id);
-  sessions.delete(s.id);
+  sessions.delete(s.id); repoAt.delete(s.id);
   await fsp.rm(logPath(s.id), { force: true });
   await fsp.rm(uploadDir(s.id), { recursive: true, force: true });
 }
@@ -1012,22 +1344,46 @@ app.get('/api/sessions/:id/git', wrap(async (req, res) => {
     start: s.gitStart || null, trail: (s.gitTrail || []).slice(-100), running: running.has(s.id) });
 }));
 app.get('/api/sessions/:id/git/branches', wrap(async (req, res) => res.json(await gitBranches(getSession(req.params.id).cwd))));
-app.post('/api/sessions/:id/git/checkout', wrap(async (req, res) => {
-  const s = getSession(req.params.id);
-  if (running.has(s.id)) throw userError('Claude travaille dans cette session. Arrêtez-le ou attendez la fin du tour pour changer de branche.');
-  // Other sessions of the same folder share this working tree: do not move the branch under a running one.
-  const busy = [...sessions.values()].find(o => o.id !== s.id && o.cwd === s.cwd && running.has(o.id));
-  if (busy) throw userError('La session « {title} » travaille dans ce même dossier. Attendez la fin de son tour.', { title: busy.title });
-  await gitCheckout(s.cwd, { branch: req.body.branch, create: !!req.body.create });
-  const info = await refreshGit(s);
-  for (const o of sessions.values()) if (o.id !== s.id && o.cwd === s.cwd) refreshGit(o);
-  res.json({ git: gitBrief(info) });
-}));
+app.post('/api/sessions/:id/git/checkout', async (req, res) => {
+  try {
+    const s = getSession(req.params.id);
+    if (running.has(s.id)) throw userError('Claude travaille dans cette session. Arrêtez-le ou attendez la fin du tour pour changer de branche.');
+    // Other sessions of the same working tree (the same folder, or a folder inside the same repository) share these files: do not move the branch under a running one.
+    const cwds = [...new Set([...sessions.values()].map(o => o.cwd))];
+    const trees = new Map(await Promise.all(cwds.map(async c => [c, await treeOf(c)])));
+    const mates = [...sessions.values()].filter(o => o.id !== s.id && trees.get(o.cwd) === trees.get(s.cwd));
+    const busy = mates.find(o => running.has(o.id));
+    if (busy) throw userError('La session « {title} » travaille dans ce même dossier. Attendez la fin de son tour.', { title: busy.title });
+    // Processes run in this working tree (a dev server, a watcher): the files would change under them. The page asks the user, then sends `force`.
+    // A new branch at HEAD changes no file: no question.
+    if (!req.body.create && req.body.force !== true) {
+      const risks = await procRisks(s.cwd);
+      if (risks.same.length) return res.status(409).json({ error: 'Processes run in this working tree.', key: 'Des processus tournent dans ce dossier', procs: risks.same });
+    }
+    await gitCheckout(s.cwd, { branch: req.body.branch, create: !!req.body.create });
+    const info = await refreshGit(s);
+    for (const o of mates) refreshGit(o);
+    res.json({ git: gitBrief(info) });
+  } catch (e) { res.status(400).json({ error: e.message, key: e.key, vars: e.vars }); }
+});
 app.get('/api/sessions/:id/git/diff', wrap(async (req, res) => { const s = getSession(req.params.id); res.json(await gitDiff(s.cwd, diffOpts(s, req.query))); }));
 app.get('/api/sessions/:id/git/file', wrap(async (req, res) => {
   const s = getSession(req.params.id);
   res.json(await gitFilePatch(s.cwd, { ...diffOpts(s, req.query), path: String(req.query.path || ''), oldPath: req.query.oldPath ? String(req.query.oldPath) : '' }));
 }));
+
+// ---------- Processes of the terminals ----------
+
+// The same list as the `procs` message, for a dialog or the desktop shell (before it quits).
+app.get('/api/procs', (req, res) => res.json({ terms: procTerms() }));
+/** Stops one job of a terminal (the shell stays). Only a terminal of the deck, and only a job seen in it. */
+async function stopProc(id, pgid, since) {
+  if (typeof id !== 'string' || !procOwner(id)) throw new Error('Unknown terminal');
+  const r = await stopJob(id, Number(pgid), Number.isFinite(since) ? since : undefined);
+  if (!r.ok) throw userError("Le processus ne s'est pas arrêté.");
+  return { ok: true };
+}
+app.post('/api/procs/stop', wrap(async (req, res) => res.json(await stopProc(req.body?.id, req.body?.pgid, req.body?.since))));
 
 // ---------- Files (light editor) ----------
 
@@ -1054,7 +1410,8 @@ app.delete('/api/sessions/:id/fs/watch', wrap(async (req, res) => { unwatchSessi
 // ---------- Stats ----------
 
 app.get('/api/rates', wrap(async (req, res) => res.json(await getRates())));
-app.get('/api/stats', wrap(async (req, res) => res.json({ ledger: ledgerData(), rates: await getRates() })));
+// `tz`: days and hours of the ledger are those of this machine; the page counts in the same zone.
+app.get('/api/stats', wrap(async (req, res) => res.json({ ledger: ledgerData(), rates: await getRates(), tz: TZ })));
 app.get('/api/orgs/:id/limits', wrap(async (req, res) => res.json(await getLimits(getOrg(req.params.id), req.query.force === '1'))));
 app.get('/api/sessions/:id/stats', wrap(async (req, res) => {
   const s = getSession(req.params.id);
@@ -1100,7 +1457,7 @@ One to five bullets per section. Invent nothing: if the log does not say a thing
     if (m.type === 'result') {
       if (m.is_error) throw m.result ? new Error(m.result) : userError('Le compte rendu a échoué.');
       text = m.result || ''; cost = m.total_cost_usd || 0;
-      ledgerAdd(org.id, { cost, tokens: 0, byFamily: { haiku: cost } });
+      spend(org.id, { cost, tokens: 0, byFamily: { haiku: cost } });
     }
   }
   st.overhead = (st.overhead || 0) + cost;
@@ -1134,9 +1491,11 @@ wss.on('connection', (ws, req) => {
   let originHost = null;
   try { originHost = origin ? new URL(origin).host : null; } catch { /* not a URL */ }
   if (origin && originHost !== req.headers.host) { ws.close(1008, 'Bad origin'); return; }
-  clients.add(ws);
+  clients.add(ws); limitsClock();
   ws.send(JSON.stringify({ type: 'sessions', sessions: allSessions() }));
-  ws.on('close', () => { clients.delete(ws); termDetach(ws); });
+  ws.send(JSON.stringify(procSnapshot()));
+  limitsHello(ws);
+  ws.on('close', () => { clients.delete(ws); limitsClock(); termDetach(ws); });
   ws.on('message', async raw => {
     let msg; try { msg = JSON.parse(raw); } catch { return; }
     try {
@@ -1155,6 +1514,16 @@ wss.on('connection', (ws, req) => {
         s.queuePaused = false; saveSessions(); pushSessions(); drainQueue(s);
       }
       else if (msg.type === 'answer') answer(msg.id, msg);
+      else if (msg.type === 'limits.watch') {
+        // The organization this page shows (none when the page is hidden): its account is read every minute.
+        // `now`: the user opened the detail, a read older than 10 s is done again.
+        const o = msg.visible === false ? null : store.orgs.find(x => x.id === msg.orgId);
+        ws.limitsWatch = o ? o.id : null;
+        const st = o && limitState(o);
+        if (st && !st.timer && Date.now() - st.tried >= Math.max(msg.now ? LIMIT_GAP : LIMIT_LIVE, limitGap(st))) readLimits(st);
+      }
+      // Not a `term.*` message: a page that never opened the terminal can stop a job of it.
+      else if (msg.type === 'proc.stop') { await stopProc(msg.id, msg.pgid, msg.since); ws.send(JSON.stringify({ type: 'toast', level: 'info', text: 'Processus arrêté.', key: 'Processus arrêté.' })); }
       else if (typeof msg.type === 'string' && msg.type.startsWith('term.')) termMessage(ws, msg, termTarget);
     } catch (e) {
       ws.send(JSON.stringify({ type: 'toast', level: 'error', text: e.message, key: e.key, vars: e.vars }));
@@ -1171,15 +1540,21 @@ async function shutdown(code = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
   setTimeout(() => process.exit(code), 5000).unref();   // never hang on a turn that does not stop
+  // Nothing can be asked here: the log says what was running in the terminals.
+  for (const t of procTerms()) for (const j of t.jobs) console.log(`Stopped with the server: "${j.cmd}" (${t.owner.kind} terminal "${t.title}")`);
   await killAllTerminals(600);
+  const runs = [...running.values()];
   await Promise.allSettled([...running.keys()].map(id => stopTurn(sessions.get(id), null, { keepQueue: true })));
+  // A stopped turn stores its figures when its loop ends: give it 2 s, or its spend is lost.
+  await Promise.race([Promise.allSettled(runs.map(r => r.done)), new Promise(res => setTimeout(res, 2000))]);
+  flushLedger();
   for (const ws of clients) ws.close(1001, 'Server stopped');
   server.close();
   releaseLock();
   process.exit(code);
 }
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => shutdown(0));
-process.on('exit', () => { killAllTerminals(); });   // any other way out: no shell is left behind
+process.on('exit', () => { flushLedger(); killAllTerminals(); });   // any other way out: the spend history is written, no shell is left behind
 // The desktop app holds our stdin: when it closes (the app quit or crashed), stop too. Works on Windows, which has no SIGTERM.
 if (RUNTIME === 'desktop') { process.stdin.on('end', () => shutdown(0)).on('error', () => shutdown(0)).resume(); }
 

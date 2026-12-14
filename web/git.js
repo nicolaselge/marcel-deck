@@ -130,11 +130,20 @@ export async function branchPicker(anchor, sid) {
   let data = { local: [], remote: [] };
   const go = async (branch, create) => {
     list.inert = true;
+    const done = () => x.toast(create ? t('Branche {b} créée', { b: branch }) : t('Branche {b}', { b: branch }), 'info', 'git-branch');
     try {
       await x.api('POST', `/api/sessions/${sid}/git/checkout`, { branch, create });
       pop.close();
-      x.toast(create ? t('Branche {b} créée', { b: branch }) : t('Branche {b}', { b: branch }), 'info', 'git-branch');
-    } catch (e) { list.inert = false; x.toast(e.message, 'error'); }
+      done();
+    } catch (e) {
+      list.inert = false;
+      if (e.status !== 409 || !e.data?.procs?.length) return x.toast(e.message, 'error');
+      // Processes run in this working tree (a dev server, a watcher): the files would change under them. The user chooses.
+      pop.close();
+      if (!(await x.branchGuard(e.data.procs))) return;
+      try { await x.api('POST', `/api/sessions/${sid}/git/checkout`, { branch, create, force: true }); done(); }
+      catch (err) { x.toast(err.message, 'error'); }
+    }
   };
   const row = (b, remote) => {
     const el = x.h(`<button type="button" class="gb-row ${b.current ? 'on' : ''}" role="option" aria-selected="${!!b.current}">

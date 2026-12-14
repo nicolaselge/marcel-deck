@@ -3,12 +3,12 @@
 import { t, lang, locale, LANGS, setLang, many, comma, pct, sep } from './i18n.js';
 import { kbd, keyText, isMac } from './keys.js';
 import { initGit, paintGit, onGit, gitEvent, openGitView, closeGitView, gitOpen, branchPicker } from './git.js';
-import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pruneTerminals, setTerminal, toggleTerminal, terminalOpen, termKey, openFolderTerminal, closeFolderTerminal, folderTerminalOpen } from './terminal.js';
+import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pruneTerminals, setTerminal, toggleTerminal, terminalOpen, termKey, openFolderTerminal, closeFolderTerminal, folderTerminalOpen, showTerminalTab, paintTermProcs } from './terminal.js';
 import { openInEditor } from './external.js';
 import { initBrowser, openBrowser, closeBrowser, browserOpen, onBrowserMessage, browserTheme, reopenView } from './browser.js';
 import { initUpdate, check as checkUpdate, canUpdate } from './update.js';
 import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButtons, onFs, openOutside } from './editor.js';
-import { initStats, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf } from './stats.js';
+import { initStats, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf, onLimits as statsLimits, limitRows, limitHead, limLevel, pctTxt as limPct, ago } from './stats.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -103,6 +103,8 @@ const state = {
   logs: new Map(),
   loading: new Map(),
   prev: new Map(),
+  limits: new Map(),      // org id -> plan limits pushed by the server
+  procs: [],              // terminals that have a running job, pushed by the server: [{ id, tab, owner, title, jobs }]
   ui: null,
   ws: null,
   draftTheme: null,       // theme being edited, previewed live
@@ -191,7 +193,15 @@ const money = (usd, { digits } = {}) => {
   // « $ » rather than « $US »: shorter.
   return new Intl.NumberFormat(locale(), { style: 'currency', currency: c, currencyDisplay: c === 'USD' ? 'narrowSymbol' : 'symbol', minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
 };
-const fmtTok = n => !n ? '0' : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', comma() ? ',' : '.')} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n);
+// The unit changes where the rounded figure does ("999,6 k" would read "1000 k"); the space before it never breaks.
+const fmtTok = n => !n ? '0' : n >= 999_500 ? `${(n / 1e6).toFixed(n >= 9_950_000 ? 0 : 1).replace('.', comma() ? ',' : '.')} M` : n >= 999.5 ? `${Math.round(n / 1e3)} k` : String(Math.round(n));
+// A subscription is not billed per token: its amounts are what the same use would cost at the API price.
+const planOrg = orgId => { const o = org(orgId); return !!o && o.auth !== 'api'; };
+const PLAN_TIP = () => t("Équivalent au tarif de l'API : votre forfait n'est pas facturé au token.");
+/** The cost of a session or of a turn as the user reads it: "≈" before an estimate, "éq." on a subscription. */
+const costText = (usd, orgId, approx) => { const v = `${approx ? '≈ ' : ''}${money(usd)}`; return planOrg(orgId) ? t('éq. {amount}', { amount: v }) : v; };
+/** The same as HTML for the usage pill: the "éq." part is an element of its own, lighter, and dropped in a very narrow pane. */
+const costHtml = (usd, orgId, approx) => { const v = esc(`${approx ? '≈ ' : ''}${money(usd)}`); return planOrg(orgId) ? esc(t('éq. {amount}', { amount: '\u0001' })).split('\u0001').map(p => p ? `<span class="eq">${p}</span>` : '').join(v) : v; };
 const effortLabel = v => (EFFORTS.find(e => e.value === (v || '')) || EFFORTS[0]).label;
 /** Name of an exact model id ('claude-opus-5-5' gives 'Opus 5.5'). */
 function modelLabel(orgId, id) {
@@ -207,7 +217,7 @@ async function loadRates() {
 function repaintMoney() {
   if (!state.ui) return;
   renderRail();
-  for (const pane of $$('.pane[data-sid]')) { paintUsage(pane, state.sessions.get(pane.dataset.sid)); $$('.result-line [data-usd]', pane).forEach(el => { el.textContent = money(+el.dataset.usd); }); }
+  for (const pane of $$('.pane[data-sid]')) { const s = state.sessions.get(pane.dataset.sid); paintUsage(pane, s); $$('.result-line [data-usd]', pane).forEach(el => { el.textContent = costText(+el.dataset.usd, s?.orgId, el.dataset.approx != null); }); }
   statsMoney();
 }
 setInterval(loadRates, 6 * 3600e3);
@@ -215,7 +225,8 @@ setInterval(loadRates, 6 * 3600e3);
 async function api(method, url, body) {
   const r = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.key ? t(data.key, data.vars) : data.error ? t(data.error) : t('Erreur {status}', { status: r.status }));
+  // `status` and `data` ride on the error: a 409 carries what the caller shows (a file conflict, running processes).
+  if (!r.ok) throw Object.assign(new Error(data.key ? t(data.key, data.vars) : data.error ? t(data.error) : t('Erreur {status}', { status: r.status })), { status: r.status, data });
   return data;
 }
 
@@ -1028,13 +1039,14 @@ function dialog(inner, { className = '', onClose, scrimClass = '' } = {}) {
 }
 
 /** Replaces window.confirm(). Resolves to true or false. */
-function confirmBox({ title, text, ok = t('Confirmer'), danger = false, icon = 'warning' }) {
+function confirmBox({ title, text, ok = t('Confirmer'), danger = false, icon = 'warning', detail = null }) {
   return new Promise(resolve => {
     let answered = false;
     const { el, close } = dialog(`
       <header><h2>${ico(icon, 'duotone')} ${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}</header>
       <footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn ${danger ? 'danger solid' : 'accent'}" data-a="yes">${esc(ok)}</button></footer>`,
       { className: 'small', onClose: () => { if (!answered) resolve(false); } });
+    if (detail) $('header', el).after(detail);   // a list under the text (the processes that a deletion stops)
     $('[data-a=no]', el).onclick = () => close();
     $('[data-a=yes]', el).onclick = () => { answered = true; resolve(true); close(); };
     setTimeout(() => $('[data-a=yes]', el).focus(), 30);
@@ -1053,16 +1065,19 @@ function connect() {
     else if (msg.type === 'orgs') onOrgs(msg.orgs);
     else if (msg.type === 'toast') toast(msg.key ? t(msg.key, msg.vars) : t(msg.text), msg.level);
     else if (msg.type === 'stats') onStats(msg.sessionId, msg.sum);
+    else if (msg.type === 'ledger') refreshLedger();   // a spend was added to the history: an open stats view reads it again
     else if (msg.type === 'limit') onLimit(msg.orgId, msg.info);
+    else if (msg.type === 'limits') onLimits(msg.orgId, msg.limits);
     else if (msg.type === 'git') onGit(msg.sessionId, msg.git);
+    else if (msg.type === 'procs') onProcs(msg.terms);
     else if (msg.type === 'fs') onFs(msg.sessionId);
     else if (msg.type === 'requeue') onRequeue(msg.sessionId, msg.texts);
     else if (msg.type === 'term.show') { if (state.sessions.has(msg.sessionId) && !terminalOpen(msg.sessionId)) setTerminal(msg.sessionId, true); }   // Claude types in the terminal: show it
     else if (msg.type.startsWith('term.')) onTermMessage(msg);
     else if (msg.type.startsWith('browser.')) onBrowserMessage(msg);
   };
-  ws.onopen = () => { termSocket(); };   // open terminals join their shell again
-  ws.onclose = () => setTimeout(connect, 1500);
+  ws.onopen = () => { termSocket(); watchLimits(); paintQuota(); };   // open terminals join their shell again; the server learns which account is on screen
+  ws.onclose = () => { paintQuota(); setTimeout(connect, 1500); };   // no server: the rings say their figures are old
 }
 const send = msg => state.ws?.readyState === 1 ? state.ws.send(JSON.stringify(msg)) : toast(t('Connexion au serveur perdue. Nouvelle tentative…'), 'error');
 
@@ -1070,7 +1085,8 @@ function onOrgs(list) {
   state.orgs = list;
   if (!org(state.ui.activeOrg)) state.ui.activeOrg = list[0].id;
   if (!state.draftTheme) applyTheme(activeOrg().theme);
-  renderOrgSwitch(); repaintMoney();
+  for (const id of state.limits.keys()) if (!org(id)) state.limits.delete(id);
+  renderOrgSwitch(); paintQuota(); repaintMoney();
 }
 
 function onSessions(list) {
@@ -1108,7 +1124,7 @@ function onStats(id, sum) {
 function onLimit(orgId, info) {
   const o = org(orgId);
   if (!o || !info) return;
-  const what = { five_hour: t('la limite de 5 heures'), seven_day: t('la limite de la semaine'), seven_day_opus: t('la limite Opus de la semaine'), seven_day_sonnet: t('la limite Sonnet de la semaine') }[info.rateLimitType] || t('une limite du forfait');
+  const what = { five_hour: t('la limite de 5 heures'), seven_day: t('la limite de la semaine'), seven_day_opus: t('la limite Opus de la semaine'), seven_day_sonnet: t('la limite Sonnet de la semaine'), seven_day_overage_included: t('la limite par modèle de la semaine'), overage: t('la limite des crédits en plus') }[info.rateLimitType] || t('une limite du forfait');
   toast(info.status === 'rejected' ? t('{name} a atteint {what}.', { name: o.name, what }) : t('{name} approche de {what}.', { name: o.name, what }), info.status === 'rejected' ? 'error' : 'info', 'hourglass-medium');
 }
 
@@ -1125,6 +1141,198 @@ function celebrate(id) {
     setTimeout(() => el.classList.remove('ripple'), 1300);
   }
   sparks($(`.pane[data-sid="${id}"] .pane-head .orb`) || $(`.srow[data-id="${id}"] .orb`));
+}
+
+// ---------- Processes that run in the terminals ----------
+
+// The server finds what runs in each shell of the deck (a dev server, a watcher…) and pushes the list (`procs`).
+// It is shown on the terminal tabs, on the terminal button of a pane, in the session list and in the top bar,
+// and it guards what would change the files under a process: a branch switch, a deletion, a restart.
+
+/** The running processes as one list: each job with its terminal (`term`, `tab`), its owner and the owner's title. */
+const procList = test => state.procs.filter(tm => !test || test(tm)).flatMap(tm => tm.jobs.map(j => ({ ...j, term: tm.id, tab: tm.tab, owner: tm.owner, title: tm.title })));
+/** A program the user talks to (an editor, ssh, a REPL) and that serves nothing: shown, but in a neutral colour. */
+const procQuiet = p => !!p.interactive && !p.ports?.length;
+const procCountLabel = n => n > 1 ? t('{n} processus en cours', { n }) : t('1 processus en cours');
+/** A length of time in the words of the interface language: "45 s", "12 min", "1 h 5 min" ("12 分", "12 Min."). */
+const procUnit = (n, unit) => new Intl.NumberFormat(locale(), { style: 'unit', unit, unitDisplay: 'short' }).format(n);
+const procDur = since => { const ms = Math.max(0, Date.now() - since); if (ms < 59_500) return procUnit(Math.max(1, Math.round(ms / 1000)), 'second'); const m = Math.round(ms / 60e3); return m < 60 ? procUnit(m, 'minute') : procUnit(Math.floor(m / 60), 'hour') + (m % 60 ? ' ' + procUnit(m % 60, 'minute') : ''); };
+const procPorts = p => !p.ports?.length ? '' : p.ports.length > 1 ? t('ports {ports}', { ports: p.ports.join(', ') }) : t('port {port}', { port: p.ports[0] });
+/** Where a process runs, in words: the terminal of a session, of a space or of the organization. */
+function procWhere(p) {
+  const o = p.owner || {};
+  const name = o.kind === 'session' ? t('Terminal de la session « {title} »', { title: state.sessions.get(o.sessionId)?.title || p.title || '' })
+    : o.kind === 'space' ? t("Terminal de l'espace « {name} »", { name: spaceOf(org(o.orgId), o.spaceId)?.name || orgUi(o.orgId).boards.find(b => b.id === o.spaceId)?.name || p.title || '' })
+      : t("Terminal de l'organisation");
+  return p.tab > 1 ? `${name}${sep()}${t('Terminal {n}', { n: p.tab })}` : name;
+}
+const procTip = list => list.slice(0, 3).map(p => [p.cmd.length > 60 ? p.cmd.slice(0, 59) + '…' : p.cmd, procPorts(p)].filter(Boolean).join(sep())).join(' · ') + (list.length > 3 ? ' …' : '');
+
+/** Shows the terminal a process runs in: the session and its terminal tab, or the terminals of the organization or the space. */
+async function showProc(p) {
+  closePopover();
+  const o = p.owner || {}, base = String(p.term).replace(/~\d$/, '');
+  if (o.kind === 'session') {
+    if (!state.sessions.has(o.sessionId)) return;
+    await openSession(o.sessionId);
+    showTerminalTab(base, p.tab || 1);
+    setTerminal(base, true, { focus: true });
+  } else {
+    const target = org(o.orgId);
+    if (!target) return;
+    if (target.id !== activeOrg().id) await switchOrg(target.id);
+    const f = folderScope(target, o.spaceId || undefined);
+    showTerminalTab(base, p.tab || 1);
+    openFolderTerminal(base, { title: f.title, path: f.path });
+  }
+}
+/** Stops one process (its shell stays). Resolves true when it is gone. */
+async function stopProc(p, { quiet = false } = {}) {
+  try {
+    await api('POST', '/api/procs/stop', { id: p.term, pgid: p.pgid, since: p.since });
+    if (!quiet) toast(t('Processus arrêté.'), 'info', 'stop-circle');
+    return true;
+  } catch (e) { toast(e.message, 'error'); return false; }
+}
+
+/** One process: command, ports, age, folder, branch at start, the warning when the branch moved, and its two actions. */
+function procRow(p, { where = false, acts = true } = {}) {
+  const bits = [procPorts(p), t('Lancé il y a {time}', { time: procDur(p.since) }), p.fg === false ? t('en arrière-plan') : '', p.suspended ? t('suspendu') : ''].filter(Boolean);
+  const branch = p.repo?.branch ?? p.branch ?? '';
+  const el = h(`<div class="pp-row${procQuiet(p) ? ' quiet' : ''}${p.moved ? ' moved' : ''}">
+    <div class="pp-main">
+      ${where ? `<div class="pp-where">${esc(procWhere(p))}</div>` : ''}
+      <code class="pp-cmd">${esc(p.cmd)}</code>
+      <div class="pp-meta">${bits.map(b => `<span>${esc(b)}</span>`).join('')}</div>
+      <div class="pp-at"><span class="pp-dir">${ico('folder-simple')}<bdi dir="ltr">${esc(shortPath(p.cwd))}</bdi></span>${branch ? `<span class="pp-br">${ico('git-branch')}<bdi dir="ltr">${esc(branch)}</bdi></span>` : ''}</div>
+      ${p.moved ? `<div class="pp-warn">${ico('warning')}<span>${esc(t('La branche est passée de {from} à {to} depuis le lancement.', p.moved))}</span></div>` : ''}
+    </div>
+    ${acts ? `<div class="pp-acts"><button type="button" class="btn sm" data-a="show">${ico('eye')}<span>${t('Afficher')}</span></button><button type="button" class="btn sm danger" data-a="stop">${ico('stop')}<span>${t('Arrêter')}</span></button></div>` : ''}
+  </div>`);
+  el.dataset.k = `${p.term}:${p.pgid}:${p.since}`;
+  if (acts) {
+    $('[data-a=show]', el).onclick = () => { el.dispatchEvent(new CustomEvent('proc-show', { bubbles: true })); showProc(p); };
+    $('[data-a=stop]', el).onclick = async e => {
+      const b = e.currentTarget;
+      b.disabled = true;
+      if (await stopProc(p)) { el.classList.add('gone'); $$('button', el).forEach(x => { x.disabled = true; }); } else if (el.isConnected) b.disabled = false;
+    };
+  }
+  return el;
+}
+/** A plain list of processes, for a confirmation: no action. */
+function procListEl(list, opts = {}) {
+  const box = h('<div class="pp-list in-dialog"></div>');
+  box.append(...list.slice(0, 20).map(p => procRow(p, { acts: false, ...opts })));
+  return box;
+}
+
+// The count in the top bar (hidden at zero), on the list button and in the list when the bar has no room for it.
+function paintProcChip() {
+  const list = procList(tm => tm.owner.orgId === activeOrg().id), n = list.length;
+  const label = n ? procCountLabel(n) : '';
+  const tone = list.some(p => p.moved) ? ' moved' : list.length && list.every(procQuiet) ? ' quiet' : '';
+  const chip = $('#procChip'), row = $('#railProcs'), rail = $('#toggleRail');
+  chip.hidden = row.hidden = !n;
+  chip.className = `chip procs${tone}`; row.className = `rail-procs${tone}`;
+  chip.innerHTML = n ? `${ico('terminal-window')}<b>${n}</b>` : '';
+  row.innerHTML = n ? `${ico('terminal-window')}<span>${esc(label)}</span>${ico('caret-right')}` : '';
+  if (n) { chip.setAttribute('aria-label', label); chip.dataset.tip = t('{label} dans les terminaux de {name}', { label, name: activeOrg().name }); }
+  let badge = $('.procs-badge', rail);
+  if (n && !badge) { badge = h('<span class="badge procs-badge" aria-hidden="true"></span>'); rail.append(badge); }
+  if (badge) { if (n) badge.textContent = n; else badge.remove(); }
+}
+
+let procPop = null;   // the open list: { fill }
+function openProcs(anchor) {
+  if (procPop) return closePopover();
+  const box = h(`<div class="procs-panel" role="dialog"></div>`);
+  box.setAttribute('aria-label', t('Processus en cours'));
+  const fill = () => {
+    const o = activeOrg();
+    // The keyboard stays on the same action of the same process when the list is painted again.
+    const held = box.contains(document.activeElement) ? document.activeElement.closest('.pp-row')?.dataset.k + '|' + document.activeElement.dataset.a : '';
+    const terms = state.procs.filter(tm => tm.owner.orgId === o.id).sort((a, b) => ['org', 'space', 'session'].indexOf(a.owner.kind) - ['org', 'space', 'session'].indexOf(b.owner.kind) || a.id.localeCompare(b.id));
+    box.innerHTML = `<h3>${ico('terminal-window')}<span>${t('Processus en cours')}</span></h3>${terms.length ? '' : `<p class="pp-empty">${t('Aucun processus en cours.')}</p>`}`;
+    for (const tm of terms) {
+      const list = procList(x => x === tm);
+      const g = h(`<section class="pp-group"><h4>${esc(procWhere(list[0]))}</h4></section>`);
+      g.append(...list.map(p => procRow(p)));
+      box.append(g);
+    }
+    if (held) { const [k, act] = held.split('|'); [...box.querySelectorAll('.pp-row')].find(r => r.dataset.k === k)?.querySelector(`[data-a="${act}"]`)?.focus({ preventScroll: true }); }
+    box.append(h(`<p class="pp-note">${esc(t('Seuls les programmes lancés dans les terminaux du deck sont vus. Un service du système, un conteneur Docker ou une commande lancée ailleurs ne le sont pas.'))}</p>`));
+  };
+  fill();
+  const clock = setInterval(fill, 30e3);   // "Lancé il y a 12 min": the words follow the time while the list is open
+  $('#procChip').setAttribute('aria-expanded', 'true');
+  popover(anchor, box, { minWidth: 380, onClose: () => { clearInterval(clock); procPop = null; $('#procChip').setAttribute('aria-expanded', 'false'); } });
+  procPop = { fill };
+  $('button', box)?.focus({ preventScroll: true });
+}
+
+// A job the user chose to keep under a branch switch: no second warning for it.
+const movedOk = new Set();
+const movedTold = new Set();
+let procsKnown = false;
+function onProcs(terms) {
+  state.procs = Array.isArray(terms) ? terms : [];
+  // The branch of a working tree moved under a running process: say it once per tree and branch, loudly.
+  const moved = new Map();
+  for (const p of procList()) {
+    const key = `${p.term}:${p.pgid}:${p.since}:${p.moved?.to || ''}`;
+    if (!p.moved || procQuiet(p)) continue;
+    if (movedTold.has(key) || movedOk.has(`${p.term}:${p.pgid}:${p.since}`)) continue;
+    movedTold.add(key);
+    if (!procsKnown) continue;   // already moved when the page opened: the lists show it, no alarm
+    const k = `${p.repo?.tree}\n${p.moved.to}`;
+    if (!moved.has(k)) moved.set(k, []);
+    moved.get(k).push(p);
+  }
+  procsKnown = true;
+  for (const list of moved.values()) {
+    const p = list[0], vars = { repo: (p.repo?.tree || p.cwd).split(/[\\/]/).filter(Boolean).pop() || '', from: p.moved.from, to: p.moved.to };
+    const text = list.length > 1 ? t('La branche de {repo} est passée de {from} à {to} alors que {n} processus y tournent.', { ...vars, n: list.length })
+      : t('La branche de {repo} est passée de {from} à {to} alors que « {cmd} » tourne dans {where}.', { ...vars, cmd: p.cmd.length > 80 ? p.cmd.slice(0, 79) + '…' : p.cmd, where: procWhere(p) });
+    toast(text, 'error', 'git-branch');
+    chime('error', org(p.owner.orgId));
+    if (state.ui.notify && (window.__MARCEL_BACKGROUND__ ? window.__MARCEL_BACKGROUND__() : document.hidden) && 'Notification' in window && Notification.permission === 'granted') {
+      const n = new Notification(t('Branche changée sous un processus en cours'), { body: text, tag: `procs:${vars.repo}:${vars.to}`, silent: true });
+      n.onclick = () => { window.focus(); showProc(p); n.close(); };
+    }
+  }
+  renderTop(); renderRail(); paintTermProcs();
+  procPop?.fill();
+}
+
+/**
+ * The branch switch of the deck found processes in the working tree (409 of the checkout route): the user chooses.
+ * Resolves 'force' (switch anyway), 'stopped' (the processes were stopped: switch), or null (cancelled, or a stop failed).
+ */
+function branchGuard(procs) {
+  return new Promise(resolve => {
+    let choice = null;
+    const one = procs.length === 1;
+    const { el, close } = dialog(`
+      <header><h2>${ico('warning', 'duotone')} ${t('Des processus tournent dans ce dossier')}</h2>
+        <p>${esc(one ? t('Changer de branche maintenant modifie les fichiers sous ce processus : il peut relancer ses migrations et écraser sa base de données.') : t('Changer de branche maintenant modifie les fichiers sous ces processus : ils peuvent relancer leurs migrations et écraser leur base de données.'))}</p></header>
+      <div class="pp-list in-dialog"></div>
+      <footer class="stack"><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn" data-a="force">${t('Changer quand même')}</button><button class="btn accent" data-a="stop">${ico('stop')}<span>${t('Arrêter puis changer de branche')}</span></button></footer>`,
+      { className: 'guard', onClose: () => resolve(choice) });
+    const rows = procs.map(p => procRow(p, { where: true }));
+    $('.pp-list', el).append(...rows);
+    // "Afficher" leaves the question: the user goes to look, the branch does not move.
+    el.addEventListener('proc-show', () => close());
+    $('[data-a=no]', el).onclick = () => close();
+    $('[data-a=force]', el).onclick = () => { for (const p of procs) movedOk.add(`${p.term}:${p.pgid}:${p.since}`); choice = 'force'; close(); };
+    $('[data-a=stop]', el).onclick = async () => {
+      $$('footer .btn', el).forEach(x => { x.disabled = true; });
+      const done = await Promise.all(procs.map((p, i) => rows[i].classList.contains('gone') ? true : stopProc(p, { quiet: true }).then(ok => { if (ok) rows[i].classList.add('gone'); return ok; })));
+      if (done.every(Boolean)) { choice = 'stopped'; return close(); }
+      $$('footer .btn', el).forEach(x => { x.disabled = false; });
+    };
+    setTimeout(() => $('[data-a=no]', el).focus(), 30);
+  });
 }
 
 // ---------- Organizations ----------
@@ -1239,7 +1447,8 @@ function openOrgMenu() {
   const items = [{ heading: t('Organisations') }];
   state.orgs.forEach((o, i) => {
     const c = orgCounts(o.id);
-    const pills = (c.waiting ? `<span class="badge">${c.waiting}</span>` : '') + (i < 9 ? kbd(`alt+${i + 1}`) : '');
+    const np = procList(tm => tm.owner.orgId === o.id).length;
+    const pills = (np ? `<span class="proc-pill" data-tip="${esc(procCountLabel(np))}">${ico('terminal-window')}${np}</span>` : '') + (c.waiting ? `<span class="badge">${c.waiting}</span>` : '') + (i < 9 ? kbd(`alt+${i + 1}`) : '');
     items.push({ iconHtml: miniTile(o), label: o.name, sub: `${o.root.split(/[\\/]/).filter(Boolean).pop() || o.root}, ${o.auth === 'api' ? t('clé API') : t('compte Claude')}`, hintHtml: `<span style="display:flex;gap:6px;align-items:center">${pills}</span>`, selected: o.id === activeOrg().id, run: () => switchOrg(o.id) });
   });
   items.push({ sep: true }, { heading: t('Dossier de « {name} »', { name: activeOrg().name }) }, ...folderItems(activeOrg()),
@@ -1261,6 +1470,7 @@ async function switchOrg(id) {
     applyTheme(target.theme);
     $('#railFilter').value = '';
     renderAll(true);
+    watchLimits();
   };
   const r = $('#orgSwitch').getBoundingClientRect();
   document.documentElement.style.setProperty('--vt-x', `${r.left + 20}px`);
@@ -1303,9 +1513,36 @@ function upsertOrg(o) {
 
 // ---------- Topbar ----------
 
-function renderAll(enter) { renderOrgSwitch(); renderTop(); renderRail(); renderStage(enter); }
+function renderAll(enter) { renderOrgSwitch(); paintQuota(false); renderTop(); renderRail(); renderStage(enter); }
 
 function renderTop() {
+  const quota = $('#quota'), bar = quota.parentElement, nav = $('#boards');
+  quota.classList.remove('compact');   // all the rings first; see the end
+  $('#app').classList.remove('procs-fold', 'quota-fold');
+  paintProcChip();
+  renderBoards();
+  const c = orgCounts(activeOrg().id);
+  const radar = $('#radar');
+  radar.innerHTML = '';
+  for (const [k, label, tipText] of [['waiting', t('attendent'), t('Aller à la prochaine session qui attend')], ['running', t('travaillent'), t('Aller à une session au travail')], ['unread', t('à lire'), t('Aller à la prochaine réponse non lue')]]) {
+    const b = h(`<button class="chip ${c[k] ? 'on' : 'zero'}" data-k="${k}" data-tip="${tipText}" ${k === 'waiting' ? 'data-kbd="mod+J"' : ''}><span class="orb" data-s="${c[k] ? k : 'idle'}"></span>${c[k]}<span class="lbl"> ${label}</span></button>`);
+    b.onclick = () => jumpTo(k);
+    radar.append(b);
+  }
+  renderLayoutPick();
+  // The plan rings give way before the tabs: when all of them would fold the tabs or push the bar over its edge, only the fullest one stays.
+  const tight = () => bar.scrollWidth > bar.clientWidth + 1 || nav.scrollWidth > nav.clientWidth + 1;
+  if (!quota.hidden && quota.childElementCount > 1 && (nav.classList.contains('folded') || tight())) {
+    quota.classList.add('compact'); renderBoards();
+    // The tabs fold anyway (many spaces): the rings come back when they fit beside the folded tabs.
+    if (nav.classList.contains('folded')) { quota.classList.remove('compact'); if (tight()) quota.classList.add('compact'); }
+  }
+  // Still no room: the count of running processes leaves the bar. It stays on the list button and in the list.
+  if (!$('#procChip').hidden && tight()) $('#app').classList.add('procs-fold');
+  // Last resort: the rings leave the bar (the statistics keep the limits) and the tabs are laid out again.
+  if (!quota.hidden && !quota.classList.contains('off') && tight()) { $('#app').classList.add('quota-fold'); renderBoards(); }
+}
+function renderBoards() {
   const u = orgUi();
   const nav = $('#boards');
   nav.innerHTML = '';
@@ -1322,16 +1559,6 @@ function renderTop() {
   add.onclick = newBoard;
   nav.append(add);
   fitBoards();
-
-  const c = orgCounts(activeOrg().id);
-  const radar = $('#radar');
-  radar.innerHTML = '';
-  for (const [k, label, tipText] of [['waiting', t('attendent'), t('Aller à la prochaine session qui attend')], ['running', t('travaillent'), t('Aller à une session au travail')], ['unread', t('à lire'), t('Aller à la prochaine réponse non lue')]]) {
-    const b = h(`<button class="chip ${c[k] ? 'on' : 'zero'}" data-k="${k}" data-tip="${tipText}" ${k === 'waiting' ? 'data-kbd="mod+J"' : ''}><span class="orb" data-s="${c[k] ? k : 'idle'}"></span>${c[k]}<span class="lbl"> ${label}</span></button>`);
-    b.onclick = () => jumpTo(k);
-    radar.append(b);
-  }
-  renderLayoutPick();
 }
 
 // When the tabs do not fit, they fold into one button that names the current space and opens a menu.
@@ -1354,6 +1581,116 @@ function fitBoards() {
     { icon: 'ph ph-sliders-horizontal', label: t('Réglages de « {name} »', { name: b.name }), run: () => spaceDialog(b) },
   ], { minWidth: 240 });
   nav.append(btn);
+}
+
+// ---------- Plan limits in the top bar ----------
+
+// One ring per limit of the Claude account of the organization: the 5-hour session ("5"), the week ("7"),
+// and one per model that has its own limit (its initial, "F" for Fable). The server pushes the figures
+// (`limits` messages). The nodes stay in place, so a ring moves instead of blinking.
+const RING_LEN = 2 * Math.PI * 6;
+const quotaGlyph = r => r.key === 'session' ? '5' : r.key === 'weekly_all' ? '7' : (String(r.model || '').trim()[0] || '?').toUpperCase();
+let quotaPop = null;   // the open detail: { fill }
+
+function onLimits(orgId, l) {
+  if (!l) {   // the account changed and is not read yet: back to the waiting rings
+    if (!state.limits.delete(orgId)) return;
+    statsLimits(orgId, null);
+    if (state.ui && orgId === activeOrg()?.id) { paintQuota(); quotaPop?.fill(); }
+    return;
+  }
+  // When the figures were read, on the clock of this machine (the server may be another one).
+  l.seen = l.at ? Date.now() - Math.max(0, (l.now || l.at) - l.at) : null;
+  state.limits.set(orgId, l);
+  statsLimits(orgId, l);
+  if (state.ui && orgId === activeOrg()?.id) { paintQuota(); quotaPop?.fill(); }
+}
+/** Tells the server which organization is on screen: its account is then read every minute. `now`: the detail was opened. */
+function watchLimits(now) {
+  if (state.ws?.readyState === 1 && state.ui) state.ws.send(JSON.stringify({ type: 'limits.watch', orgId: activeOrg()?.id, visible: !document.hidden, now: now || undefined }));
+}
+document.addEventListener('visibilitychange', () => watchLimits());
+/** The limits of the organization on screen; nothing for an API key (no plan), or before the first answer. */
+function quotaData(o) {
+  const l = o.auth === 'api' ? null : state.limits.get(o.id);
+  return l && l.kind !== 'api' ? l : null;
+}
+// Old figures: the last read failed, the server is gone, or nothing came for 6 minutes (a read comes every 5 at the latest).
+const quotaOld = l => !!l && (!!l.stale || state.ws?.readyState !== 1 || (!!l.seen && Date.now() - l.seen > 360e3));
+
+function paintQuota(refit = true) {
+  const btn = $('#quota'), o = activeOrg();
+  if (!btn || !o || !state.ui) return;
+  const shape = () => btn.hidden ? '' : `${btn.classList.contains('off')}${btn.childElementCount}`;
+  const before = shape();
+  const l = quotaData(o);
+  // Before the first answer: two empty rings hold the place of the two limits every plan has.
+  const rows = o.auth === 'api' ? null : !l ? [{ key: 'session' }, { key: 'weekly_all' }] : (l.limits || []);
+  btn.hidden = !rows;
+  if (!rows) { btn.replaceChildren(); closeQuota(); if (refit && before !== shape()) renderTop(); return; }
+  const off = !!l && !rows.length;   // nothing to show: the account does not give its limits
+  btn.classList.toggle('off', off);
+  btn.classList.toggle('wait', !l);
+  btn.classList.toggle('stale', quotaOld(l));
+  btn.setAttribute('aria-busy', !l);
+  const name = t('Limites du forfait de {name}', { name: o.name });
+  if (off) {
+    const why = l.error ? t("Limites illisibles pour l'instant. Vérifiez la connexion dans les réglages.") : t('Ce jeton ne donne pas accès aux limites du forfait. Le deck affiche une limite dès que Claude la signale proche.');
+    if (!btn.querySelector(':scope > i')) btn.innerHTML = ico('hourglass-medium');
+    btn.setAttribute('aria-label', `${name}. ${why}`); btn.dataset.tip = why;
+  } else {
+    btn.querySelector(':scope > i')?.remove();
+    const have = new Map([...btn.children].map(el => [el.dataset.k, el]));
+    const rank = r => ({ hot: 2, warm: 1 }[limLevel(r)] || 0) * 1000 + (r.full ? 100 : r.pct || 0);
+    const worst = rows.reduce((a, r) => rank(r) > rank(a) ? r : a, rows[0]);
+    rows.forEach((r, i) => {
+      let el = have.get(r.key);
+      have.delete(r.key);
+      if (!el) el = h(`<svg class="ring zero" data-k="${esc(r.key)}" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" class="trk"/><circle cx="8" cy="8" r="6" class="val" stroke-dasharray="0 ${RING_LEN.toFixed(2)}" transform="rotate(-90 8 8)"/><text x="8" y="8"></text></svg>`);
+      if (btn.children[i] !== el) btn.insertBefore(el, btn.children[i] || null);
+      const v = Math.max(0, Math.min(100, r.full ? 100 : r.pct || 0));
+      el.setAttribute('class', `ring ${l ? limLevel(r) : ''} ${v < 0.5 ? 'zero' : ''} ${r === worst ? 'worst' : ''}`);
+      el.querySelector('.val').setAttribute('stroke-dasharray', `${(v / 100 * RING_LEN).toFixed(2)} ${RING_LEN.toFixed(2)}`);
+      el.querySelector('text').textContent = quotaGlyph(r);
+    });
+    for (const el of have.values()) el.remove();
+    // The label and the tip name each ring: the colour and the glyph alone say too little.
+    const lines = l ? rows.map(r => t('{label} : {pct}', { label: t(r.label, { model: r.model }), pct: limPct(r.pct) })).join(' · ') : t('Lecture des limites…');
+    const old = l && (l.stale || state.ws?.readyState !== 1) ? ` ${t('Chiffres peut-être anciens : la dernière lecture a échoué.')}` : '';
+    btn.setAttribute('aria-label', `${name}. ${lines}.${old}`); btn.dataset.tip = lines + (old ? '.' + old : '');
+  }
+  if (refit && before !== shape()) renderTop();   // more or fewer rings: the room left for the tabs changed
+}
+setInterval(() => paintQuota(), 60e3);   // figures that get old without a message (server gone) must look old
+
+function closeQuota() { if (quotaPop) closePopover(); }
+function openQuota() {
+  const btn = $('#quota'), o = activeOrg();
+  const box = h(`<div class="quota-panel" role="dialog" aria-label="${esc(t('Limites du forfait'))}"></div>`);
+  let busy = false;
+  const fill = () => {
+    const cur = org(o.id) || o, l = quotaData(cur), held = box.contains(document.activeElement) ? document.activeElement.dataset.a : null;
+    const note = l && !l.stale && state.ws?.readyState !== 1 ? `<p class="lim-note warn">${ico('warning')} ${t('Chiffres peut-être anciens : la dernière lecture a échoué.')}</p>` : '';
+    box.innerHTML = `${limitHead(cur, l)}${limitRows(l)}${note}
+      <div class="quota-foot"><span>${l?.seen ? esc(t('Mis à jour {when}', { when: ago(l.seen) })) : ''}</span><button type="button" class="ibtn sm ${busy ? 'busy' : ''}" data-a="refresh" aria-label="${t('Actualiser les limites')}" data-tip="${t('Actualiser les limites')}" ${busy ? 'aria-busy="true"' : ''}>${ico('arrow-clockwise')}</button></div>
+      <button type="button" class="linkish" data-a="stats">${ico('chart-line-up')}${t('Ouvrir les statistiques')}</button>`;
+    $('[data-a=refresh]', box).onclick = refresh;
+    $('[data-a=stats]', box).onclick = () => { closePopover(); closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); openStats(); };
+    if (held) $(`[data-a=${held}]`, box)?.focus({ preventScroll: true });
+  };
+  const refresh = async () => {
+    if (busy) return;
+    busy = true; fill();
+    try { onLimits(o.id, await api('GET', `/api/orgs/${o.id}/limits?force=1`)); } catch (e) { toast(e.message, 'error'); }
+    busy = false; if (quotaPop?.fill === fill) fill();
+  };
+  fill();
+  const clock = setInterval(fill, 30e3);   // "in 12 min", "3 min ago": the words follow the time while the detail is open
+  btn.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
+  popover(btn, box, { minWidth: 280, onClose: () => { clearInterval(clock); quotaPop = null; btn.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); } });
+  quotaPop = { fill };
+  $('[data-a=refresh]', box).focus({ preventScroll: true });
+  watchLimits(true);   // a read older than 10 s is done again
 }
 
 function maxCols() {
@@ -1407,8 +1744,11 @@ async function deleteBoard(b) {
   if (u.boards.length === 1) return toast(t('Gardez au moins un espace.'), 'info', 'info');
   const heir = u.boards.find(x => x !== b);
   const n = orgSessions().filter(s => s.spaceId === b.id).length;
-  const text = !n ? '' : many(n) ? t('Ses {n} sessions passent dans « {name} ».', { n, name: heir.name }) : t('Sa session passe dans « {name} ».', { name: heir.name });
-  if (!(await confirmBox({ title: t('Supprimer « {name} » ?', { name: b.name }), text, ok: t('Supprimer'), danger: true, icon: 'trash' }))) return;
+  // The terminals of the space stop with it, and what runs in them.
+  const procs = procList(tm => tm.owner.kind === 'space' && tm.owner.orgId === o.id && tm.owner.spaceId === b.id);
+  const text = [!n ? '' : many(n) ? t('Ses {n} sessions passent dans « {name} ».', { n, name: heir.name }) : t('Sa session passe dans « {name} ».', { name: heir.name }),
+    !procs.length ? '' : procs.length > 1 ? t('{n} processus tournent dans les terminaux de cet espace. Ils sont arrêtés avec lui.', { n: procs.length }) : t('1 processus tourne dans le terminal de cet espace. Il est arrêté avec lui.')].filter(Boolean).join(' ');
+  if (!(await confirmBox({ title: t('Supprimer « {name} » ?', { name: b.name }), text, ok: t('Supprimer'), danger: true, icon: 'trash', detail: procs.length ? procListEl(procs) : null }))) return;
   try { await api('DELETE', `/api/orgs/${o.id}/spaces/${b.id}?to=${encodeURIComponent(heir.id)}`); }
   catch (e) { return toast(e.message, 'error'); }
   for (const s of orgSessions()) if (s.spaceId === b.id) s.spaceId = heir.id;
@@ -1612,9 +1952,18 @@ function sessionRow(s, isVisible) {
   const el = h(`<div class="srow ${isVisible ? 'visible' : ''}" data-s="${st}" data-id="${s.id}" draggable="true" tabindex="0" role="button">
     <span class="orb" data-s="${st}"></span>
     <div class="t"><div class="title">${esc(s.title)}</div><div class="sub">${esc(sub)}</div></div>
-    <div class="end">${s.pinned ? ico('push-pin', 'fill') : ((s.sum?.cost ?? s.cost) ? `<span class="meta">${money(s.sum?.cost ?? s.cost)}</span>` : '')}<button class="ibtn sm more" aria-label="${t('Options de la session')}">${ico('dots-three')}</button></div>
+    <div class="end">${s.pinned ? ico('push-pin', 'fill') : ((s.sum?.cost ?? s.cost) ? `<span class="meta">${costText(s.sum?.cost ?? s.cost, s.orgId, s.sum?.estimated)}</span>` : '')}<button class="ibtn sm more" aria-label="${t('Options de la session')}">${ico('dots-three')}</button></div>
   </div>`);
-  el.onclick = e => { if (!e.target.closest('.more, input')) { openSession(s.id); closeDrawer(); } };
+  // What runs in the terminals of the session: a count, and the way to it.
+  const procs = procList(tm => tm.owner.sessionId === s.id);
+  if (procs.length) {
+    const b = h(`<button type="button" class="pbadge${procs.some(p => p.moved) ? ' moved' : procs.every(procQuiet) ? ' quiet' : ''}">${ico('terminal-window')}${procs.length}</button>`);
+    b.setAttribute('aria-label', procCountLabel(procs.length));
+    b.dataset.tip = procTip(procs);
+    b.onclick = e => { e.stopPropagation(); closeDrawer(); showProc(procs[0]); };
+    $('.end', el).prepend(b);
+  }
+  el.onclick = e => { if (!e.target.closest('.more, .pbadge, input')) { openSession(s.id); closeDrawer(); } };
   el.onkeydown = e => {
     if (e.target !== el) return;
     if (e.key === 'Enter') openSession(s.id);
@@ -1708,7 +2057,10 @@ function renameSession(s) {
 }
 
 async function deleteSession(s) {
-  if (await confirmBox({ title: t('Supprimer « {name} » ?', { name: s.title }), text: t('La session quitte le deck. Son historique Claude Code reste sur le disque.'), ok: t('Supprimer'), danger: true, icon: 'trash' })) {
+  // Its terminals stop with it, and what runs in them: say what before the user accepts.
+  const procs = procList(tm => tm.owner.sessionId === s.id);
+  const more = !procs.length ? '' : ' ' + (procs.length > 1 ? t('{n} processus tournent dans les terminaux de cette session. Ils sont arrêtés avec elle.', { n: procs.length }) : t('1 processus tourne dans le terminal de cette session. Il est arrêté avec elle.'));
+  if (await confirmBox({ title: t('Supprimer « {name} » ?', { name: s.title }), text: t('La session quitte le deck. Son historique Claude Code reste sur le disque.') + more, ok: t('Supprimer'), danger: true, icon: 'trash', detail: procs.length ? procListEl(procs) : null })) {
     api('DELETE', `/api/sessions/${s.id}`).then(() => toast(t('Session supprimée.'), 'info', 'trash')).catch(e => toast(e.message, 'error'));
   }
 }
@@ -1949,8 +2301,11 @@ function paintUsage(pane, s) {
   const sm = s.sum || { cost: s.cost || 0 };
   const ctx = sm.context;
   u.hidden = !sm.cost && !sm.tokens && !ctx;
-  u.innerHTML = `${ctx ? `<span class="ctx ${ctx.pct >= 85 ? 'hot' : ctx.pct >= 70 ? 'warm' : ''}">${ctxRing(ctx.pct, 14)}${pctTxt(Math.round(ctx.pct))}</span>` : ''}${sm.tokens ? `<span class="tk">${fmtTok(sm.tokens)}</span>` : ''}<span class="cost">${money(sm.cost || 0)}</span>`;
-  u.setAttribute('aria-label', t('Consommation : {cost}{tokens}{ctx}. Ouvrir le détail.', { cost: money(sm.cost || 0), tokens: sm.tokens ? sep() + t('{n} tokens', { n: fmtTok(sm.tokens) }) : '', ctx: ctx ? sep() + t('contexte à {pct}', { pct: pctTxt(Math.round(ctx.pct)) }) : '' }));
+  // Tokens: read and written by the model. The cache is counted apart (detail in the statistics).
+  const cost = costText(sm.cost || 0, s.orgId, sm.estimated);
+  u.innerHTML = `${ctx ? `<span class="ctx ${ctx.pct >= 85 ? 'hot' : ctx.pct >= 70 ? 'warm' : ''}">${ctxRing(ctx.pct, 14)}${pctTxt(Math.round(ctx.pct))}</span>` : ''}${sm.tokens ? `<span class="tk">${fmtTok(sm.tokens)}</span>` : ''}<span class="cost">${costHtml(sm.cost || 0, s.orgId, sm.estimated)}</span>`;
+  u.setAttribute('aria-label', t('Consommation : {cost}{tokens}{ctx}. Ouvrir le détail.', { cost, tokens: sm.tokens ? sep() + t('{n} tokens', { n: fmtTok(sm.tokens) }) : '', ctx: ctx ? sep() + t('contexte à {pct}', { pct: pctTxt(Math.round(ctx.pct)) }) : '' }));
+  u.dataset.tip = planOrg(s.orgId) ? t("Équivalent au tarif de l'API (votre forfait n'est pas facturé au token), tokens et contexte. Ouvre le détail dans les statistiques.") : t('Coût, tokens et contexte. Ouvre le détail dans les statistiques.');
   const sp = $('.composer-meta .subs-pill', pane);
   sp.hidden = !sm.subs;
   if (sm.subs) {
@@ -2088,9 +2443,10 @@ function appendEvent(pane, ev, live) {
       // A turn the user stopped is not a failure: no red line, no error text.
       const parts = [ev.stopped ? ['stop-circle', t('Arrêté.')] : [ev.ok ? 'check-circle' : 'x-circle', ev.ok ? t('Terminé') : t('Échec : {reason}', { reason: ev.subtype })]];
       if (ev.ms) parts.push(['timer', `${(ev.ms / 1000).toFixed(1)} s`]);
-      if (ev.cost) parts.push(['coins', money(ev.cost), ev.cost]);
-      add(h(`<div class="result-line ${ev.ok || ev.stopped ? '' : 'bad'}">${parts.map(([i, p, usd]) => `<span>${ico(i)}<span ${usd != null ? `data-usd="${usd}"` : ''}>${esc(p)}</span></span>`).join('')}</div>`));
-      if (live) refreshLedger();
+      // Lines written before `v: 2` hold the cost of the whole conversation, not of the turn: it is not shown.
+      const oid = state.sessions.get(pane.dataset.sid)?.orgId;
+      if (ev.cost && ev.v >= 2) parts.push(['coins', costText(ev.cost, oid, ev.estimated), ev.cost]);
+      add(h(`<div class="result-line ${ev.ok || ev.stopped ? '' : 'bad'}">${parts.map(([i, p, usd]) => `<span ${usd != null && planOrg(oid) ? `data-tip="${esc(PLAN_TIP())}"` : ''}>${ico(i)}<span ${usd != null ? `data-usd="${usd}"${ev.estimated ? ' data-approx' : ''}` : ''}>${esc(p)}</span></span>`).join('')}</div>`));
       if (!ev.ok && !ev.stopped && ev.text) add(h(`<div class="msg error">${esc(ev.text)}</div>`));
       pane._activity = null;
       break;
@@ -2117,15 +2473,18 @@ function approvalCard(pane, ev, live) {
   else if ((ev.toolName === 'Edit' || ev.toolName === 'MultiEdit') && i.file_path) detail = `${i.file_path}\n\n− ${String(i.old_string ?? '').slice(0, 600)}\n+ ${String(i.new_string ?? '').slice(0, 600)}`;
   else if (/^mcp__deck__browser_/.test(ev.toolName || '') && (i.control || i.url || i.key)) detail = [i.url, i.control, i.text != null ? `→ ${String(i.text).slice(0, 600)}` : '', i.option != null ? `→ ${i.option}` : '', i.key].filter(Boolean).join('\n');
   else if (ev.toolName === 'Write' && i.file_path) detail = `${i.file_path}\n\n${String(i.content ?? '').slice(0, 900)}`;
-  const card = h(`<div class="ask" data-id="${ev.id}">
+  const card = h(`<div class="ask${ev.guard ? ' guard' : ''}" data-id="${ev.id}">
     <h4>${ico('shield-warning', 'duotone')} ${t('Claude veut utiliser {tool}', { tool: esc(toolLabel(ev.toolName)) })}</h4>
     ${copyable(`<pre>${esc(detail)}</pre>`)}
+    ${ev.guard ? `<div class="ask-guard"><p>${ico('warning')}<span>${esc(t('Claude veut lancer une commande qui modifie les fichiers alors que des processus tournent dans ce dossier.'))}</span></p><div class="pp-list"></div><p class="pp-note">${esc(t('Marcel Deck pose cette question dans tous les modes de permission, même ceux qui ne demandent rien.'))}</p></div>` : ''}
     <div class="actions">
       <button class="btn warn sm" data-d="allow">${ico('check')} ${t('Autoriser')}</button>
       ${ev.canAlways ? `<button class="btn sm" data-d="always">${ico('checks')} ${t('Toujours pour cette session')}</button>` : ''}
       <button class="btn danger sm" data-d="deny">${ico('x')} ${t('Refuser')}</button>
     </div></div>`);
   $$('[data-d]', card).forEach(b => b.onclick = () => send({ type: 'answer', id: ev.id, decision: b.dataset.d }));
+  // The processes the command would hit, as they were when Claude asked. Each one can be shown or stopped from here.
+  if (ev.guard) $('.pp-list', card).append(...(ev.guard.procs || []).map(p => procRow(p, { where: true })));
   if (!live && !isPending(pane, ev.id)) closeCard(card, null);
   return card;
 }
@@ -2868,7 +3227,10 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
     const text = !n ? t('Les espaces de cette organisation disparaissent.')
       : many(n) ? t('Cette organisation a {n} sessions. Elles sont fermées et retirées du deck, avec les espaces. Les fichiers des projets restent en place.', { n })
         : t('Cette organisation a 1 session. Elle est fermée et retirée du deck, avec les espaces. Les fichiers des projets restent en place.');
-    if (!(await confirmBox({ title: t('Supprimer « {name} » ?', { name: o.name }), text, ok: n ? t('Tout supprimer') : t('Supprimer'), danger: true, icon: 'trash' }))) return;
+    // Every terminal of the organization, of its spaces and of its sessions stops with it.
+    const procs = procList(tm => tm.owner.orgId === o.id);
+    const more = !procs.length ? '' : ' ' + (procs.length > 1 ? t('{n} processus tournent dans les terminaux de cette organisation. Ils sont arrêtés avec elle.', { n: procs.length }) : t('1 processus tourne dans un terminal de cette organisation. Il est arrêté avec elle.'));
+    if (!(await confirmBox({ title: t('Supprimer « {name} » ?', { name: o.name }), text: text + more, ok: n ? t('Tout supprimer') : t('Supprimer'), danger: true, icon: 'trash', detail: procs.length ? procListEl(procs, { where: true }) : null }))) return;
     try {
       await api('DELETE', `/api/orgs/${o.id}${n ? '?sessions=1' : ''}`);
       for (const x of orgSessions(o.id)) state.sessions.delete(x.id);
@@ -2993,10 +3355,13 @@ async function boot() {
   $('#railFilter').oninput = renderRail;
   $('#newSession').onclick = () => newSessionDialog();
   $('#openPalette').onclick = palette;
+  $('#procChip').onclick = () => openProcs($('#procChip'));
+  $('#railProcs').onclick = () => { closeDrawer(); if (!procPop) openProcs($('#toggleRail')); };
   $('#openSettings').onclick = () => settingsDialog();
   $('#orgSwitch').onclick = () => $('#orgSwitch').classList.contains('open') ? closePopover() : openOrgMenu();
+  $('#quota').onclick = () => $('#quota').classList.contains('open') ? closePopover() : openQuota();
   $('#openStats').onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); statsOpen() ? closeStats() : openStats(); };
-  initTerminal({ h, esc, ico, state, saveUi, motionOn, beforeView: () => { closeBrowser(); if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closePopover(); } });
+  initTerminal({ h, esc, ico, state, saveUi, motionOn, confirmBox, procDur, beforeView: () => { closeBrowser(); if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closePopover(); } });
   initRailGrip();
   // Desktop app: files dropped on the window come with their real path (desktop.js). The pane under the pointer takes them.
   addEventListener('marcel:drop-paths', e => {
@@ -3015,12 +3380,12 @@ async function boot() {
   addEventListener('marcel:drag-leave', () => $$('.pane.drop-files').forEach(p => p.classList.remove('drop-files')));
   // Desktop app: it opens web links and the links of known code editors only.
   addEventListener('marcel:open-refused', e => toast(t("L'app de bureau n'ouvre pas les liens « {scheme} ».", { scheme: String(e.detail?.scheme || '').slice(0, 30) }), 'error'));
-  initUpdate({ h, ico, dialog, toast, runningCount: () => [...state.sessions.values()].filter(s => s.status === 'running').length });
-  initGit({ h, esc, ico, api, state, status, toast, popover, segmented, dropdown, visibleSessions: () => [...visibleIds()], beforeView: () => { closeBrowser(); if (statsOpen()) closeStats(); closeEditor(); closeFolderTerminal(); closePopover(); } });
+  initUpdate({ h, ico, dialog, toast, runningCount: () => [...state.sessions.values()].filter(s => s.status === 'running').length, procCount: () => procList().length });
+  initGit({ h, esc, ico, api, state, status, toast, popover, branchGuard, segmented, dropdown, visibleSessions: () => [...visibleIds()], beforeView: () => { closeBrowser(); if (statsOpen()) closeStats(); closeEditor(); closeFolderTerminal(); closePopover(); } });
   initEditor({ h, esc, ico, api, state, toast, confirmBox, openGitView, beforeView: () => { closeBrowser(); if (statsOpen()) closeStats(); closeGitView(); closeFolderTerminal(); closePopover(); } });
   initStats({
-    h, esc, ico, api, state, org, activeOrg, status, saveUi, toast, dialog, dropdown, segmented, md, shortPath, miniTile,
-    money, fmtTok, currency, CURRENCIES, modelName, modelLabel, effortLabel,
+    h, esc, ico, api, state, org, activeOrg, status, saveUi, toast, dialog, dropdown, segmented, md, shortPath, miniTile, onLimits,
+    money, fmtTok, costText, planOrg, planTip: PLAN_TIP, currency, CURRENCIES, modelName, modelLabel, effortLabel,
     openSession: id => openSession(id),
     markStatsButton: on => { $('#openStats').classList.toggle('on', on); $('#openStats').setAttribute('aria-pressed', on); },
   });
@@ -3044,7 +3409,7 @@ async function boot() {
     }
   } catch { /* storage blocked */ }
   initBrowser({ h, esc, ico, state, toast, dialog, saveUi, menu: openMenu, orgId: () => activeOrg()?.id, noteUsed: browserUsed, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closeFolderTerminal(); closePopover(); } });
-  renderOrgSwitch(); renderTop(); renderRail();
+  renderOrgSwitch(); paintQuota(false); renderTop(); renderRail();
   // The browser buttons wait for the app to say it holds the browser (macOS).
   window.__MARCEL_DESKTOP__?.ready?.then(() => { if (hasBrowser()) renderRail(); });
   $('#boot').classList.add('gone');

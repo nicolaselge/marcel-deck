@@ -175,10 +175,14 @@ function paintBox() {
     ? t("Gardez l'app ouverte. Elle redémarre seule à la fin.")
     : t('Vous avez la version {v}. Marcel Deck redémarre après l\'installation.', { v: info.current })).replace('Marcel Deck', 'Marcel\u00A0Deck');
   // Sessions that work now are stopped by the restart: say how many before the user accepts.
-  const n = busy ? 0 : x.runningCount();
+  // The same for what runs in the terminals (a dev server, a watcher).
+  const n = busy ? 0 : x.runningCount(), np = busy ? 0 : x.procCount();
   const warn = $('.up-warn', el);
-  warn.hidden = !n;
-  if (n) $('span', warn).textContent = many(n) ? t("{n} sessions travaillent : le redémarrage arrête leur tour.", { n }) : t('1 session travaille : le redémarrage arrête son tour.');
+  warn.hidden = !n && !np;
+  if (n || np) $('span', warn).textContent = [
+    !n ? '' : many(n) ? t("{n} sessions travaillent : le redémarrage arrête leur tour.", { n }) : t('1 session travaille : le redémarrage arrête son tour.'),
+    !np ? '' : np > 1 ? t('{n} processus tournent dans les terminaux : le redémarrage les arrête.', { n: np }) : t("1 processus tourne dans un terminal : le redémarrage l'arrête."),
+  ].filter(Boolean).join(' ');
   // Painted once for a version and a language: the lines come in one after the other only the first time.
   const notes = $('.up-notes', el), key = `${info.version}|${lang()}`;
   if (notes.dataset.key !== key) { notes.dataset.key = key; notes.innerHTML = notesHtml(parseNotes(info.notes)); }

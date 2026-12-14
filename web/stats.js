@@ -8,14 +8,14 @@ let x;            // helpers from app.js
 let root = null;  // the open view, or null
 let sel = null;   // id of the session shown in the detail panel
 let detail = null, detailFor = null, detailTimer = null;
-let stats = { ledger: {}, rates: null };
+let stats = { ledger: {}, rates: null, tz: null };
 const limits = new Map();   // org id -> limits answer
 let tick = null;
 let sortKey = 'speed';
 let range = '24h';
+let chartHour = '';   // the hour the chart was painted in: it moves on when the hour changes
 
 const FAM_COLORS = { fable: 'var(--accent2)', opus: 'var(--accent)', sonnet: 'var(--run)', haiku: 'var(--done)', autre: 'var(--muted)' };
-const LIVE_NAMES = { five_hour: t('Session de 5 h'), seven_day: t('Semaine, tous modèles'), seven_day_opus: t('Semaine, Opus'), seven_day_sonnet: t('Semaine, Sonnet'), overage: t('Crédits en plus') };
 const FAM_NAMES = { fable: 'Fable', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', autre: t('Non détaillé') };
 const plural = (n, one, other) => many(n) ? other : one;
 const family = m => (String(m || '').match(/fable|opus|sonnet|haiku/i)?.[0] || 'autre').toLowerCase();
@@ -42,17 +42,18 @@ export function speedOf(s, now = Date.now()) {
   const sum = s.sum || {};
   const pts = [...(sum.spend || [])];
   if (!pts.length) return 0;   // no measured spend (older session): no speed to show
-  if (s.status === 'running' || s.status === 'waiting' || !pts.length || pts.at(-1)[1] !== sum.cost) pts.push([now, sum.cost || 0]);
+  if (s.status === 'running' || s.status === 'waiting' || pts.at(-1)[1] !== sum.cost) pts.push([now, sum.cost || 0]);
   const from = now - 10 * 60e3;
   let base = null;
   for (const p of pts) { if (p[0] <= from) base = p; else break; }
   const first = pts.find(p => p[0] > from);
   if (!first) return 0;
-  // Before the first point of the window the session had the previous total; a new session started at 0.
-  const b = base || [Math.max(from, (s.createdAt || first[0]) - 1), base ? base[1] : (pts[0] === first ? 0 : first[1])];
-  const last = pts.at(-1);
-  const dt = Math.max(60e3, last[0] - Math.max(b[0], from));
-  return Math.max(0, (last[1] - b[1]) / dt * 3600e3);
+  // Before the first point of the window the session had the total of the point before. With no point
+  // before: a session born in the window started at 0, an older one at its first known total.
+  const b = base || [Math.max(from, (s.createdAt || first[0]) - 1), s.createdAt > from ? 0 : first[1]];
+  // Over the time up to now, not up to the last point: the speed of an idle session goes down as its last turn ages.
+  const dt = Math.max(60e3, now - Math.max(b[0], from));
+  return Math.max(0, (pts.at(-1)[1] - b[1]) / dt * 3600e3);
 }
 const speedLevel = usdH => SPEED.find(l => usdH < l.max);
 /** Spend per minute over the last 30 minutes, for the pulse bars. */
@@ -67,27 +68,60 @@ function pulse(s, now = Date.now()) {
   }
   return bins;
 }
-const sum = (o = {}) => Object.values(o).reduce((a, b) => a + (typeof b === 'number' ? b : b.cost || 0), 0);
-function spendSince(orgIds, ms) {
-  const from = Date.now() - ms;
-  let total = 0;
-  for (const id of orgIds) {
-    const d = stats.ledger[id]?.d || {};
-    for (const [k, v] of Object.entries(d)) if (Date.parse(k + 'T23:59:59Z') >= from) total += v.cost;
+// Days and hours of the ledger are those of the clock of the server (`stats.tz`), which is the user's
+// machine in the app. The page counts in the same zone, so "today" is the same day on both sides.
+let clock = null, clockTz;
+function clockParts(ts) {
+  if (!clock || clockTz !== stats.tz) {
+    clockTz = stats.tz;
+    const opt = { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' };
+    try { clock = new Intl.DateTimeFormat('en-CA', { ...opt, timeZone: stats.tz || undefined }); } catch { clock = new Intl.DateTimeFormat('en-CA', opt); }
   }
+  const p = {};
+  for (const { type, value } of clock.formatToParts(ts)) p[type] = value;
+  return p;
+}
+const dayKey = (ts = Date.now()) => { const p = clockParts(ts); return `${p.year}-${p.month}-${p.day}`; };
+const hourKey = (ts = Date.now()) => { const p = clockParts(ts); return `${p.year}-${p.month}-${p.day}T${p.hour}`; };
+/** The calendar day `n` days before the day `key`. */
+const dayBack = (key, n) => new Date(Date.parse(key + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
+/** Spend of the last `n` calendar days, today included: exactly `n` day buckets, as in the chart. */
+function spendDays(orgIds, n) {
+  const to = dayKey(), from = dayBack(to, n - 1);
+  let total = 0;
+  for (const id of orgIds) for (const [k, v] of Object.entries(stats.ledger[id]?.d || {})) if (k >= from && k <= to) total += v.cost || 0;
   return total;
 }
-function spendToday(orgIds) {
-  const today = new Date().toISOString().slice(0, 10);
-  return orgIds.reduce((a, id) => a + (stats.ledger[id]?.d?.[today]?.cost || 0), 0);
-}
 function spendMonth(orgId) {
-  const m = new Date().toISOString().slice(0, 7);
+  const m = dayKey().slice(0, 7);
   return Object.entries(stats.ledger[orgId]?.d || {}).filter(([k]) => k.startsWith(m)).reduce((a, [, v]) => a + v.cost, 0);
 }
+/**
+ * Tokens of today: `io` read and written by the model, `cache` apart. A day written before the kinds
+ * were kept holds one count for all of them: `known` is false when today has nothing else.
+ */
+function tokensToday(orgIds) {
+  const out = { io: 0, cache: 0, known: false }, today = dayKey();
+  let old = 0;
+  for (const id of orgIds) {
+    const d = stats.ledger[id]?.d?.[today];
+    if (!d) continue;
+    if (!d.tok) { old += d.tokens || 0; continue; }
+    const io = (d.tok.input || 0) + (d.tok.output || 0);
+    out.known = true; out.io += io; out.cache += Math.max(0, (d.tokens || 0) - io);
+  }
+  // A count without its kinds is nearly all cache: it goes there when the rest is known, else it is the figure.
+  if (out.known || !old) { out.known = true; out.cache += old; } else out.io = old;
+  return out;
+}
+/** True when an organization shown is on a subscription: its amounts are an API-price equivalent, not money spent. */
+const anyPlan = () => x.state.orgs.some(o => scopeOrgs().includes(o.id) && o.auth !== 'api');
+const allPlan = () => x.state.orgs.filter(o => scopeOrgs().includes(o.id)).every(o => o.auth !== 'api');
+const tokIo = tk => (tk?.input || 0) + (tk?.output || 0);
+const tokLine = (tk = {}) => t('{in} lus, {out} écrits ; cache : {cw} écrits, {cr} relus', { in: x.fmtTok(tk.input || 0), out: x.fmtTok(tk.output || 0), cw: x.fmtTok(tk.cacheWrite || 0), cr: x.fmtTok(tk.cacheRead || 0) });
 const scopeOrgs = () => x.state.ui.statsScope === 'org' ? [x.activeOrg().id] : x.state.orgs.map(o => o.id);
 const scopeSessions = () => [...x.state.sessions.values()].filter(s => scopeOrgs().includes(s.orgId));
-const ago = ts => {
+export const ago = ts => {
   const d = Math.round((Date.now() - ts) / 60e3);
   return d < 1 ? t("à l'instant") : d < 60 ? t('il y a {n} min', { n: d }) : d < 1440 ? t('il y a {n} h', { n: Math.round(d / 60) }) : new Date(ts).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 };
@@ -98,8 +132,9 @@ const until = iso => {
   if (m < 1440) return t('dans {h} h {min}', { h: Math.floor(m / 60), min: String(m % 60).padStart(2, '0') });
   return new Date(iso).toLocaleDateString(locale(), { weekday: 'long', hour: '2-digit', minute: '2-digit' });
 };
-const dur = ms => ms < 60e3 ? `${Math.round(ms / 1000)} s` : ms < 3600e3 ? `${Math.round(ms / 60e3)} min` : `${Math.floor(ms / 3600e3)} h ${String(Math.round(ms % 3600e3 / 60e3)).padStart(2, '0')}`;
-const pctTxt = v => v == null ? '—' : pct(comma() ? String(Math.round(v * 10) / 10).replace('.', ',') : Math.round(v * 10) / 10);
+// Rounded to the minute first, then split: 1 h 59 min 40 s is "2 h 00", not "1 h 60".
+const dur = ms => { if (ms < 59_500) return `${Math.round(ms / 1000)} s`; const m = Math.round(ms / 60e3); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
+export const pctTxt = v => v == null ? '—' : pct(comma() ? String(Math.round(v * 10) / 10).replace('.', ',') : Math.round(v * 10) / 10);
 // Hour of the day: "09 h" in French, "09:00" in English.
 const hourTxt = (hr, pad = true) => lang() === 'fr' ? `${pad ? String(hr).padStart(2, '0') : hr} h` : `${String(hr).padStart(2, '0')}:00`;
 
@@ -115,9 +150,11 @@ function adviceFor(s, st) {
   const subs = st ? Object.values(st.agents).filter(a => a.kind === 'sub') : [];
   const heavySubs = subs.filter(a => /opus|fable/.test(family(a.model)) && !/^deck-/.test(a.type));
   if (heavySubs.length && o?.smartAgents === false) out.push({ level: 'info', icon: 'users-three', text: (many(heavySubs.length) ? t('{n} sous-agents ont tourné sur {model}. Activez « Agents optimisés » dans les réglages de {org} : les recherches passeront sur Haiku.', { n: heavySubs.length, model: FAM_NAMES[family(heavySubs[0].model)], org: o.name }) : t('{n} sous-agent a tourné sur {model}. Activez « Agents optimisés » dans les réglages de {org} : les recherches passeront sur Haiku.', { n: heavySubs.length, model: FAM_NAMES[family(heavySubs[0].model)], org: o.name })) });
-  if (st && /opus|fable/.test(fam) && st.turns.length >= 4) {
-    const small = st.turns.filter(t => t.tokens < 60000 && !t.subs).length;
-    if (small / st.turns.length > 0.6) out.push({ level: 'info', icon: 'lightning', text: t('La plupart des tours sont courts et simples. Sonnet ferait ce travail pour environ trois à cinq fois moins cher. Changez le modèle depuis la pastille sous la zone de saisie.') });
+  // A short turn: few tokens written and no sub-agent. The count of all tokens says nothing here: each call reads the whole context again.
+  const sized = st ? st.turns.filter(tn => tn.out != null) : [];
+  if (/opus|fable/.test(fam) && sized.length >= 4) {
+    const small = sized.filter(tn => tn.out < 3000 && !tn.subs).length;
+    if (small / sized.length > 0.6) out.push({ level: 'info', icon: 'lightning', text: t('La plupart des tours sont courts et simples. Sonnet ferait ce travail pour environ trois à cinq fois moins cher. Changez le modèle depuis la pastille sous la zone de saisie.') });
   }
   if (st && (s.effort === 'max' || s.effort === 'xhigh') && st.turns.length >= 3) out.push({ level: 'info', icon: 'gauge', text: t("L'effort est réglé sur « {level} ». Gardez ce niveau pour les tâches difficiles ; « Auto » suffit au quotidien.", { level: s.effort === 'max' ? t('Maximum') : t('Très élevé') }) });
   return out;
@@ -130,7 +167,7 @@ function globalAdvice() {
     for (const li of l?.limits || []) if (li.pct >= 80) out.push({ level: 'warn', icon: 'warning', text: t('{name} : limite « {limit} » à {pct}. Réinitialisation {when}.', { name: o.name, limit: t(li.label, { model: li.model }), pct: pctTxt(li.pct), when: until(li.resetsAt) }) });
     if (o.budget && o.auth === 'api') {
       const used = spendMonth(o.id) * rate(o.budget.currency);
-      if (used >= o.budget.amount * 0.8) out.push({ level: 'warn', icon: 'wallet', text: t('{name} a utilisé {pct} % de son budget du mois.', { name: o.name, pct: Math.round(used / o.budget.amount * 100) }) });
+      if (used >= o.budget.amount * 0.8) out.push({ level: 'warn', icon: 'wallet', text: t('{name} a utilisé {pct} de son budget du mois.', { name: o.name, pct: pct(Math.round(used / o.budget.amount * 100)) }) });
     }
   }
   const runaway = scopeSessions().filter(s => speedOf(s) >= 15);
@@ -150,11 +187,11 @@ function pulseSvg(bins, level) {
 /** A small dial: the needle shows the speed, the coloured arc the level. */
 function dial(usdH, big = false) {
   const lv = speedLevel(usdH);
-  const t = Math.min(1, Math.log10(1 + usdH) / Math.log10(1 + 30));   // 0 → 30 $/h, log scale
-  const a = Math.PI * (1 - t), r = 14, cx = 18, cy = 18;
+  const pos = Math.min(1, Math.log10(1 + usdH) / Math.log10(1 + 30));   // 0 → 30 $/h, log scale
+  const a = Math.PI * (1 - pos), r = 14, cx = 18, cy = 18;
   const nx = cx + Math.cos(a) * (r - 3), ny = cy - Math.sin(a) * (r - 3);
   const arc = (from, to) => { const p = q => [cx + Math.cos(Math.PI * (1 - q)) * r, cy - Math.sin(Math.PI * (1 - q)) * r]; const [x1, y1] = p(from), [x2, y2] = p(to); return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`; };
-  return `<svg class="dial ${lv.key} ${big ? 'big' : ''}" viewBox="0 0 36 21" aria-hidden="true"><path class="trk" d="${arc(0, 1)}"/><path class="val" d="${arc(0, Math.max(0.02, t))}"/><line x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}"/><circle cx="${cx}" cy="${cy}" r="2"/></svg>`;
+  return `<svg class="dial ${lv.key} ${big ? 'big' : ''}" viewBox="0 0 36 21" aria-hidden="true"><path class="trk" d="${arc(0, 1)}"/><path class="val" d="${arc(0, Math.max(0.02, pos))}"/><line x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}"/><circle cx="${cx}" cy="${cy}" r="2"/></svg>`;
 }
 export function ctxRing(pct, size = 16) {
   const r = 6, c = 2 * Math.PI * r, v = Math.max(0, Math.min(100, pct || 0));
@@ -176,12 +213,13 @@ export async function openStats(sessionId) {
       <div class="st-body">
         <div class="st-main">
           <div class="st-kpis" role="list"></div>
+          <p class="st-note" hidden></p>
           <div class="st-cols">
             <section class="st-card st-sessions"><div class="st-card-h"><h2>${x.ico('rows')} ${t('Sessions')}</h2><div data-slot="sort"></div></div><div class="st-table" role="table" aria-label="${t('Sessions')}"></div></section>
             <div class="st-side">
               <section class="st-card st-limits"><div class="st-card-h"><h2>${x.ico('hourglass-medium')} ${t('Limites et budgets')}</h2><button class="ibtn sm" data-a="relimit" aria-label="${t('Actualiser les limites')}" data-tip="${t('Actualiser les limites')}">${x.ico('arrow-clockwise')}</button></div><div class="st-limits-b"></div></section>
-              <section class="st-card st-history"><div class="st-card-h"><h2>${x.ico('chart-bar')} ${t('Dépenses')}</h2><div data-slot="range"></div></div><div class="st-chart"></div></section>
-              <section class="st-card st-advice" hidden><div class="st-card-h"><h2>${x.ico('lightbulb')} ${t('Pour dépenser moins')}</h2></div><ul class="advice"></ul></section>
+              <section class="st-card st-history"><div class="st-card-h"><h2>${x.ico('chart-bar')} <span data-slot="spend-title">${t('Dépenses')}</span></h2><div data-slot="range"></div></div><div class="st-chart"></div></section>
+              <section class="st-card st-advice" hidden><div class="st-card-h"><h2>${x.ico('lightbulb')} <span data-slot="advice-title">${t('Pour dépenser moins')}</span></h2></div><ul class="advice"></ul></section>
             </div>
           </div>
         </div>
@@ -204,7 +242,7 @@ export async function openStats(sessionId) {
   loadLimits();
   if (sel) openDetail(sel);
   clearInterval(tick);
-  tick = setInterval(() => { if (root) { paintKpis(); paintTable(); } }, 5000);
+  tick = setInterval(() => { if (root) { paintKpis(); paintTable(); if (chartHour !== hourKey()) paintChart(); } }, 5000);
   setTimeout(() => $('[data-a=close]')?.focus({ preventScroll: true }), 50);
 }
 export function closeStats() {
@@ -218,7 +256,16 @@ export function closeStats() {
 const $ = s => root?.querySelector(s);
 const wide = () => innerWidth >= 1280;
 
-function paint() { if (!root) return; paintKpis(); paintTable(); paintLimits(); paintChart(); paintAdvice(); }
+function paint() { if (!root) return; paintWording(); paintKpis(); paintTable(); paintLimits(); paintChart(); paintAdvice(); }
+/** On a subscription the amounts are an equivalent, not a spend: the titles and one note say it. */
+function paintWording() {
+  const plan = anyPlan();
+  $('[data-slot=spend-title]').textContent = plan ? t('Consommation') : t('Dépenses');
+  $('[data-slot=advice-title]').textContent = plan ? t('Pour consommer moins') : t('Pour dépenser moins');
+  const note = $('.st-note');
+  note.hidden = !plan;
+  note.innerHTML = plan ? `${x.ico('info')}<span>${t("Pour un forfait Claude, les montants sont un équivalent au tarif de l'API : rien n'est facturé au token. Ils servent à comparer, pas à prévoir une facture.")}</span>` : '';
+}
 
 /** Live figures of one session changed (WebSocket). */
 export function onLive(id) {
@@ -227,7 +274,7 @@ export function onLive(id) {
   if (sel === id) { clearTimeout(detailTimer); detailTimer = setTimeout(() => openDetail(id, true), 1500); }
 }
 /** The session list changed. */
-export function onSessions() { if (root) { paintKpis(); paintTable(); paintAdvice(); if (sel && !x.state.sessions.has(sel)) closeDetail(); } }
+export function onSessions() { if (root) { paintWording(); paintKpis(); paintTable(); paintAdvice(); if (sel && !x.state.sessions.has(sel)) closeDetail(); } }
 /** Currency or rates changed. */
 export function onMoney() { if (root) { paint(); if (sel && detail) paintDetail(); } }
 export async function refreshLedger() { if (!root) return; try { stats = await x.api('GET', '/api/stats'); paintKpis(); paintChart(); paintLimits(); } catch { /* ignore */ } }
@@ -236,16 +283,18 @@ function paintKpis() {
   const orgs = scopeOrgs(), list = scopeSessions();
   const active = list.filter(s => s.status === 'running' || s.status === 'waiting');
   const flow = list.reduce((a, s) => a + speedOf(s), 0);
-  const tokensToday = orgs.reduce((a, id) => a + (stats.ledger[id]?.d?.[new Date().toISOString().slice(0, 10)]?.tokens || 0), 0);
+  const tk = tokensToday(orgs);
+  // The cost of a running turn is not in the ledger yet: the session carries it (its total less what is stored).
   const live = list.reduce((a, s) => a + (s.sum?.estimated ? Math.max(0, (s.sum.cost || 0) - (s.cost || 0)) : 0), 0);
+  const tokSub = !tk.known ? t('{n} tokens, cache compris', { n: x.fmtTok(tk.io) }) : t('{n} tokens', { n: x.fmtTok(tk.io) }) + (tk.cache ? sep() + t('{n} en cache', { n: x.fmtTok(tk.cache) }) : '');
   const items = [
-    { k: t("Aujourd'hui"), v: x.money(spendToday(orgs) + live), sub: t('{n} tokens', { n: x.fmtTok(tokensToday) }) },
-    { k: t('7 jours'), v: x.money(spendSince(orgs, 7 * 864e5) + live) },
-    { k: t('30 jours'), v: x.money(spendSince(orgs, 30 * 864e5) + live) },
+    { k: t("Aujourd'hui"), v: x.money(spendDays(orgs, 1) + live), sub: tokSub, tip: t('Tokens lus et écrits par le modèle. Les tokens du cache sont comptés à part.') },
+    { k: t('7 jours'), v: x.money(spendDays(orgs, 7) + live) },
+    { k: t('30 jours'), v: x.money(spendDays(orgs, 30) + live) },
     { k: t('Débit actuel'), v: `${x.money(flow)}/h`, sub: dialLabel(flow), dial: flow },
     { k: t('Sessions actives'), v: String(active.length), sub: t('{n} au total', { n: list.length }) },
   ];
-  $('.st-kpis').innerHTML = items.map(i => `<div class="kpi" role="listitem"><span class="k">${x.esc(i.k)}</span><span class="v">${i.dial != null ? dial(i.dial, true) : ''}<b>${x.esc(i.v)}</b></span>${i.sub ? `<span class="s">${x.esc(i.sub)}</span>` : ''}</div>`).join('');
+  $('.st-kpis').innerHTML = items.map(i => `<div class="kpi" role="listitem"><span class="k">${x.esc(i.k)}</span><span class="v">${i.dial != null ? dial(i.dial, true) : ''}<b>${x.esc(i.v)}</b></span>${i.sub ? `<span class="s"${i.tip ? ` data-tip="${x.esc(i.tip)}"` : ''}>${x.esc(i.sub)}</span>` : ''}</div>`).join('');
 }
 const dialLabel = usdH => speedLevel(usdH).label;
 
@@ -262,17 +311,19 @@ function paintTable() {
   if (!list.length) { box.innerHTML = `<p class="st-empty">${x.ico('rocket-launch')} ${t("Aucune session pour l'instant. Les chiffres apparaissent dès le premier message.")}</p>`; return; }
   const multi = scopeOrgs().length > 1;
   const top = list[0]?.speed >= 1 && sortKey === 'speed' ? list[0].s.id : null;
-  box.innerHTML = `<div class="st-row st-th" role="row"><span role="columnheader">${t('Session')}</span><span role="columnheader">${t('Modèle')}</span><span role="columnheader">${t('Agents')}</span><span role="columnheader">${t('Contexte')}</span><span role="columnheader">${t('Tokens')}</span><span role="columnheader">${t('Coût')}</span><span role="columnheader">${t('Célérité')}</span></div>`
+  const plan = anyPlan();
+  box.innerHTML = `<div class="st-row st-th" role="row"><span role="columnheader">${t('Session')}</span><span role="columnheader">${t('Modèle')}</span><span role="columnheader">${t('Agents')}</span><span role="columnheader">${t('Contexte')}</span><span role="columnheader" data-tip="${x.esc(t('Tokens lus et écrits par le modèle. Les tokens du cache sont comptés à part.'))}">${t('Tokens')}</span><span role="columnheader"${plan ? ` data-tip="${x.esc(x.planTip())}"` : ''}>${plan ? t('Éq. API') : t('Coût')}</span><span role="columnheader">${t('Célérité')}</span></div>`
     + list.map(({ s, speed }) => {
       const sm = s.sum || {}, lv = speedLevel(speed), st = x.status(s);
       const o = x.org(s.orgId);
-      return `<button type="button" class="st-row ${sel === s.id ? 'on' : ''} ${s.id === top ? 'top' : ''}" role="row" data-id="${s.id}" aria-label="${x.esc(t('{title}, {cost}, célérité {level}', { title: s.title, cost: x.money(sm.cost || 0), level: lv.label }))}">
+      const cost = `${sm.estimated ? '≈ ' : ''}${x.money(sm.cost || 0)}`;
+      return `<button type="button" class="st-row ${sel === s.id ? 'on' : ''} ${s.id === top ? 'top' : ''}" role="row" data-id="${s.id}" aria-label="${x.esc(t('{title}, {cost}, célérité {level}', { title: s.title, cost: x.costText(sm.cost || 0, s.orgId, sm.estimated), level: lv.label }))}">
         <span class="c-name" role="cell"><span class="orb" data-s="${st}"></span><span class="nm"><b>${x.esc(s.title)}</b><small>${multi ? `${x.esc(o?.name || '')} / ` : ''}${x.esc(s.project)}</small></span></span>
         <span class="c-model" role="cell">${x.esc(x.modelName(s.orgId, s.model || ''))}${s.effort ? `<small>${x.esc(x.effortLabel(s.effort))}</small>` : ''}</span>
         <span class="c-agents" role="cell">${sm.subs ? `${x.ico('users-three')}${sm.subs}${sm.subsRunning ? `<i class="live">${sm.subsRunning}</i>` : ''}` : '<span class="dim">—</span>'}</span>
         <span class="c-ctx" role="cell">${sm.context ? `${ctxRing(sm.context.pct)}${pctTxt(sm.context.pct)}` : '<span class="dim">—</span>'}</span>
         <span class="c-tok" role="cell">${sm.tokens ? x.fmtTok(sm.tokens) : '<span class="dim">—</span>'}</span>
-        <span class="c-cost" role="cell">${x.money(sm.cost || 0)}${sm.estimated ? `<small>${t('estimé')}</small>` : ''}</span>
+        <span class="c-cost" role="cell">${cost}${sm.estimated ? `<small>${t('estimé')}</small>` : ''}</span>
         <span class="c-speed ${lv.key}" role="cell">${pulseSvg(pulse(s), lv.key)}<span class="sp">${dial(speed)}<span>${speed >= 0.005 ? `${x.money(speed)}/h` : lv.label}</span></span></span>
       </button>`;
     }).join('');
@@ -284,14 +335,38 @@ function paintTable() {
 async function loadLimits(force) {
   const orgs = x.state.orgs.filter(o => scopeOrgs().includes(o.id));
   await Promise.all(orgs.map(async o => {
-    try { limits.set(o.id, await x.api('GET', `/api/orgs/${o.id}/limits${force ? '?force=1' : ''}`)); } catch (e) { limits.set(o.id, { available: false, error: e.message }); }
+    // The answer goes through the app: the rings of the top bar and this view hold the same figures.
+    try { x.onLimits(o.id, await x.api('GET', `/api/orgs/${o.id}/limits${force ? '?force=1' : ''}`)); } catch (e) { if (!limits.has(o.id)) limits.set(o.id, { available: false, error: e.message, limits: [] }); }
   }));
   paintLimits(); paintAdvice();
 }
-function bar(pct, cls = '') {
+/** Limits pushed by the server (or just read): an open view shows them at once. */
+export function onLimits(orgId, data) {
+  if (data) limits.set(orgId, data); else limits.delete(orgId);   // nothing: the account changed and is not read yet
+  if (root) { paintLimits(); paintAdvice(); }
+}
+/** 'hot', 'warm' or '' for one limit. Claude's own level first; a reached limit is hot even when the figure reads 99. */
+export const limLevel = r => r.severity === 'critical' || r.full || r.status === 'rejected' || r.pct >= 90 ? 'hot' : r.severity === 'warning' || r.status === 'allowed_warning' || r.pct >= 70 ? 'warm' : '';
+function bar(pct, cls = '', lv) {
   const v = Math.max(0, Math.min(100, pct || 0));
-  const lv = v >= 90 ? 'hot' : v >= 70 ? 'warm' : '';
+  lv ??= v >= 90 ? 'hot' : v >= 70 ? 'warm' : '';
   return `<span class="lbar ${lv} ${cls}" role="img" aria-label="${pctTxt(v)}"><i style="width:${v}%"></i></span>`;
+}
+/** Head of one organization in a list of limits: tile, name, plan. */
+export const limitHead = (o, l) => `<div class="lim-org">${x.miniTile(o, 'width:22px;height:22px;font-size:12px;border-radius:7px')}<b>${x.esc(o.name)}</b><small>${o.auth === 'api' ? t('Clé API') : (l?.plan ? t('Forfait {plan}', { plan: x.esc(l.plan[0].toUpperCase() + l.plan.slice(1)) }) : t('Compte Claude'))}</small></div>`;
+/** The limits of one Claude account: one row per limit, the extra credits, and a note when the figures are missing or old. */
+export function limitRows(l) {
+  if (!l) return `<p class="lim-note">${x.ico('circle-notch')} ${t('Lecture des limites…')}</p>`;
+  const rows = (l.limits || []).map(li => {
+    const done = li.full || li.status === 'rejected', when = li.resetsAt ? until(li.resetsAt) : '';
+    return `<div class="lim"><span class="lim-l">${x.esc(t(li.label, { model: li.model }))}</span>${bar(done ? 100 : li.pct, '', limLevel(li))}<span class="lim-v">${pctTxt(li.pct)}</span>${done && when ? `<span class="lim-r warn">${t('Limite atteinte. Remise à zéro {when}.', { when })}</span>` : when ? `<span class="lim-r">${t('Remise à zéro {when}', { when })}</span>` : ''}</div>`;
+  }).join('');
+  const extra = l.extra ? `<div class="lim"><span class="lim-l">${t('Crédits en plus')}</span>${bar(l.extra.limit ? l.extra.used / l.extra.limit * 100 : 0)}<span class="lim-v">${l.extra.used ?? 0} / ${l.extra.limit ?? '∞'} ${x.esc(l.extra.currency)}</span></div>` : '';
+  // A setup token (CLAUDE_CODE_OAUTH_TOKEN) can run sessions but cannot read the plan limits.
+  // Claude still reports a limit that comes near during a turn: the rows above then hold that one.
+  const note = !l.available ? `<p class="lim-note">${l.error ? t("Limites illisibles pour l'instant. Vérifiez la connexion dans les réglages.") : t('Ce jeton ne donne pas accès aux limites du forfait. Le deck affiche une limite dès que Claude la signale proche.')}</p>`
+    : l.stale ? `<p class="lim-note warn">${x.ico('warning')} ${t('Chiffres peut-être anciens : la dernière lecture a échoué.')}</p>` : '';
+  return rows + extra + note;
 }
 function paintLimits() {
   const box = $('.st-limits-b');
@@ -299,7 +374,7 @@ function paintLimits() {
   const orgs = x.state.orgs.filter(o => scopeOrgs().includes(o.id));
   box.innerHTML = orgs.map(o => {
     const l = limits.get(o.id);
-    const head = `<div class="lim-org">${x.miniTile(o, 'width:22px;height:22px;font-size:12px;border-radius:7px')}<b>${x.esc(o.name)}</b><small>${o.auth === 'api' ? t('Clé API') : (l?.plan ? t('Forfait {plan}', { plan: x.esc(l.plan[0].toUpperCase() + l.plan.slice(1)) }) : t('Compte Claude'))}</small></div>`;
+    const head = limitHead(o, l);
     let body = '';
     if (o.auth === 'api') {
       const month = spendMonth(o.id);
@@ -310,18 +385,7 @@ function paintLimits() {
       } else {
         body = `<div class="lim"><span class="lim-l">${t('Ce mois')}</span><span class="lim-v solo">${x.money(month)}</span></div><p class="lim-note">${t("Une clé API n'a pas de limite de forfait : elle paie chaque token.")}</p><button type="button" class="linkish" data-budget="${o.id}">${x.ico('wallet')}${t('Fixer un budget mensuel')}</button>`;
       }
-    } else if (!l) body = `<p class="lim-note">${x.ico('circle-notch')} ${t('Lecture des limites…')}</p>`;
-    else if (!l.available) {
-      // A setup token (CLAUDE_CODE_OAUTH_TOKEN) can run sessions but cannot read the plan limits.
-      // Claude still reports a limit that comes near during a turn: show that one.
-      const lv = l.live?.pct != null ? `<div class="lim"><span class="lim-l">${x.esc(LIVE_NAMES[l.live.type] || t('Limite en cours'))}</span>${bar(l.live.pct)}<span class="lim-v">${pctTxt(l.live.pct)}</span>${l.live.resetsAt ? `<span class="lim-r">${t('Remise à zéro {when}', { when: until(new Date(l.live.resetsAt * (l.live.resetsAt < 1e12 ? 1000 : 1)).toISOString()) })}</span>` : ''}</div>` : '';
-      body = lv + `<p class="lim-note">${l.error ? t("Limites illisibles pour l'instant. Vérifiez la connexion dans les réglages.") : t('Ce jeton ne donne pas accès aux limites du forfait. Le deck affiche une limite dès que Claude la signale proche.')}</p>`;
-    }
-    else {
-      body = (l.limits || []).map(li => `<div class="lim"><span class="lim-l">${x.esc(t(li.label, { model: li.model }))}</span>${bar(li.pct)}<span class="lim-v">${pctTxt(li.pct)}</span>${li.resetsAt ? `<span class="lim-r">${t('Remise à zéro {when}', { when: until(li.resetsAt) })}</span>` : ''}</div>`).join('')
-        + (l.extra ? `<div class="lim"><span class="lim-l">${t('Crédits en plus')}</span>${bar(l.extra.limit ? l.extra.used / l.extra.limit * 100 : 0)}<span class="lim-v">${l.extra.used ?? 0} / ${l.extra.limit ?? '∞'} ${x.esc(l.extra.currency)}</span></div>` : '')
-        + (l.live?.status === 'rejected' ? `<p class="lim-note warn">${x.ico('warning')} ${t('Limite atteinte pendant le dernier tour.')}</p>` : '');
-    }
+    } else body = limitRows(l);
     return `<div class="lim-block">${head}${body}</div>`;
   }).join('');
   for (const b of box.querySelectorAll('[data-budget]')) b.onclick = () => budgetDialog(x.org(b.dataset.budget));
@@ -351,18 +415,22 @@ function paintChart() {
   if (!box) return;
   const orgs = scopeOrgs();
   let cols = [];
+  const now = Date.now();
+  chartHour = hourKey(now);
   if (range === '24h') {
-    const now = new Date();
+    const seen = new Set();
     for (let i = 23; i >= 0; i--) {
-      const d = new Date(now.getTime() - i * 3600e3);
-      const k = d.toISOString().slice(0, 13);
+      const k = hourKey(now - i * 3600e3), hr = +k.slice(11);
+      if (seen.has(k)) continue;   // the hour the clocks go back comes twice: one column
+      seen.add(k);
       const v = orgs.reduce((a, id) => a + (stats.ledger[id]?.h?.[k] || 0), 0);
-      cols.push({ v, label: hourTxt(d.getHours()), tip: `${hourTxt(d.getHours(), false)} : ${x.money(v)}`, tick: (23 - i) % 6 === 0 });
+      cols.push({ v, label: hourTxt(hr), tip: `${hourTxt(hr, false)} : ${x.money(v)}`, tick: (23 - i) % 6 === 0 });
     }
   } else {
+    const today = dayKey(now);
     for (let i = 29; i >= 0; i--) {
-      const d = new Date(Date.now() - i * 864e5);
-      const k = d.toISOString().slice(0, 10);
+      const k = dayBack(today, i);
+      const d = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10));   // the same calendar day, for its name
       const fam = {}; let v = 0;
       for (const id of orgs) { const day = stats.ledger[id]?.d?.[k]; if (!day) continue; v += day.cost; for (const [f, c] of Object.entries(day.fam || {})) fam[f] = (fam[f] || 0) + c; }
       cols.push({ v, fam, label: d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }), tip: `${d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })} : ${x.money(v)}`, tick: [1, 8, 15, 22].includes(29 - i) });
@@ -371,14 +439,19 @@ function paintChart() {
   const max = Math.max(...cols.map(c => c.v), 1e-9);
   const total = cols.reduce((a, c) => a + c.v, 0);
   const fams = range === '30d' ? [...new Set(cols.flatMap(c => Object.keys(c.fam || {})))] : [];
-  box.innerHTML = `<div class="ch-total"><b>${x.money(total)}</b><span>${range === '24h' ? t('sur 24 heures') : t('sur 30 jours')}</span></div>
-    <div class="ch-bars" role="img" aria-label="${range === '24h' ? t('Dépenses par heure') : t('Dépenses par jour')}">${cols.map(c => {
+  const plan = anyPlan(), cur = x.currency();
+  // The history holds the sessions deleted since, and it is converted at the rate of today.
+  const notes = [t('Sessions supprimées comprises.')];
+  if (cur !== 'USD' && stats.rates?.date && stats.rates.rates?.[cur]) notes.push(t('Converti au taux de la BCE du {date}.', { date: new Date(stats.rates.date + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) }));
+  box.innerHTML = `<div class="ch-total"><b>${x.money(total)}</b><span>${range === '24h' ? t('sur 24 heures') : t('sur 30 jours')}${allPlan() ? sep() + t('en équivalent API') : ''}</span></div>
+    <div class="ch-bars" role="img" aria-label="${plan ? (range === '24h' ? t('Consommation par heure') : t('Consommation par jour')) : (range === '24h' ? t('Dépenses par heure') : t('Dépenses par jour'))}">${cols.map(c => {
       const hgt = c.v ? Math.max(3, c.v / max * 100) : 0;
       const segs = c.fam && c.v ? Object.entries(c.fam).sort((a, b) => b[1] - a[1]).map(([f, v]) => `<i style="flex:${v};background:${FAM_COLORS[f] || FAM_COLORS.autre}"></i>`).join('') : '<i></i>';
       return `<span class="col" data-tip="${x.esc(c.tip)}"><span class="b" style="height:${hgt}%">${segs}</span></span>`;
     }).join('')}</div>
     <div class="ch-axis" aria-hidden="true">${cols.map(c => `<span>${c.tick ? x.esc(c.label) : ''}</span>`).join('')}</div>
-    ${fams.length ? `<div class="ch-legend">${fams.map(f => `<span><i style="background:${FAM_COLORS[f] || FAM_COLORS.autre}"></i>${FAM_NAMES[f] || f}</span>`).join('')}</div>` : ''}`;
+    ${fams.length ? `<div class="ch-legend">${fams.map(f => `<span><i style="background:${FAM_COLORS[f] || FAM_COLORS.autre}"></i>${FAM_NAMES[f] || f}</span>`).join('')}</div>` : ''}
+    <p class="ch-note">${x.esc(notes.join(' '))}</p>`;
 }
 
 function paintAdvice() {
@@ -422,7 +495,10 @@ function paintDetail() {
   const files = Object.entries(st.files || {}).sort((a, b) => (b[1].edits - a[1].edits) || (b[1].at || 0) - (a[1].at || 0));
   const edited = files.filter(([, f]) => f.edits), read = files.filter(([, f]) => !f.edits && f.reads);
   const active = (st.turns || []).reduce((a, t) => a + (t.ms || 0), 0);
-  const tk = st.tokens || {};
+  // The four kinds with the running turn (`sum.tok`), so the line under the figure adds up to it.
+  const tk = sm.tok || st.tokens || {};
+  const plan = x.planOrg(s.orgId);
+  const tokCell = v => `<small data-tip="${x.esc(tokLine(v))}">${x.fmtTok(tokIo(v))}</small>`;
   const advice = adviceFor(s, st);
   const agentName = a => a.kind === 'main' ? t('Agent principal') : (AGENT_NAMES[a.type] || a.type);
   const modelOf = m => m ? x.modelLabel(s.orgId, m) : '—';
@@ -434,10 +510,10 @@ function paintDetail() {
       <button class="btn sm ghost" data-a="open">${x.ico('arrow-square-out')} ${t('Ouvrir')}</button>
     </header>
     <div class="dt-kpis">
-      <div><span class="k">${t('Coût')}</span><b>${x.money(sm.cost || 0)}</b>${sm.estimated ? `<small>${t('dont une part estimée')}</small>` : st.overhead ? `<small>${t('+ {amount} de compte rendu', { amount: x.money(st.overhead) })}</small>` : ''}</div>
+      <div${plan ? ` data-tip="${x.esc(x.planTip())}"` : ''}><span class="k">${plan ? t('Équivalent API') : t('Coût')}</span><b>${sm.estimated ? '≈ ' : ''}${x.money(sm.cost || 0)}</b>${sm.estimated ? `<small>${t('dont une part estimée')}</small>` : st.overhead ? `<small>${t('+ {amount} de compte rendu', { amount: x.money(st.overhead) })}</small>` : ''}</div>
       <div><span class="k">${t('Célérité')}</span><b class="sp ${lv.key}">${dial(speed)}${speed >= 0.005 ? `${x.money(speed)}/h` : lv.label}</b></div>
       <div><span class="k">${t('Contexte')}</span><b>${sm.context ? `${ctxRing(sm.context.pct, 18)}${pctTxt(sm.context.pct)}` : '—'}</b>${sm.context ? `<small>${t('{used} sur {total}', { used: x.fmtTok(sm.context.used), total: x.fmtTok(sm.context.max) })}</small>` : ''}</div>
-      <div><span class="k">${t('Tokens')}</span><b>${x.fmtTok(sm.tokens || 0)}</b><small>${t('{out} écrits, {cached} relus du cache', { out: x.fmtTok(tk.output || 0), cached: x.fmtTok(tk.cacheRead || 0) })}</small></div>
+      <div><span class="k">${t('Tokens')}</span><b>${x.fmtTok(tokIo(tk))}</b><small>${x.esc(tokLine(tk))}</small></div>
       <div><span class="k">${t('Temps de travail')}</span><b>${active ? dur(active) : '—'}</b><small>${plural((st.turns || []).length, t('{n} tour', { n: (st.turns || []).length }), t('{n} tours', { n: (st.turns || []).length }))}</small></div>
       <div><span class="k">${t('Réglages')}</span><b class="sm">${x.esc(x.modelName(s.orgId, s.model || ''))}</b><small>${x.esc(t('Effort {level}', { level: x.effortLabel(s.effort) }))}${s.ultracode ? ', Ultracode' : ''}</small></div>
     </div>
@@ -448,17 +524,17 @@ function paintDetail() {
         <span class="ag-n"><b>${x.esc(agentName(a))}</b><small>${x.esc(a.description || (a.kind === 'main' ? t('Conversation de la session') : ''))}</small></span>
         <span class="ag-m">${x.esc(modelOf(a.model))}<small>${a.kind === 'main' ? t('effort {level}', { level: x.esc(x.effortLabel(s.effort)) }) : a.effort ? t('effort {level}', { level: x.esc(x.effortLabel(a.effort)) }) : (a.requestedModel ? t('demandé : {model}', { model: x.esc(a.requestedModel) }) : t('réglages de la session'))}</small></span>
         <span class="ag-s">${x.esc(STATUS[a.status] || a.status || '')}<small>${a.toolUses ? plural(a.toolUses, t('{n} outil', { n: a.toolUses }), t('{n} outils', { n: a.toolUses })) : ''}${a.ms ? `, ${dur(a.ms)}` : ''}</small></span>
-        <span class="ag-c">${x.money(a.cost || 0)}<small>${x.fmtTok(Object.values(a.tokens || {}).reduce((p, q) => p + q, 0))}</small></span>
+        <span class="ag-c">${x.money(a.cost || 0)}${tokCell(a.tokens)}</span>
         ${a.summary ? `<p class="ag-sum">${x.esc(a.summary)}</p>` : ''}
       </div>`).join('')}</div>
     </section>
-    ${models.length ? `<section class="dt-sec"><h3>${x.ico('cpu')} ${t('Modèles')}</h3>${models.map(([m, v]) => `<div class="mdl"><span class="mdl-n"><i style="background:${FAM_COLORS[family(m)] || FAM_COLORS.autre}"></i>${x.esc(modelOf(m))}</span><span class="lbar"><i style="width:${(v.cost / mTotal * 100).toFixed(1)}%;background:${FAM_COLORS[family(m)] || FAM_COLORS.autre}"></i></span><span class="mdl-v">${x.money(v.cost)}<small>${x.fmtTok(Object.values(v.tokens || {}).reduce((p, q) => p + q, 0))}</small></span></div>`).join('')}</section>` : ''}
+    ${models.length ? `<section class="dt-sec"><h3>${x.ico('cpu')} ${t('Modèles')}</h3>${models.map(([m, v]) => `<div class="mdl"><span class="mdl-n"><i style="background:${FAM_COLORS[family(m)] || FAM_COLORS.autre}"></i>${x.esc(modelOf(m))}</span><span class="lbar"><i style="width:${(v.cost / mTotal * 100).toFixed(1)}%;background:${FAM_COLORS[family(m)] || FAM_COLORS.autre}"></i></span><span class="mdl-v">${x.money(v.cost)}${tokCell(v.tokens)}</span></div>`).join('')}</section>` : ''}
     <section class="dt-sec dt-report"><h3>${x.ico('note')} ${t('Compte rendu')}</h3>
       ${st.report ? `<div class="md">${x.md(st.report.text)}</div><p class="dt-note">${t('Rédigé {when} par Haiku, pour {cost}.', { when: ago(st.report.at), cost: x.money(st.report.cost || 0) })}</p>` : `<p class="dt-note">${t('Un résumé écrit de ce que la session a fait : objectif, travail fait, fichiers, points ouverts. Haiku le rédige en quelques secondes, pour environ un centime.')}</p>`}
       <button class="btn sm" data-a="report">${x.ico(st.report ? 'arrow-clockwise' : 'sparkle')} ${st.report ? t('Mettre à jour') : t('Rédiger le compte rendu')}</button>
     </section>
     <section class="dt-sec"><h3>${x.ico('clock-counter-clockwise')} ${t('Historique')} <small>${(st.turns || []).length}</small></h3>
-      ${(st.turns || []).length ? `<ol class="turns">${[...st.turns].reverse().slice(0, 60).map(tn => `<li class="${tn.ok ? '' : 'bad'}"><span class="tt">${new Date(tn.at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span><span class="tp">${x.esc(tn.prompt)}</span><span class="tm">${dur(tn.ms || 0)}${tn.subs ? sep() + plural(tn.subs, t('{n} agent', { n: tn.subs }), t('{n} agents', { n: tn.subs })) : ''}, ${tn.models.map(f => FAM_NAMES[f] || f).join(' + ') || '—'}</span><span class="tc">${x.money(tn.cost)}${tn.exact ? '' : `<small>${t('estimé')}</small>`}</span></li>`).join('')}</ol>` : `<p class="dt-note">${t("Aucun tour mesuré pour l'instant.")}</p>`}
+      ${(st.turns || []).length ? `<ol class="turns">${[...st.turns].reverse().slice(0, 60).map(tn => `<li class="${tn.ok ? '' : 'bad'}"><span class="tt">${new Date(tn.at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span><span class="tp">${x.esc(tn.prompt)}</span><span class="tm">${dur(tn.ms || 0)}${tn.subs ? sep() + plural(tn.subs, t('{n} agent', { n: tn.subs }), t('{n} agents', { n: tn.subs })) : ''}, ${tn.models.map(f => FAM_NAMES[f] || f).join(' + ') || '—'}</span><span class="tc">${tn.exact === false ? '≈ ' : ''}${x.money(tn.cost)}${tn.exact === false ? `<small>${t('estimé')}</small>` : ''}</span></li>`).join('')}</ol>` : `<p class="dt-note">${t("Aucun tour mesuré pour l'instant.")}</p>`}
     </section>
     <section class="dt-sec"><h3>${x.ico('folder-open')} ${t('Chemins')} <small>${plural(edited.length, t('{n} modifié', { n: edited.length }), t('{n} modifiés', { n: edited.length }))}, ${plural(read.length, t('{n} lu', { n: read.length }), t('{n} lus', { n: read.length }))}, ${plural(st.commands || 0, t('{n} commande', { n: st.commands || 0 }), t('{n} commandes', { n: st.commands || 0 }))}</small></h3>
       <p class="dt-path">${x.ico('folder-simple', 'fill')}<span class="pth"><bdi dir="ltr">${x.esc(x.shortPath(s.cwd))}</bdi></span></p>

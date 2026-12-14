@@ -1,5 +1,6 @@
 // Marcel Deck — git view of a session's project.
 // Read-only, except `checkout` (switch or create a branch). Every call runs the user's own git in the session folder.
+// `gitRepoOf` and `gitHeadOf` also serve the terminals (which working tree a running process is in).
 
 import { execFile } from 'node:child_process';
 import fsp from 'node:fs/promises';
@@ -50,17 +51,18 @@ async function baseBranch(cwd, current) {
 
 /**
  * State of the repository that holds `cwd`, or null when `cwd` is not in a repository.
- * { root, name, branch, detached, head, headFull, subject, upstream, ahead, behind,
+ * { root, common, name, branch, detached, head, headFull, subject, upstream, ahead, behind,
  *   base, aheadBase, behindBase, staged, unstaged, untracked, conflicts, changed, add, del, state }
  */
 export async function gitInfo(cwd) {
-  const top = await git(cwd, ['rev-parse', '--show-toplevel', '--git-dir']);
+  const top = await git(cwd, ['rev-parse', '--show-toplevel', '--git-dir', '--git-common-dir']);
   if (top.code) return null;
-  const [root, gitDirRaw] = top.out.trim().split('\n');
+  const [root, gitDirRaw, commonRaw] = top.out.trim().split('\n');
   const gitDir = path.resolve(cwd, gitDirRaw || '.git');
   const st = await git(cwd, ['status', '--porcelain=v2', '--branch', '-z']);
   if (st.code) return null;
-  const info = { root, name: path.basename(root), branch: '', detached: false, head: '', headFull: '', subject: '', upstream: '', ahead: 0, behind: 0,
+  // `common`: the repository this working tree belongs to (the same for every worktree of one repository).
+  const info = { root, common: path.resolve(cwd, commonRaw || gitDirRaw || '.git'), name: path.basename(root), branch: '', detached: false, head: '', headFull: '', subject: '', upstream: '', ahead: 0, behind: 0,
     base: '', aheadBase: 0, behindBase: 0, staged: 0, unstaged: 0, untracked: 0, conflicts: 0, changed: 0, add: 0, del: 0, state: '' };
   const parts = st.out.split('\0');
   for (let i = 0; i < parts.length; i++) {
@@ -99,6 +101,30 @@ export async function gitInfo(cwd) {
   else if (await has('CHERRY_PICK_HEAD')) info.state = 'cherry-pick';
   else if (await has('BISECT_LOG')) info.state = 'bisect';
   return info;
+}
+
+/**
+ * Where a git folder points now, read from its HEAD file (no git process): { branch, head, busy }.
+ * `branch` is '' on a detached HEAD (`head` is then the short sha). `busy`: a rebase or a bisect moves HEAD on its own.
+ */
+export async function gitHeadOf(gitDir) {
+  const raw = (await fsp.readFile(path.join(gitDir, 'HEAD'), 'utf8').catch(() => '')).trim();
+  const ref = /^ref: refs\/heads\/(.+)$/.exec(raw)?.[1] || '';
+  const has = f => fsp.access(path.join(gitDir, f)).then(() => true, () => false);
+  return { branch: ref, head: ref || !/^[0-9a-f]{7,}$/.test(raw) ? '' : raw.slice(0, 7), busy: await has('rebase-merge') || await has('rebase-apply') || await has('BISECT_LOG') };
+}
+
+/**
+ * The working tree that holds `cwd`, or null outside a repository: { tree, common, gitDir, branch, head }.
+ * Two folders with the same `tree` share their files. The same `common` with another `tree` is another worktree of one repository.
+ */
+export async function gitRepoOf(cwd) {
+  const r = await git(cwd, ['rev-parse', '--show-toplevel', '--git-common-dir', '--git-dir'], { timeout: 5000 });
+  const [top, common, dir] = r.code ? [] : r.out.trim().split('\n');
+  if (!top || !common || !dir) return null;
+  const real = p => fsp.realpath(path.resolve(cwd, p)).catch(() => path.resolve(cwd, p));
+  const gitDir = await real(dir), at = await gitHeadOf(gitDir);
+  return { tree: await real(top), common: await real(common), gitDir, branch: at.branch, head: at.head };
 }
 
 /** What the session list and the pane header need: a small part of gitInfo. */

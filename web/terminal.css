@@ -140,3 +140,16 @@ html[data-motion=calm] .termview.in .term-stage, html[data-motion=calm] .term-ta
 .term-path { flex: none; padding: 6px 12px; font: 11.5px var(--font-code); color: var(--faint); border-bottom: 1px solid color-mix(in oklab, var(--line) 70%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; unicode-bidi: plaintext; }
 /* The editor hides its title when narrow to keep room for its tools. This view has one tool: the title stays. */
 .termview .ed-title h1 { display: block; }
+
+/* A tab whose shell runs something (a dev server, a watcher): its dot beats. Still and grey for a program the user talks to
+   (an editor, ssh, a REPL); the warning colour when the branch of the working tree moved under the process. */
+.term-tab.run .tt-dot, .term-tab.on.run .tt-dot { background: var(--run); box-shadow: 0 0 0 3px color-mix(in oklab, var(--run) 22%, transparent), 0 0 10px var(--run); animation: tt-beat 1.4s ease-in-out infinite; }
+.term-tab.run.quiet .tt-dot, .term-tab.on.run.quiet .tt-dot { background: var(--muted); box-shadow: 0 0 0 3px color-mix(in oklab, var(--muted) 22%, transparent); animation: none; }
+.term-tab.run.moved .tt-dot, .term-tab.on.run.moved .tt-dot { background: var(--wait); box-shadow: 0 0 0 3px color-mix(in oklab, var(--wait) 22%, transparent), 0 0 10px var(--wait); }
+@keyframes tt-beat { 50% { opacity: .45; transform: scale(.78); } }
+/* The terminal button of a pane says it too, also while the terminal is closed. */
+.term-btn[data-busy] { color: var(--run); }
+.term-btn.moved[data-busy] { color: var(--wait); }
+.term-btn.moved .procs-badge { background: var(--wait); color: color-mix(in oklab, var(--wait) 15%, black); }
+@media (prefers-reduced-motion: reduce) { .term-tab.run .tt-dot { animation: none; } }
+html[data-motion=calm] .term-tab.run .tt-dot { animation: none; }

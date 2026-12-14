@@ -163,6 +163,45 @@ function plug(base, dock) {
 
 const nameOf = (base, n) => prefs(base).names?.[n] || t('Terminal {n}', { n });
 
+// What runs in a shell now (a dev server, a watcher…), as the server found it: `x.state.procs`, kept by app.js.
+const jobsOf = id => x.state.procs?.find(tm => tm.id === id)?.jobs || [];
+const jobLine = j => `${j.cmd.length > 70 ? j.cmd.slice(0, 69) + '…' : j.cmd} (${t('Lancé il y a {time}', { time: x.procDur(j.since) })})`;
+/** The mark of a tab that has a job: a beating dot; still and grey for a program the user talks to; the warning colour when the branch moved under it. */
+function markTab(tab, base, n) {
+  const jobs = jobsOf(tid(base, n)), sel = $('.tt-name', tab), name = nameOf(base, n);
+  tab.classList.toggle('run', jobs.length > 0);
+  tab.classList.toggle('quiet', jobs.length > 0 && jobs.every(j => j.interactive && !j.ports.length));
+  tab.classList.toggle('moved', jobs.some(j => j.moved));
+  if (sel) sel.dataset.tip = jobs.length ? `${name} · ${jobs.slice(0, 2).map(jobLine).join(' · ')}${jobs.length > 2 ? ' …' : ''}` : name;
+}
+/** The processes changed: the tabs on screen and the terminal button of each pane say it. */
+export function paintTermProcs() {
+  for (const tab of document.querySelectorAll('.term-card .term-tab[data-n]')) {
+    const dock = tab.closest('.term-dock, .termview'), base = dock?.closest('.pane')?.dataset.sid || (dock?.id === 'termView' ? fview?.id : null);
+    if (base) markTab(tab, base, +tab.dataset.n);
+  }
+  for (const btn of document.querySelectorAll('.pane[data-sid] .term-btn')) markButton(btn, btn.closest('.pane').dataset.sid);
+}
+/** The terminal button of a pane: how many processes run in the terminals of the session. Seen also when the terminal is closed. */
+function markButton(btn, sid) {
+  const jobs = (x.state.procs || []).filter(tm => tm.owner?.sessionId === sid).flatMap(tm => tm.jobs), n = jobs.length;
+  let badge = $('.badge', btn);
+  if (n && !badge) { badge = x.h('<span class="badge procs-badge" aria-hidden="true"></span>'); btn.append(badge); }
+  if (badge) { if (n) badge.textContent = n; else badge.remove(); }
+  btn.toggleAttribute('data-busy', n > 0);
+  btn.classList.toggle('moved', jobs.some(j => j.moved));
+  const label = n > 1 ? t('{n} processus en cours', { n }) : n ? t('1 processus en cours') : '';
+  btn.setAttribute('aria-label', n ? `${t('Terminal')} · ${label}` : t('Terminal'));
+  btn.dataset.tip = n ? `${t('Terminal de la session')} · ${jobs.slice(0, 2).map(jobLine).join(' · ')}${n > 2 ? ' …' : ''}` : t('Terminal de la session');
+}
+/** Puts a tab of a terminal on show (the tab of a process). A tab this page does not list yet, opened by Claude or another window, is added. */
+export function showTerminalTab(base, n) {
+  const list = tabsOf(base);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_TABS) return;
+  setPrefs(base, list.includes(n) ? { tab: n } : { tabs: [...list, n].sort((a, b) => a - b), tab: n });
+  replug(base, { focus: true });
+}
+
 /** The tabs of a dock: a name, a pencil that renames the tab on show, a cross that closes the tab and stops its shell. */
 function paintTabs(base, dock) {
   const box = $('.term-tabs', dock);
@@ -174,7 +213,7 @@ function paintTabs(base, dock) {
   box.querySelectorAll('.term-tab').forEach((tab, i) => {
     const n = +tab.dataset.n, name = nameOf(base, n), sel = $('.tt-name', tab);
     $('span', sel).textContent = name;
-    sel.dataset.tip = name;
+    markTab(tab, base, n);
     sel.onclick = () => selectTab(base, n);
     sel.ondblclick = () => renameTab(base, n, dock);
     sel.onkeydown = e => {
@@ -187,7 +226,7 @@ function paintTabs(base, dock) {
     const ren = $('[data-a=rename]', tab), close = $('[data-a=close]', tab);
     if (ren) { const l = t('Renommer « {name} »', { name }); ren.setAttribute('aria-label', l); ren.dataset.tip = t('Renommer'); ren.onclick = () => renameTab(base, n, dock); }
     const l = t('Fermer « {name} »', { name });
-    close.setAttribute('aria-label', l); close.dataset.tip = t("Fermer ce terminal : son shell s'arrête"); close.onclick = () => dropTab(base, n, { kill: true });
+    close.setAttribute('aria-label', l); close.dataset.tip = t("Fermer ce terminal : son shell s'arrête"); close.onclick = () => closeTab(base, n);
   });
   const add = $('[data-a=new]', box);
   if (add) { add.setAttribute('aria-label', t('Nouveau terminal')); add.dataset.tip = t('Nouveau terminal'); add.onclick = () => addTab(base); }
@@ -244,6 +283,16 @@ function addTab(base) {
   fresh = n;
   replug(base, { focus: true });
   fresh = 0;
+}
+/** The cross of a tab. A tab that has a running process asks first: closing it stops the process. */
+async function closeTab(base, n) {
+  const jobs = jobsOf(tid(base, n));
+  if (jobs.length) {
+    const cmds = jobs.slice(0, 3).map(j => j.cmd.length > 70 ? j.cmd.slice(0, 69) + '…' : j.cmd).join(' · ') + (jobs.length > 3 ? ' …' : '');
+    const text = jobs.length > 1 ? t('Ce terminal a {n} processus en cours : {cmds}. Le fermer les arrête.', { n: jobs.length, cmds }) : t("Ce terminal a un processus en cours : {cmd}. Le fermer l'arrête.", { cmd: cmds });
+    if (!(await x.confirmBox({ title: t('Fermer « {name} » ?', { name: nameOf(base, n) }), text, ok: t('Fermer et arrêter'), danger: true, icon: 'terminal-window' }))) return;
+  }
+  dropTab(base, n, { kill: true });
 }
 /** Removes a tab. `kill` also stops its shell on the server (the user closed it here); without it the server already did. */
 function dropTab(base, n, { kill = false } = {}) {
@@ -394,6 +443,7 @@ export function mountTerminal(pane, s) {
   btn.onclick = () => setTerminal(sid, !prefs(sid).open, { focus: true });
   const head = $('.pane-head', pane), mode = $('.pane-head > .dd', pane);
   if (mode) mode.before(btn); else head.append(btn);
+  markButton(btn, sid);
 
   const dock = x.h(`<section class="term-dock" role="region" hidden>
     <div class="term-grip" role="separator" aria-orientation="horizontal" tabindex="0"><i></i></div>
