@@ -5,6 +5,9 @@ A [Tauri 3](https://tauri.app) app (alpha) with the Chromium runtime (CEF), for 
 The Rust side launches, shows and stops. On macOS it also holds the pages of the built-in browser (`src/browser.rs`).
 
 - **Browser profiles** (macOS). Each organisation has its own Chromium profile, `chromium/Org-<id>` in the data folder (`chromium-dev` for a debug build), made the first time one of its pages opens. The tabs of a session use the profile of its organisation. The app window itself uses `Default`. A command handler opens the pages of the Chrome menu (history, settings, extensions…) as tabs and hides Chromium profiles, sign-in to Chromium and sync. The server sends the list of organisations at start and after a deletion: the profiles of the others are deleted, or listed in `chromium/marcel-trash` and deleted at the next start when they are open. A debug build encrypts cookies with Chromium's fixed key instead of the keychain, so macOS asks no keychain password at each new build.
+- **Extensions** (macOS). The helper extension (`browser-bridge/` in the data folder) turns each page that Chromium opens in a window of its own into a tab of the app. A tab that another extension creates with `chrome.tabs.create` is closed and opened again as a tab of the app, under another tab id: an extension that follows its own tab (`chrome.tabs.onUpdated` on that id, to read a sign-in redirect) does not see it. The helper extension also sends the list of the extensions that are on, so the side panel follows an addition, a removal or a change at once.
+- **Relaunch** (macOS). The "Relaunch" buttons of `chrome://flags` and `chrome://settings` ask the app to restart (after the user agrees): Chromium never restarts by itself, so the server always stops first.
+- **Lists of suggestions** (macOS). Chromium takes a choice in its lists (saved passwords, addresses, `<datalist>`) only after its UI thread was idle once, and the external message pump of tauri-runtime-cef almost never reports idle. While such a list is on screen, `src/browser.rs` lets CEF report idle every 300 ms and on each click or key ("Chromium's lists of suggestions"). Remove it when CEF reports idle with delayed work waiting (`MessagePumpExternal::DirectRunWork`).
 
 - **Start.** It reads the environment of your login shell (macOS and Linux), starts the bundled Node.js with `server.mjs` on a free local port, waits for `GET /api/health`, then loads `http://127.0.0.1:<port>` in the window.
 - **One app at a time** (`src/instance.rs`, all platforms). Before Chromium starts, the app locks `instance.lock` in the data folder and listens on a local port, written in `instance.port`. A second launch finds the file locked, asks the first one through that port to show its window, and leaves.
@@ -41,7 +44,7 @@ Environment variables the app reads:
 | Variable | Effect |
 |---|---|
 | `MARCEL_DECK_DATA_DIR` | Another data folder (tests, a second profile) |
-| `MARCEL_DECK_LANG` | Language of the tray menu and the start-up page (`fr`, `en`, `de`…); default: the system language |
+| `MARCEL_DECK_LANG` | Language of the tray menu, the start-up page and the built-in browser (`fr`, `en`, `de`…) until a language is picked in the deck; default: the system language |
 | `MARCEL_DECK_OPEN_SCHEMES` | More link types the app accepts to open, for an editor that is not in the built-in list (for example `myeditor,other`). Set it in your shell profile |
 | `WORKSPACE` | Default projects folder of a first start (default: your Documents folder) |
 
@@ -76,6 +79,7 @@ The macOS builds of the CI are signed with a Developer ID certificate and notari
 - **macOS, by hand.** `tauri.conf.json` asks for an ad-hoc signature (`"signingIdentity": "-"`). The app starts on the machine that built it. A downloaded copy is blocked on the first start: right-click the app and choose Open, or allow it in System Settings > Privacy & Security.
 - **Entitlements** (`src-tauri/entitlements.plist`). `allow-jit` and `allow-unsigned-executable-memory`: Node.js compiles JavaScript at run time. `disable-library-validation`: Node.js loads native modules that their authors signed, or that are not signed. The official Node.js binary has the same three.
 - **Windows.** No certificate: SmartScreen warns on the first start.
+- **Windows install.** The NSIS installer is per machine (`installMode: perMachine`): it asks for administrator rights and installs in `C:\Program Files\Marcel Deck`. Updates ask for them too.
 
 ## Updates
 

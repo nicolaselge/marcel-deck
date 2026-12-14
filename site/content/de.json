@@ -121,6 +121,7 @@
           { "ol": [
             "Öffne die `.exe`-Datei.",
             "Wenn SmartScreen einen blauen Bildschirm zeigt, klicke auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“.",
+            "Windows fragt, ob die App Änderungen an deinem Gerät vornehmen darf: Klicke auf „Ja“. Das Installationsprogramm braucht Administratorrechte, um Marcel Deck für alle Benutzer zu installieren.",
             "Folge dem Installationsprogramm und öffne Marcel Deck dann über das Startmenü."
           ] },
           { "p": "**Linux**" },

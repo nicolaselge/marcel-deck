@@ -5,7 +5,7 @@ import { kbd, keyText, isMac } from './keys.js';
 import { initGit, paintGit, onGit, gitEvent, openGitView, closeGitView, gitOpen, branchPicker } from './git.js';
 import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pruneTerminals, setTerminal, toggleTerminal, terminalOpen, termKey, openFolderTerminal, closeFolderTerminal, folderTerminalOpen } from './terminal.js';
 import { openInEditor } from './external.js';
-import { initBrowser, openBrowser, closeBrowser, browserOpen, onBrowserMessage, browserTheme } from './browser.js';
+import { initBrowser, openBrowser, closeBrowser, browserOpen, onBrowserMessage, browserTheme, reopenView } from './browser.js';
 import { initUpdate, check as checkUpdate, canUpdate } from './update.js';
 import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButtons, onFs, openOutside } from './editor.js';
 import { initStats, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf } from './stats.js';
@@ -2939,16 +2939,19 @@ document.addEventListener('keydown', e => {
   if (!state.ui) return;
   const mod = isMac ? e.metaKey : e.ctrlKey;
   const k = e.key.toLowerCase();
-  if (mod && k === 'k') { e.preventDefault(); palette(); }
-  else if (mod && k === 'j') { e.preventDefault(); jumpTo([...state.sessions.values()].some(s => status(s) === 'waiting') ? 'waiting' : 'unread'); }
-  else if (mod && k === 'b') { e.preventDefault(); toggleRail(); }
-  else if (e.altKey && e.code === 'KeyN') { e.preventDefault(); newSessionDialog(); }
-  else if (e.altKey && e.code === 'KeyS') { e.preventDefault(); closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); statsOpen() ? closeStats() : openStats(); }
+  // Each shortcut takes its exact keys: Cmd+Shift+B (Chrome's bookmarks bar) is not Cmd+B, Cmd+Alt+B not Alt+B.
+  const cmd = mod && !e.shiftKey && !e.altKey, alt = e.altKey && !e.metaKey && !e.ctrlKey;
+  if (cmd && k === 'k') { e.preventDefault(); palette(); }
+  else if (cmd && k === 'j') { e.preventDefault(); jumpTo([...state.sessions.values()].some(s => status(s) === 'waiting') ? 'waiting' : 'unread'); }
+  else if (cmd && k === 'b') { e.preventDefault(); toggleRail(); }
+  else if (alt && e.code === 'KeyN') { e.preventDefault(); newSessionDialog(); }
+  else if (alt && e.code === 'KeyS') { e.preventDefault(); closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); statsOpen() ? closeStats() : openStats(); }
   else if (termKey(e)) { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id) && !statsOpen() && !gitOpen() && !editorOpen() && !folderTerminalOpen()) { e.preventDefault(); toggleTerminal(id); } }
-  else if (e.altKey && e.code === 'KeyE') { const id = board().panes[orgUi().focus]; if (editorOpen()) { e.preventDefault(); requestClose(); } else if (id && state.sessions.get(id)) { e.preventDefault(); openEditor(id); } }
-  else if (e.altKey && e.code === 'KeyB' && hasBrowser()) { const id = board().panes[orgUi().focus]; e.preventDefault(); if (browserOpen()) closeBrowser(); else if (id && state.sessions.get(id)) openBrowser(id); else openBrowser(`org:${activeOrg().id}`, { title: activeOrg().name }); }
-  else if (e.altKey && e.code === 'KeyG') { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id)?.git) { e.preventDefault(); gitOpen() ? closeGitView() : openGitView(id); } }
-  else if (e.altKey && /^Digit[1-9]$/.test(e.code)) { const o = state.orgs[+e.code.slice(5) - 1]; if (o) { e.preventDefault(); switchOrg(o.id); } }
+  else if (alt && e.code === 'KeyE') { const id = board().panes[orgUi().focus]; if (editorOpen()) { e.preventDefault(); requestClose(); } else if (id && state.sessions.get(id)) { e.preventDefault(); openEditor(id); } }
+  else if (alt && e.code === 'KeyB' && hasBrowser()) { const id = board().panes[orgUi().focus]; e.preventDefault(); if (browserOpen()) closeBrowser(); else if (id && state.sessions.get(id)) openBrowser(id); else openBrowser(`org:${activeOrg().id}`, { title: activeOrg().name }); }
+  else if (mod && e.shiftKey && !e.altKey && e.code === 'KeyT' && !browserOpen() && !document.querySelector('.scrim') && reopenView()) e.preventDefault();
+  else if (alt && e.code === 'KeyG') { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id)?.git) { e.preventDefault(); gitOpen() ? closeGitView() : openGitView(id); } }
+  else if (alt && /^Digit[1-9]$/.test(e.code)) { const o = state.orgs[+e.code.slice(5) - 1]; if (o) { e.preventDefault(); switchOrg(o.id); } }
   else if (mod && /^[1-9]$/.test(e.key)) {
     const idx = +e.key - 1;
     if (idx < board().panes.length) { e.preventDefault(); focusPane(idx); $(`.pane[data-idx="${idx}"] .composer textarea`)?.focus(); }
@@ -3033,7 +3036,14 @@ async function boot() {
   await wait(Math.max(0, 1000 - (performance.now() - started)));
   adoptSessions();
   // After the first list of sessions: the app then tells which browser tabs still exist, and each finds its session.
-  initBrowser({ h, esc, ico, state, toast, saveUi, orgId: () => activeOrg()?.id, noteUsed: browserUsed, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closeFolderTerminal(); closePopover(); } });
+  // A language change reloads the page; the built-in browser takes the new language only at the next launch.
+  try {
+    if (sessionStorage.getItem('deck.lang-changed')) {
+      sessionStorage.removeItem('deck.lang-changed');
+      toast(t('Le navigateur intégré prendra cette langue au prochain lancement de Marcel Deck.'), 'info', 'translate');
+    }
+  } catch { /* storage blocked */ }
+  initBrowser({ h, esc, ico, state, toast, dialog, saveUi, menu: openMenu, orgId: () => activeOrg()?.id, noteUsed: browserUsed, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closeFolderTerminal(); closePopover(); } });
   renderOrgSwitch(); renderTop(); renderRail();
   // The browser buttons wait for the app to say it holds the browser (macOS).
   window.__MARCEL_DESKTOP__?.ready?.then(() => { if (hasBrowser()) renderRail(); });

@@ -32,7 +32,7 @@ Marcel Deck is an independent project. It is not affiliated with Anthropic. "Cla
 Systems: macOS 13 or later (Apple Silicon or Intel), Windows 10 or 11 (x64), and on Linux a distribution of the Ubuntu 24.04 generation or later (GTK 4.14, glibc 2.39), for example Ubuntu 24.04, Debian 13 or Fedora 40.
 
 1. Download the installer for your system from the [latest release](https://github.com/nicolaselge/marcel-deck/releases/latest): `.dmg` (macOS, Apple Silicon or Intel), `-setup.exe` (Windows), `.deb` or `.rpm` (Linux).
-2. Install it and open it. The macOS app is signed and notarized by Apple. The Windows installer is not signed yet: on the SmartScreen screen, click "More info", then "Run anyway".
+2. Install it and open it. The macOS app is signed and notarized by Apple. The Windows installer is not signed yet: on the SmartScreen screen, click "More info", then "Run anyway". Then allow the installer to make changes: it installs Marcel Deck for all users, with administrator rights.
 3. Connect Claude. If Claude Code is already logged in on this machine, there is nothing to do. If not, create a session, open its terminal (Alt+T), type `claude`, then `/login`. With an API key, paste it in the settings of the organisation.
 
 When you close the window, the app stays behind its tray icon and the sessions keep running. The app keeps its data in `~/.marcel-deck`. On macOS and Windows it updates itself; on Linux, install the new package over the old one. To build it from the code, see [desktop/README.md](desktop/README.md).

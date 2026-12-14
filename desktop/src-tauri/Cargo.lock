@@ -2651,6 +2651,7 @@ dependencies = [
 name = "marcel-deck"
 version = "0.0.0"
 dependencies = [
+ "block2",
  "cef",
  "libc",
  "objc2",

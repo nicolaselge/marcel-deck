@@ -121,6 +121,7 @@
           { "ol": [
             "Abra o arquivo `.exe`.",
             "Se o SmartScreen mostrar uma tela azul, clique em “Mais informações” e depois em “Executar assim mesmo”.",
+            "O Windows pergunta se o app pode fazer alterações no dispositivo: clique em “Sim”. O instalador precisa de direitos de administrador para instalar o Marcel Deck para todos os usuários.",
             "Siga o instalador e depois abra o Marcel Deck pelo menu Iniciar."
           ] },
           { "p": "**Linux**" },

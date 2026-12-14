@@ -121,6 +121,7 @@
           { "ol": [
             "Open het `.exe`-bestand.",
             "Als SmartScreen een blauw scherm toont, klik je op “Meer informatie” en dan op “Toch uitvoeren”.",
+            "Windows vraagt of de app wijzigingen mag aanbrengen op je apparaat: klik op “Ja”. Het installatieprogramma heeft beheerdersrechten nodig om Marcel Deck voor alle gebruikers te installeren.",
             "Volg het installatieprogramma en open Marcel Deck daarna via het menu Start."
           ] },
           { "p": "**Linux**" },

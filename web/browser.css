@@ -27,12 +27,22 @@
 .wv-tabs .tt-add:active { transform: scale(.92); }
 /* A page that loads: the dot of its tab beats. */
 .wv-tabs .term-tab.busy .tt-dot { background: var(--accent); animation: wv-beat 1s ease-in-out infinite; }
+/* The icon of the site takes the place of the dot, as in Chrome; the beating dot comes back while the page loads. */
+.wv-tabs .tt-icon { flex: none; width: 16px; height: 16px; border-radius: 3px; object-fit: contain; }
+.wv-tabs .term-tab.has-icon:not(.busy) .tt-dot, .wv-tabs .term-tab.busy .tt-icon { display: none; }
+/* A tab in the background whose page waits for an answer (alert, "Leave site?", a permission): a bell that rings, and an amber edge. */
+.wv-tabs .term-tab.ask { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--wait) 55%, transparent); }
+.wv-tabs .tt-ask { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 12px; font-weight: normal; color: var(--wait); background: color-mix(in oklab, var(--wait) 16%, transparent); animation: wv-ring 1.6s ease-in-out infinite; }
+@keyframes wv-ring { 0%, 60%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(14deg); } 20%, 40% { transform: rotate(-14deg); } }
+/* A tab dragged along the strip follows the pointer 1:1, above its neighbours. */
+.wv-tabs .term-tab.drag { z-index: 2; transition: none; cursor: grabbing; box-shadow: inset 0 0 0 1px var(--accent-line), 0 10px 24px -10px rgb(0 0 0 / .55); }
 @keyframes wv-beat { 50% { opacity: .35; transform: scale(.8); } }
 
 /* A note above the page (Google refused its sign-in): the native page would cover a toast. */
 .wv-note { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 8px 8px 12px; border-radius: 12px; color: var(--text); background: var(--deck2); box-shadow: inset 0 0 0 1px var(--line2); font-size: 13px; line-height: 1.4; animation: pop .25s var(--ease-out); }
 .wv-note[hidden] { display: none; }
 .wv-note > .ph { flex: none; font-size: 18px; color: var(--err); }
+.wv-note.info > .ph { color: var(--accent); }
 .wv-note span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .wv-note .ibtn { flex: none; }
 
@@ -74,6 +84,39 @@
 .wv-split:focus-visible { outline: none; }
 .wv-stage.resizing { cursor: row-resize; user-select: none; -webkit-user-select: none; }
 .wv-stage.resizing:is([data-dock=left], [data-dock=right]) { cursor: col-resize; }
+
+/* ---------- The side panel: the app's own, at the right of the page (a native window over `.wv-sroom`) ---------- */
+.wv-frame { flex-direction: row; --side-w: 360px; }
+.wv-frame > .wv-stage { min-width: 0; }
+.wv-tools .wv-sbtn .ph { transform: scaleX(-1); }
+.wv-tools .wv-sbtn[hidden] { display: none; }
+.wv-side { position: relative; flex: 0 0 var(--side-w); display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; animation: fade .2s var(--ease-out); }
+.wv-side[hidden], .wv-sgrip[hidden] { display: none; }
+/* Too narrow for the page and the panel: the panel covers the page, which hides under it. */
+.wv-frame.side-over .wv-side { position: absolute; inset: 0; z-index: 2; background: var(--bg); }
+.wv-frame.side-over .wv-sgrip { display: none; }
+.wv-shead { display: flex; align-items: center; gap: 4px; min-width: 0; }
+/* The choices: one round tab each, the chosen one with its name. */
+.wv-spick { display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; padding: 3px; overflow-x: auto; scrollbar-width: none; border-radius: 11px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); }
+.wv-spick::-webkit-scrollbar { display: none; }
+.wv-stab { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 100%; height: 28px; padding: 0 7px; border-radius: 8px; font-size: 12.5px; color: var(--muted); transition: color .15s, background .15s, box-shadow .2s, transform .15s; }
+.wv-stab .ph { flex: none; font-size: 16px; }
+.wv-stab img { flex: none; width: 16px; height: 16px; object-fit: contain; border-radius: 3px; }
+.wv-stab span { display: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wv-stab:hover { color: var(--text); background: var(--hover); }
+.wv-stab:active { transform: scale(.94); }
+.wv-stab.on { flex: 0 1 auto; padding-right: 10px; color: var(--accent); background: var(--deck2); box-shadow: inset 0 0 0 1px var(--line2), 0 4px 14px -6px var(--accent); }
+.wv-stab.on span { display: block; color: var(--text); }
+.wv-stab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
+.wv-sroom { position: relative; flex: 1 1 0; min-height: 0; border-radius: 12px; overflow: hidden; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); transition: background .25s, box-shadow .25s; }
+.wv-side:not(.wait):not(.veiled) .wv-sroom { background: transparent; box-shadow: none; }
+.wv-side.wait .wv-wait { display: grid; }
+/* The grip between the page and the panel. */
+.wv-sgrip { position: relative; flex: 0 0 var(--grip, 10px); cursor: col-resize; touch-action: none; }
+.wv-sgrip::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 36px; border-radius: 4px; background: var(--line2); transform: translate(-50%, -50%); transition: background .15s, box-shadow .15s, height .2s var(--ease-out); }
+.wv-sgrip:hover::after, .wv-sgrip:focus-visible::after, .wv-frame.resizing .wv-sgrip::after { height: 56px; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.wv-sgrip:focus-visible { outline: none; }
+.wv-frame.resizing { cursor: col-resize; user-select: none; -webkit-user-select: none; }
 
 /* ---------- The empty tab ---------- */
 .wv-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; color: var(--muted); overflow: auto;
@@ -122,7 +165,7 @@
 @media (pointer: coarse) { .webview .wv-tabs .tt-add { width: 44px; height: 44px; } }
 @media (max-width: 760px) {
   .webview { padding: 8px; gap: 8px; }
-  .wv-room, .wv-console { border-radius: 10px; }
+  .wv-room, .wv-console, .wv-sroom { border-radius: 10px; }
   .wv-empty { padding: 16px; gap: 14px; }
   .wv-empty h2 { font-size: 19px; }
   .wv-orbit { width: 88px; height: 88px; }
@@ -145,13 +188,24 @@
   .wv-dock button { width: 40px; height: 40px; }
   .wv-go .btn { height: 44px; }
   .wv-chip { height: 44px; }
-  .wv-stage { --grip: 16px; }
+  .wv-stage, .wv-frame { --grip: 16px; }
+  .wv-stab { height: 40px; padding: 0 12px; }
+}
+/* A narrow touch screen: the dock and the buttons for a finger are wider than the bar. The dock goes under the
+   buttons, at the right, and the close button stays in the first row. */
+@media (max-width: 400px) and (pointer: coarse) {
+  .wv-tools { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; min-width: 0; row-gap: 6px; }
+  .wv-dock { order: 1; margin-right: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .webview, .wv-dock, .wv-console, .wv-empty > *, .wv-chip { animation: none; }
+  .webview, .wv-dock, .wv-console, .wv-side, .wv-empty > *, .wv-chip { animation: none; }
   .wv-orbit *, .wv-orbit .ph-duotone { animation: none; }
   .wv-load::before { animation: none; width: 100%; opacity: .6; }
-  .wv-tabs .term-tab.busy .tt-dot, .wv-wait i { animation: none; }
+  .wv-tabs .term-tab.busy .tt-dot, .wv-tabs .tt-ask, .wv-wait i { animation: none; }
   .wv-go { transition: box-shadow .2s; }
   .wv-go:focus-within { transform: none; }
 }
+
+/* A question of a page (alert, confirm, prompt, "Leave site?"): its text keeps its lines and long words wrap. */
+.wv-question .wv-qtext { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50dvh; overflow: auto; }
+.wv-question h2 { overflow-wrap: anywhere; }

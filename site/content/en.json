@@ -121,6 +121,7 @@
           { "ol": [
             "Open the `.exe` file.",
             "If SmartScreen shows a blue screen, click “More info”, then “Run anyway”.",
+            "Windows asks whether the app can make changes to your device: click “Yes”. The installer needs administrator rights to install Marcel Deck for all users.",
             "Follow the installer, then open Marcel Deck from the Start menu."
           ] },
           { "p": "**Linux**" },

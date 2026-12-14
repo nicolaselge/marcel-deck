@@ -11,6 +11,7 @@ fn main() {
             "app_quit",
             // The deck interface (http://127.0.0.1:<port>), see web/desktop.js.
             "desktop_hello",
+            "desktop_lang",
             "desktop_notify",
             "desktop_open",
             "desktop_pick_folder",
@@ -24,6 +25,13 @@ fn main() {
             "desktop_browser_devtools",
             "desktop_browser_tabs",
             "desktop_browser_theme",
+            "desktop_browser_side",
+            "desktop_browser_side_panels",
+            "desktop_browser_reopen",
+            "desktop_browser_remember",
+            "desktop_browser_held",
+            "desktop_browser_bar",
+            "desktop_browser_answer",
         ]),
     ))
     .expect("failed to run tauri-build");

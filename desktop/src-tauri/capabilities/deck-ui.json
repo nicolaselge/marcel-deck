@@ -9,6 +9,7 @@
   },
   "permissions": [
     "allow-desktop-hello",
+    "allow-desktop-lang",
     "allow-desktop-notify",
     "allow-desktop-open",
     "allow-desktop-pick-folder",
@@ -20,6 +21,13 @@
     "allow-desktop-browser-close",
     "allow-desktop-browser-devtools",
     "allow-desktop-browser-tabs",
-    "allow-desktop-browser-theme"
+    "allow-desktop-browser-theme",
+    "allow-desktop-browser-side",
+    "allow-desktop-browser-side-panels",
+    "allow-desktop-browser-reopen",
+    "allow-desktop-browser-remember",
+    "allow-desktop-browser-held",
+    "allow-desktop-browser-bar",
+    "allow-desktop-browser-answer"
   ]
 }

@@ -34,7 +34,7 @@
       "signingIdentity": "-"
     },
     "windows": {
-      "nsis": { "installMode": "currentUser" }
+      "nsis": { "installMode": "perMachine" }
     }
   }
 }

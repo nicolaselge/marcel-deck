@@ -16,15 +16,26 @@ export const LANGS = [
 ];
 
 const KEY = 'deck.lang';
-function detect() {
+// The desktop app keeps the choice itself: the page storage is lost at each launch (desktop.js).
+const desktop = window.__MARCEL_DESKTOP__;
+async function detect() {
   let v = null;
   try { v = localStorage.getItem(KEY); } catch { /* storage blocked */ }
+  if (desktop) {
+    await desktop.ready;
+    if (LANGS.some(l => l.id === desktop.lang)) {
+      if (v !== desktop.lang) try { localStorage.setItem(KEY, desktop.lang); } catch { /* storage blocked */ }
+      return desktop.lang;
+    }
+    // A choice saved before the app kept it: the app keeps it from now on.
+    if (LANGS.some(l => l.id === v)) desktop.setLang(v);
+  }
   if (LANGS.some(l => l.id === v)) return v;
   const nav = String(navigator.language || '').toLowerCase().slice(0, 2);
   return LANGS.some(l => l.id === nav) ? nav : 'en';
 }
 
-const current = detect();
+const current = await detect();
 document.documentElement.lang = LANGS.find(l => l.id === current).locale.replace(/-(FR|US|ES|DE|IT|NL|JP|KR)$/, '');
 
 // The texts of the current language. English fills a text that a language does not have yet.
@@ -49,9 +60,14 @@ export const pct = n => current === 'fr' || current === 'de' ? `${n}\u00A0%` : `
 export const sep = () => current === 'zh' ? '，' : current === 'ja' ? '、' : ', ';
 
 /** Stores the language, then reloads to apply it. */
-export function setLang(id) {
+export async function setLang(id) {
   if (!LANGS.some(l => l.id === id)) return;
   try { localStorage.setItem(KEY, id); } catch { /* storage blocked */ }
+  if (desktop) {
+    await desktop.setLang(id);
+    // The built-in browser takes it at the next launch: app.js says so after the reload.
+    if (desktop.browser) try { sessionStorage.setItem('deck.lang-changed', '1'); } catch { /* storage blocked */ }
+  }
   location.reload();
 }
 

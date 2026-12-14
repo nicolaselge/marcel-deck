@@ -40,7 +40,9 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Securit
 [target.'cfg(target_os = "macos")'.dependencies]
 cef = "=154.5.0"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSGeometry"] }
+objc2-foundation = { version = "0.3", features = ["NSGeometry", "NSRange"] }
+# The handler of the keys of the app (browser.rs, `watch_keys`): an Objective-C block.
+block2 = "0.6"
 
 [features]
 updater = ["dep:tauri-plugin-updater"]

@@ -211,6 +211,19 @@ jobs:
               echo "Added an empty $name.$ext to $dir"
             fi
           done
+          # The bundler of Tauri 3.0.0-alpha.6 puts only en-US.pak in the Windows installer: Chromium's menus and
+          # dialogs (--lang, see src/lib.rs) need the pak of each language of the deck too.
+          if [ "$RUNNER_OS" = Windows ]; then
+            mkdir -p src-tauri/resources/cef-locales
+            # A missing language stays in English (src/lib.rs falls back to en-US): the build goes on.
+            for lang in fr es de it pt-BR nl ja zh-CN ko; do
+              if [ -f "$dir/locales/$lang.pak" ]; then cp "$dir/locales/$lang.pak" src-tauri/resources/cef-locales/; else echo "::warning::No $lang.pak in $dir/locales"; fi
+            done
+            if [ -n "$(ls -A src-tauri/resources/cef-locales)" ]; then
+              echo '{ "bundle": { "resources": { "resources/cef-locales/": "locales/" } } }' > src-tauri/tauri.locales.conf.json
+              echo "LOCALE_ARGS=--config src-tauri/tauri.locales.conf.json" >> "$GITHUB_ENV"
+            fi
+          fi
 
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5   # v0
         if: env.WANTED == 'true'
@@ -228,7 +241,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: desktop
-          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ env.UPDATER_ARGS }}
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ env.UPDATER_ARGS }} ${{ env.LOCALE_ARGS }}
           # On a tag: that tag. By hand: no tag, so the action builds and uploads nothing (a test of the build).
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: Marcel Deck __VERSION__

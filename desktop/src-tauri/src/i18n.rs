@@ -1,6 +1,9 @@
 //! Texts shown by the native side (tray menu, start-up page, dialogs), in the 10 languages of the app.
-//! The language follows the system locale; English is the fallback.
+//! The language is the one the user picked in the deck (saved in `browser-lang`), else the system's;
+//! English is the fallback.
 //! The deck interface itself has its own translations in web/lang/.
+
+use std::path::Path;
 
 use serde::Serialize;
 
@@ -31,6 +34,12 @@ pub struct Strings {
     pub update_ask: &'static str,
     pub update_none: &'static str,
     pub update_failed: &'static str,
+    /// Chromium asks to restart (the "Relaunch" button of chrome://flags or chrome://settings).
+    pub relaunch_ask: &'static str,
+    pub relaunch: &'static str,
+    pub cancel: &'static str,
+    /// The description of the helper extension, shown in chrome://extensions.
+    pub bridge_description: &'static str,
 }
 
 const EN: Strings = Strings {
@@ -57,6 +66,10 @@ const EN: Strings = Strings {
     update_ask: "Version {version} is available. Install it now? Marcel Deck will restart and the running sessions will stop.",
     update_none: "Marcel Deck is up to date.",
     update_failed: "The update check failed.",
+    relaunch_ask: "Chromium needs a restart to apply this change. Restart Marcel Deck now? The running sessions will stop.",
+    relaunch: "Restart",
+    cancel: "Cancel",
+    bridge_description: "Opens the pages that ask for a window of their own as tabs of Marcel Deck, and gives it the bookmarks.",
 };
 
 const FR: Strings = Strings {
@@ -83,6 +96,10 @@ const FR: Strings = Strings {
     update_ask: "La version {version} est disponible. L'installer maintenant ? Marcel Deck va redémarrer et les sessions en cours s'arrêteront.",
     update_none: "Marcel Deck est à jour.",
     update_failed: "La recherche de mise à jour a échoué.",
+    relaunch_ask: "Chromium doit redémarrer pour appliquer ce changement. Redémarrer Marcel Deck maintenant ? Les sessions en cours s'arrêteront.",
+    relaunch: "Redémarrer",
+    cancel: "Annuler",
+    bridge_description: "Ouvre en onglets de Marcel Deck les pages qui demandent une fenêtre à elles, et lui donne les favoris.",
 };
 
 const ES: Strings = Strings {
@@ -109,6 +126,10 @@ const ES: Strings = Strings {
     update_ask: "La versión {version} está disponible. ¿Instalarla ahora? Marcel Deck se reiniciará y las sesiones en curso se detendrán.",
     update_none: "Marcel Deck está actualizado.",
     update_failed: "No se pudo buscar actualizaciones.",
+    relaunch_ask: "Chromium debe reiniciarse para aplicar este cambio. ¿Reiniciar Marcel Deck ahora? Las sesiones en curso se detendrán.",
+    relaunch: "Reiniciar",
+    cancel: "Cancelar",
+    bridge_description: "Abre como pestañas de Marcel Deck las páginas que piden una ventana propia, y le da los marcadores.",
 };
 
 const DE: Strings = Strings {
@@ -135,6 +156,10 @@ const DE: Strings = Strings {
     update_ask: "Version {version} ist verfügbar. Jetzt installieren? Marcel Deck startet neu und die laufenden Sitzungen werden beendet.",
     update_none: "Marcel Deck ist aktuell.",
     update_failed: "Die Suche nach Updates ist fehlgeschlagen.",
+    relaunch_ask: "Chromium muss neu starten, um diese Änderung anzuwenden. Marcel Deck jetzt neu starten? Die laufenden Sitzungen werden beendet.",
+    relaunch: "Neu starten",
+    cancel: "Abbrechen",
+    bridge_description: "Öffnet Seiten, die ein eigenes Fenster verlangen, als Tabs von Marcel Deck und gibt ihm die Lesezeichen.",
 };
 
 const IT: Strings = Strings {
@@ -161,6 +186,10 @@ const IT: Strings = Strings {
     update_ask: "La versione {version} è disponibile. Installarla ora? Marcel Deck si riavvierà e le sessioni in corso si fermeranno.",
     update_none: "Marcel Deck è aggiornato.",
     update_failed: "La ricerca di aggiornamenti non è riuscita.",
+    relaunch_ask: "Chromium deve riavviarsi per applicare questa modifica. Riavviare Marcel Deck ora? Le sessioni in corso si fermeranno.",
+    relaunch: "Riavvia",
+    cancel: "Annulla",
+    bridge_description: "Apre come schede di Marcel Deck le pagine che chiedono una finestra propria, e gli fornisce i segnalibri.",
 };
 
 const PT: Strings = Strings {
@@ -187,6 +216,10 @@ const PT: Strings = Strings {
     update_ask: "A versão {version} está disponível. Instalar agora? O Marcel Deck vai reiniciar e as sessões em curso vão parar.",
     update_none: "O Marcel Deck está atualizado.",
     update_failed: "A procura de atualizações falhou.",
+    relaunch_ask: "O Chromium tem de reiniciar para aplicar esta alteração. Reiniciar o Marcel Deck agora? As sessões em curso vão parar.",
+    relaunch: "Reiniciar",
+    cancel: "Cancelar",
+    bridge_description: "Abre como separadores do Marcel Deck as páginas que pedem uma janela própria, e dá-lhe os marcadores.",
 };
 
 const NL: Strings = Strings {
@@ -213,6 +246,10 @@ const NL: Strings = Strings {
     update_ask: "Versie {version} is beschikbaar. Nu installeren? Marcel Deck start opnieuw en de lopende sessies stoppen.",
     update_none: "Marcel Deck is bijgewerkt.",
     update_failed: "Het zoeken naar updates is mislukt.",
+    relaunch_ask: "Chromium moet opnieuw starten om deze wijziging toe te passen. Marcel Deck nu opnieuw starten? De lopende sessies stoppen.",
+    relaunch: "Opnieuw starten",
+    cancel: "Annuleren",
+    bridge_description: "Opent pagina's die om een eigen venster vragen als tabbladen van Marcel Deck, en geeft het de bladwijzers.",
 };
 
 const JA: Strings = Strings {
@@ -239,6 +276,10 @@ const JA: Strings = Strings {
     update_ask: "バージョン {version} を利用できます。今すぐインストールしますか?Marcel Deck は再起動し、実行中のセッションは停止します。",
     update_none: "Marcel Deck は最新です。",
     update_failed: "アップデートの確認に失敗しました。",
+    relaunch_ask: "この変更を適用するには Chromium の再起動が必要です。今すぐ Marcel Deck を再起動しますか?実行中のセッションは停止します。",
+    relaunch: "再起動",
+    cancel: "キャンセル",
+    bridge_description: "専用のウィンドウを求めるページを Marcel Deck のタブとして開き、ブックマークを Marcel Deck に渡します。",
 };
 
 const ZH: Strings = Strings {
@@ -265,6 +306,10 @@ const ZH: Strings = Strings {
     update_ask: "版本 {version} 可用。现在安装吗?Marcel Deck 将重新启动,正在运行的会话将停止。",
     update_none: "Marcel Deck 已是最新版本。",
     update_failed: "检查更新失败。",
+    relaunch_ask: "需要重新启动 Chromium 才能应用此更改。现在重新启动 Marcel Deck 吗?正在运行的会话将停止。",
+    relaunch: "重新启动",
+    cancel: "取消",
+    bridge_description: "将需要独立窗口的页面作为 Marcel Deck 的标签页打开,并向其提供书签。",
 };
 
 const KO: Strings = Strings {
@@ -291,6 +336,10 @@ const KO: Strings = Strings {
     update_ask: "버전 {version}을(를) 사용할 수 있습니다. 지금 설치할까요? Marcel Deck이 다시 시작되고 실행 중인 세션은 중지됩니다.",
     update_none: "Marcel Deck이 최신 버전입니다.",
     update_failed: "업데이트 확인에 실패했습니다.",
+    relaunch_ask: "이 변경 사항을 적용하려면 Chromium을 다시 시작해야 합니다. 지금 Marcel Deck을 다시 시작할까요? 실행 중인 세션은 중지됩니다.",
+    relaunch: "다시 시작",
+    cancel: "취소",
+    bridge_description: "자체 창을 요청하는 페이지를 Marcel Deck의 탭으로 열고, 북마크를 Marcel Deck에 전달합니다.",
 };
 
 /// Texts for a locale tag such as "fr-FR" or "pt_BR". Unknown languages get English.
@@ -314,4 +363,12 @@ pub fn for_locale(tag: &str) -> &'static Strings {
 pub fn system() -> &'static Strings {
     let tag = std::env::var("MARCEL_DECK_LANG").ok().or_else(sys_locale::get_locale).unwrap_or_default();
     for_locale(&tag)
+}
+
+/// Texts for the language the user picked in the deck, saved in `file` ("fr", "en"…). Without a
+/// choice, the system language.
+pub fn for_saved(file: &Path) -> &'static Strings {
+    let id = std::fs::read_to_string(file).unwrap_or_default().trim().to_ascii_lowercase();
+    let strings = for_locale(&id);
+    if !id.is_empty() && strings.lang == id { strings } else { system() }
 }

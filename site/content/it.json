@@ -204,6 +204,7 @@
             "ol": [
               "Apri il file `.exe`.",
               "Se SmartScreen mostra una schermata blu, clicca su “Ulteriori informazioni”, poi su “Esegui comunque”.",
+              "Windows chiede se l’app può apportare modifiche al dispositivo: clicca su “Sì”. Il programma di installazione ha bisogno dei diritti di amministratore per installare Marcel Deck per tutti gli utenti.",
               "Segui il programma di installazione, poi apri Marcel Deck dal menu Start."
             ]
           },
