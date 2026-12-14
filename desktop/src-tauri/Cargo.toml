@@ -29,16 +29,28 @@ tauri-plugin-updater = { version = "3.0.0-alpha", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sys-locale = "0.3"
+# The built-in browser drives Chromium's own windows (browser.rs). The version is the one tauri-runtime-cef pins.
+cef = "=154.5.0"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+# The second line of features is for the built-in browser (the windows of Chromium, attached to the app window).
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading",
+  "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_System_Pipes", "Win32_System_IO",
+  "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm" ] }
 
-# The built-in browser drives Chromium's own windows (browser.rs). The version is the one tauri-runtime-cef pins.
+# The built-in browser on Linux: Xlib through dlopen (the crate and version of tauri-runtime-cef, no build
+# package), and the X window of the app.
+[target.'cfg(target_os = "linux")'.dependencies]
+x11-dl = "2.21"
+raw-window-handle = "0.6"
+
+# The built-in browser on macOS (browser.rs): AppKit.
 [target.'cfg(target_os = "macos")'.dependencies]
-cef = "=154.5.0"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSGeometry", "NSRange"] }
 # The handler of the keys of the app (browser.rs, `watch_keys`): an Objective-C block.

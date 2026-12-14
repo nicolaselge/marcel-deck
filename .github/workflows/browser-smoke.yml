@@ -1,0 +1,419 @@
+# The built-in browser on Windows and Linux: proof by a run, since only a Mac is at hand.
+# Step 0 (the spike, desktop/src-tauri/src/spike.rs): a debug build of the app starts with MARCEL_DECK_SPIKE=<mode>,
+# makes one Chromium window attached to the app window, and prints one "SPIKE <id> <json>" line per fact.
+# This workflow adds what only the system can say (window tree, screenshots, clicks and keys), keeps everything as
+# artifacts, and writes the SPIKE lines in the summary of the job.
+# A job fails only when the build fails or when the app printed no "SPIKE S1" line.
+# No secret, no release, no signing: it never touches desktop.yml.
+name: Browser smoke
+
+on:
+  push:
+    branches: ['browser-port/**']
+    paths:
+      - 'desktop/**'
+      - 'server/**'
+      - 'web/**'
+      - '.github/workflows/browser-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spike:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            mode: owned
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            mode: child
+          # Chromium (CEF) builds on GTK 4.14: Ubuntu 24.04 is the first runner that has it.
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            mode: reparent
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            mode: transient
+    name: Spike ${{ matrix.os }} (${{ matrix.mode }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+
+      # The first line is the build of desktop.yml; the second one is for the run (X server, window manager, probes).
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev librsvg2-dev libssl-dev patchelf
+          sudo apt-get install -y xvfb openbox dbus dbus-x11 xdotool x11-utils x11-xserver-utils wmctrl imagemagick jq
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca   # stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0   # v2
+        with:
+          workspaces: desktop/src-tauri -> target
+          # Not the cache of desktop.yml (a release build): this one is a debug build.
+          key: smoke-${{ matrix.target }}
+
+      # The Chromium runtime (CEF) builds its wrapper with CMake and Ninja.
+      - name: Install Ninja
+        shell: bash
+        run: |
+          if command -v ninja >/dev/null; then exit 0; fi
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update && sudo apt-get install -y ninja-build ;;
+            Windows) choco install ninja -y ;;
+          esac
+
+      - name: Install the Tauri CLI
+        working-directory: desktop
+        run: npm ci
+
+      # Node.js binary (checked against SHASUMS256.txt), server/ with the dependencies of the target, web/.
+      - name: Prepare the bundle content
+        working-directory: desktop
+        run: node scripts/prepare.mjs --target ${{ matrix.target }}
+
+      # A debug build, no installer: the app runs from the build folder, with Chromium's files beside it.
+      - name: Build (debug, no bundle)
+        shell: bash
+        working-directory: desktop
+        run: npm run tauri build -- --target ${{ matrix.target }} --debug --no-bundle
+
+      - name: Find the app and the Chromium download
+        shell: bash
+        run: |
+          dir="desktop/src-tauri/target/${{ matrix.target }}/debug"
+          ls -la "$dir" | head -n 80 || true
+          bin=$(find "$dir" -maxdepth 1 -type f \( -name 'marcel-deck' -o -name 'marcel-deck.exe' -o -name 'Marcel Deck' -o -name 'Marcel Deck.exe' \) -print -quit)
+          if [ -z "$bin" ]; then echo "::error::No app binary in $dir"; exit 1; fi
+          bin=$(realpath "$bin")
+          if [ "$RUNNER_OS" = Windows ]; then bin=$(cygpath -w "$bin"); root=$(cygpath -u "$LOCALAPPDATA"); else root="$HOME/.cache"; fi
+          echo "SPIKE_BIN=$bin" >> "$GITHUB_ENV"
+          echo "App: $bin"
+          # For a later cache of the download (its folder is not known before a first run).
+          echo "Chromium download:"; find "$root" -maxdepth 4 -path '*tauri-cef*' -type d -print 2>/dev/null | head -n 10 || true
+          mkdir -p "$RUNNER_TEMP/spike-out"
+
+      # ---------------------------------------------------------------------------------------------------- Linux
+      - name: Run the spike (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 6
+        run: |
+          OUT="$RUNNER_TEMP/spike-out"
+          # Ubuntu 24.04 refuses user namespaces to a program without an AppArmor profile: Chromium's sandbox needs
+          # them when it runs from a build folder (no setuid helper there). The value before is kept as a fact.
+          { echo "before:"; sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone 2>&1 || true; } > "$OUT/userns.txt"
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >> "$OUT/userns.txt" 2>&1 || true
+          cat > "$RUNNER_TEMP/drive.sh" <<'DRIVE'
+          #!/bin/bash
+          # Runs inside xvfb-run + dbus-run-session. Never fails: every probe is a fact in a file.
+          set -u
+          OUT="$RUNNER_TEMP/spike-out"
+          LOG="$OUT/spike.log"
+          PROBES="$OUT/probes.log"
+          note() { echo "[$(date +%H:%M:%S.%N | cut -c1-12)] $*" >> "$PROBES"; }
+          unset WAYLAND_DISPLAY
+          note "DISPLAY=$DISPLAY session=${XDG_SESSION_TYPE:-} dbus=${DBUS_SESSION_BUS_ADDRESS:-}"
+          xdpyinfo 2>&1 | grep -E 'dimensions|resolution|vendor string' >> "$PROBES"
+          openbox > "$OUT/openbox.log" 2>&1 &
+          sleep 2
+          note "window manager: $(wmctrl -m 2>&1 | head -n 1)"
+
+          shot() { import -window root "$OUT/screen-$1.png" >> "$PROBES" 2>&1 || note "screenshot $1 failed"; }
+          tree() {
+            xwininfo -root -tree > "$OUT/tree-$1.txt" 2>&1
+            { echo "--- wmctrl -l"; wmctrl -l -G 2>&1; echo "--- active"; xprop -root _NET_ACTIVE_WINDOW 2>&1; echo "--- focus"; xdotool getwindowfocus 2>&1; } >> "$OUT/tree-$1.txt"
+          }
+          focus() { note "$1: focus=$(xdotool getwindowfocus 2>&1 | tr '\n' ' ') active=$(xdotool getactivewindow 2>&1 | tr '\n' ' ') pointer=$(xdotool getmouselocation 2>&1)"; }
+          # The last PHASE line of this name, as JSON ("" when the app did not print it yet).
+          phase() { grep "^SPIKE PHASE " "$LOG" 2>/dev/null | sed 's/^SPIKE PHASE //' | jq -c --arg n "$1" 'select(.name == $n)' 2>/dev/null | tail -n 1; }
+
+          act() {
+            local name="$1" json="$2"
+            note "phase $name $json"
+            case "$name" in
+              placed)
+                sleep 1; shot 1-placed; tree 1-placed; focus placed ;;
+              moved)
+                sleep 1; shot 2-moved; tree 2-moved; focus moved ;;
+              click-page)
+                local x y
+                x=$(echo "$json" | jq -r .x); y=$(echo "$json" | jq -r .y)
+                focus before-click
+                xdotool mousemove "$x" "$y" click 1 >> "$PROBES" 2>&1 || note "click failed"
+                sleep 1; focus after-click; shot 3-clicked ;;
+              keys-page)
+                sleep 0.5
+                xdotool key ctrl+t >> "$PROBES" 2>&1; sleep 0.5
+                xdotool key ctrl+j >> "$PROBES" 2>&1; sleep 0.5
+                xdotool type --delay 80 ab >> "$PROBES" 2>&1
+                sleep 0.5; focus keys-page; shot 4-keys-page ;;
+              keys-address-1)
+                sleep 0.5; focus address-1
+                xdotool key ctrl+t >> "$PROBES" 2>&1; sleep 0.5
+                xdotool type --delay 60 'about:blank#a1' >> "$PROBES" 2>&1
+                sleep 0.5; shot 6-address-1-typed
+                xdotool key Return >> "$PROBES" 2>&1 ;;
+              keys-address-2)
+                sleep 0.5; focus address-2
+                xdotool type --delay 60 'about:blank#a2' >> "$PROBES" 2>&1
+                sleep 0.5; shot 7-address-2-typed
+                xdotool key Return >> "$PROBES" 2>&1 ;;
+              keys-deck)
+                sleep 0.5; focus keys-deck
+                xdotool key z >> "$PROBES" 2>&1; sleep 0.5
+                xdotool key ctrl+t >> "$PROBES" 2>&1
+                sleep 0.5; shot 8-keys-deck; tree 8-keys-deck ;;
+            esac
+          }
+
+          export MARCEL_DECK_SPIKE="$MODE" MARCEL_DECK_SPIKE_LOG="$LOG" MARCEL_DECK_DATA_DIR="$RUNNER_TEMP/d" MARCEL_DECK_LANG=en
+          # The spike itself takes about 55 s after the app window exists; the rest is for a first start on a runner.
+          # The hard limit: the app is stopped after 150 s whatever happens below.
+          timeout -k 5 150 "$SPIKE_BIN" > "$OUT/app.stdout.log" 2> "$OUT/app.stderr.log" &
+          APP=$!
+          note "started pid $APP mode $MODE"
+          handled=" "
+          while [ "$SECONDS" -lt 140 ]; do
+            for name in placed moved click-page keys-page keys-address-1 keys-address-2 keys-deck; do
+              case "$handled" in *" $name "*) continue ;; esac
+              json=$(phase "$name")
+              if [ -n "$json" ]; then handled="$handled$name "; act "$name" "$json"; fi
+            done
+            if grep -q '^SPIKE END ' "$LOG" 2>/dev/null; then note "END seen"; break; fi
+            if ! kill -0 "$APP" 2>/dev/null; then note "the app is gone"; break; fi
+            sleep 0.3
+          done
+          sleep 1
+          shot 9-end; tree 9-end
+          note "stopping the app after ${SECONDS}s, phases handled:$handled"
+          kill "$APP" 2>/dev/null; sleep 2; kill -9 "$APP" 2>/dev/null
+          pkill -9 -f "$SPIKE_BIN" 2>/dev/null
+          pkill -9 -f marcel-deck-node 2>/dev/null
+          cp -r "$RUNNER_TEMP/d/logs" "$OUT/deck-logs" 2>/dev/null
+          exit 0
+          DRIVE
+          xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash "$RUNNER_TEMP/drive.sh" > "$OUT/drive.log" 2>&1 || true
+          cat "$OUT/probes.log" 2>/dev/null || true
+          ls -la "$OUT"
+
+      # -------------------------------------------------------------------------------------------------- Windows
+      - name: Run the spike (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 6
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $out = Join-Path $env:RUNNER_TEMP 'spike-out'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $log = Join-Path $out 'spike.log'
+          $probes = Join-Path $out 'probes.log'
+          function Note($text) { Add-Content -Path $probes -Value ("[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss.fff'), $text) }
+          try { Add-Type -AssemblyName System.Windows.Forms, System.Drawing } catch { Note "no Windows Forms: $_" }
+          try {
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Text;
+          using System.Runtime.InteropServices;
+          public static class Probe {
+            public delegate bool EnumProc(IntPtr h, IntPtr l);
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
+            [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr h, int i);
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
+            public static string Line(IntPtr h, string indent) {
+              uint pid; GetWindowThreadProcessId(h, out pid);
+              RECT r; GetWindowRect(h, out r);
+              StringBuilder c = new StringBuilder(128); GetClassName(h, c, 128);
+              StringBuilder t = new StringBuilder(128); GetWindowText(h, t, 128);
+              return String.Format("{0}0x{1:x} pid={2} visible={3} owner=0x{4:x} parent=0x{5:x} rect={6},{7} {8}x{9} style=0x{10:x} ex=0x{11:x} class={12} title={13}",
+                indent, h.ToInt64(), pid, IsWindowVisible(h), GetWindow(h, 4).ToInt64(), GetParent(h).ToInt64(), r.L, r.T, r.R - r.L, r.B - r.T,
+                GetWindowLongPtr(h, -16).ToInt64() & 0xffffffffL, GetWindowLongPtr(h, -20).ToInt64() & 0xffffffffL, c, t);
+            }
+            // Every top-level window; the child windows too for the windows of the process `pid`.
+            public static string Dump(uint pid) {
+              StringBuilder all = new StringBuilder();
+              all.AppendLine(String.Format("foreground=0x{0:x}", GetForegroundWindow().ToInt64()));
+              EnumWindows(delegate(IntPtr h, IntPtr l) {
+                uint owner; GetWindowThreadProcessId(h, out owner);
+                if (owner != pid && !IsWindowVisible(h)) return true;
+                all.AppendLine(Line(h, ""));
+                if (owner == pid) EnumChildWindows(h, delegate(IntPtr k, IntPtr m) { all.AppendLine(Line(k, "    ")); return true; }, IntPtr.Zero);
+                return true;
+              }, IntPtr.Zero);
+              return all.ToString();
+            }
+            public static void Click(int x, int y) {
+              SetCursorPos(x, y);
+              mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+              mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+            }
+          }
+          '@
+          } catch { Note "no native probes: $_" }
+
+          function Shot($name) {
+            try {
+              $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+              $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              $g = [System.Drawing.Graphics]::FromImage($bmp)
+              $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+              $bmp.Save((Join-Path $out "screen-$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+              $g.Dispose(); $bmp.Dispose()
+            } catch { Note "screenshot $name failed: $_" }
+          }
+          function Tree($name) {
+            try { [Probe]::Dump([uint32]$script:app.Id) | Set-Content -Path (Join-Path $out "tree-$name.txt") } catch { Note "window list $name failed: $_" }
+          }
+          function Keys($keys) {
+            try { [System.Windows.Forms.SendKeys]::SendWait($keys); Note "sent $keys" } catch { Note "SendKeys $keys failed: $_" }
+          }
+          function Focus($at) {
+            try { Note ("{0}: foreground=0x{1:x}" -f $at, [Probe]::GetForegroundWindow().ToInt64()) } catch { Note "${at}: no foreground: $_" }
+          }
+          # The last PHASE line of this name, as an object ($null when the app did not print it yet).
+          function Phase($name) {
+            if (-not (Test-Path $log)) { return $null }
+            try {
+              $line = Get-Content -Path $log -ErrorAction Stop | Where-Object { $_ -like 'SPIKE PHASE *' -and $_ -like "*`"name`":`"$name`"*" } | Select-Object -Last 1
+              if ($line) { return ($line -replace '^SPIKE PHASE ', '') | ConvertFrom-Json }
+            } catch { }
+            return $null
+          }
+          function Act($name, $json) {
+            Note "phase $name $($json | ConvertTo-Json -Compress)"
+            switch ($name) {
+              'placed' { Start-Sleep -Seconds 1; Shot '1-placed'; Tree '1-placed'; Focus 'placed' }
+              'moved' { Start-Sleep -Seconds 1; Shot '2-moved'; Tree '2-moved'; Focus 'moved' }
+              'click-page' {
+                Focus 'before-click'
+                try { [Probe]::Click([int]$json.x, [int]$json.y) } catch { Note "click failed: $_" }
+                Start-Sleep -Seconds 1; Focus 'after-click'; Shot '3-clicked'
+              }
+              'keys-page' {
+                Start-Sleep -Milliseconds 500
+                Keys '^t'; Start-Sleep -Milliseconds 500
+                Keys '^j'; Start-Sleep -Milliseconds 500
+                Keys 'ab'
+                Start-Sleep -Milliseconds 500; Focus 'keys-page'; Shot '4-keys-page'
+              }
+              'keys-address-1' {
+                Start-Sleep -Milliseconds 500; Focus 'address-1'; Shot '5-address-1'
+                Keys '^t'; Start-Sleep -Milliseconds 500
+                Keys 'about:blank#a1'
+                Start-Sleep -Milliseconds 500; Shot '6-address-1-typed'
+                Keys '{ENTER}'
+              }
+              'keys-address-2' {
+                Start-Sleep -Milliseconds 500; Focus 'address-2'
+                Keys 'about:blank#a2'
+                Start-Sleep -Milliseconds 500; Shot '7-address-2-typed'
+                Keys '{ENTER}'
+              }
+              'keys-deck' {
+                Start-Sleep -Milliseconds 500; Focus 'keys-deck'
+                Keys 'z'; Start-Sleep -Milliseconds 500
+                Keys '^t'
+                Start-Sleep -Milliseconds 500; Shot '8-keys-deck'; Tree '8-keys-deck'
+              }
+            }
+          }
+
+          $env:MARCEL_DECK_SPIKE = $env:MODE
+          $env:MARCEL_DECK_SPIKE_LOG = $log
+          $env:MARCEL_DECK_DATA_DIR = Join-Path $env:RUNNER_TEMP 'd'
+          $env:MARCEL_DECK_LANG = 'en'
+          try { Note ("screen: " + [System.Windows.Forms.SystemInformation]::VirtualScreen + " session: " + (Get-Process -Id $PID).SessionId) } catch { }
+          $script:app = $null
+          try {
+            $script:app = Start-Process -FilePath $env:SPIKE_BIN -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $out 'app.stdout.log') -RedirectStandardError (Join-Path $out 'app.stderr.log')
+            Note "started pid $($script:app.Id) mode $env:MODE"
+          } catch { Note "the app did not start: $_" }
+          $handled = @{}
+          $clock = [System.Diagnostics.Stopwatch]::StartNew()
+          # The hard limit: the app is stopped after 140 s whatever happens (the spike itself takes about 55 s).
+          while ($script:app -and $clock.Elapsed.TotalSeconds -lt 140) {
+            foreach ($name in 'placed', 'moved', 'click-page', 'keys-page', 'keys-address-1', 'keys-address-2', 'keys-deck') {
+              if ($handled[$name]) { continue }
+              $json = Phase $name
+              if ($json) { $handled[$name] = $true; Act $name $json }
+            }
+            if ((Test-Path $log) -and (Select-String -Path $log -Pattern '^SPIKE END ' -Quiet)) { Note 'END seen'; break }
+            if ($script:app.HasExited) { Note "the app is gone, exit code $($script:app.ExitCode)"; break }
+            Start-Sleep -Milliseconds 300
+          }
+          Start-Sleep -Seconds 1
+          if ($script:app) { Shot '9-end'; Tree '9-end' }
+          Note ("stopping the app after {0:n0}s, phases handled: {1}" -f $clock.Elapsed.TotalSeconds, (($handled.Keys | Sort-Object) -join ' '))
+          if ($script:app -and -not $script:app.HasExited) { & taskkill.exe /PID $script:app.Id /T /F 2>&1 | Out-Null }
+          & taskkill.exe /IM marcel-deck-node.exe /T /F 2>&1 | Out-Null
+          Copy-Item -Recurse -Force (Join-Path $env:RUNNER_TEMP 'd\logs') (Join-Path $out 'deck-logs') -ErrorAction SilentlyContinue
+          if (Test-Path $probes) { Get-Content $probes }
+          Get-ChildItem $out | Format-Table Name, Length
+          exit 0
+
+      # ----------------------------------------------------------------------------------------------------- Both
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: spike-${{ matrix.os }}-${{ matrix.mode }}
+          path: ${{ runner.temp }}/spike-out
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: SPIKE lines in the summary
+        if: always()
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/spike-out"
+          # The app writes the lines to its own file and to its standard output: the file first.
+          lines="$out/spike.log"
+          if [ ! -s "$lines" ]; then lines="$out/app.stdout.log"; fi
+          {
+            echo "### Spike, ${{ matrix.os }}, mode ${{ matrix.mode }}"
+            echo
+            echo '```'
+            grep -h '^SPIKE ' "$lines" 2>/dev/null || echo "No SPIKE line."
+            echo '```'
+            if [ -s "$out/app.stderr.log" ]; then
+              echo
+              echo "Last lines of the app's error output:"
+              echo
+              echo '```'
+              tail -n 25 "$out/app.stderr.log"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if ! grep -q '^SPIKE S1 ' "$lines" 2>/dev/null; then
+            echo "::error::The app printed no SPIKE S1 line: no Chromium window was even asked for."
+            exit 1
+          fi

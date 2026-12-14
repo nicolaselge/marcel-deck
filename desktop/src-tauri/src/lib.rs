@@ -10,6 +10,8 @@ mod browser;
 mod i18n;
 mod instance;
 mod server;
+#[cfg(any(windows, target_os = "linux"))]
+mod spike;
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -894,6 +896,8 @@ pub fn run() {
             instance::ready(&handle, show_window);
             #[cfg(target_os = "macos")]
             browser::setup(&handle, &data_dir, |line| log.line(line));
+            #[cfg(any(windows, target_os = "linux"))]
+            spike::start(&handle);
             launch(&handle);
             Ok(())
         });
