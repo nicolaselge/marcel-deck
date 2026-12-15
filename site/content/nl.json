@@ -73,8 +73,8 @@
       {
         "id": "stats",
         "title": "Houd grip op je uitgaven",
-        "text": "Het deck meet de kosten van elke sessie en van elke beurt. Het leest de limieten van je abonnement en waarschuwt je voordat je ze bereikt. Je kunt een budget per organisatie instellen.",
-        "points": ["Kosten per model, per dag en per uur", "Limieten per 5 uur en per week", "Tips als een sessie te snel geld uitgeeft"],
+        "text": "Het deck meet de kosten van elke sessie en elke beurt, als equivalent van de API-prijs. Ringen in de bovenbalk tonen de limieten van je Claude-abonnement, altijd bijgewerkt. Je kunt voor elke organisatie een budget instellen.",
+        "points": ["Kosten per model, per dag en per uur", "Limieten per 5 uur, per week en per model, live in de bovenbalk", "Tips als een sessie te snel geld uitgeeft"],
         "shotAlt": "De statistiekenpagina: uitgaven per dag, abonnementslimieten en de duurste sessies."
       },
       {
@@ -323,7 +323,7 @@
             ]
           } },
           { "shot": "git", "alt": "De weergave van wijzigingen, in de modus Branch." },
-          { "note": "Het deck leest de repository en wisselt van branch. Het doet geen commit, geen push en verwijdert niets. Het weigert van branch te wisselen zolang Claude in de map werkt." }
+          { "note": "Het deck leest de repository en wisselt van branch. Het doet geen commit, geen push en verwijdert niets. Het weigert van branch te wisselen zolang Claude in de map werkt. Het waarschuwt je ook voordat het van branch wisselt onder een programma dat in een terminal van de map draait." }
         ]
       },
       {
@@ -351,7 +351,8 @@
             "**Levensduur**: de terminal blijft draaien als je hem verbergt of de pagina opnieuw laadt. Hij stopt samen met de sessie of het deck.",
             "**Kleuren**: de terminal neemt het thema van de organisatie over.",
             "**Tabbladen**: open tot 8 terminals met de knop +. Het potlood hernoemt een tabblad, het kruis sluit het en stopt de shell.",
-            "**Organisatie en werkruimte**: de terminalknop, in de bovenbalk en onder aan de sessielijst, opent de terminals van de map van de actieve werkruimte in een volledige weergave, of van de organisatiemap als de werkruimte geen map heeft. Het menu van een werkruimte doet hetzelfde. De balk toont de map waarin de actieve terminal staat."
+            "**Organisatie en werkruimte**: de terminalknop, in de bovenbalk en onder aan de sessielijst, opent de terminals van de map van de actieve werkruimte in een volledige weergave, of van de organisatiemap als de werkruimte geen map heeft. Het menu van een werkruimte doet hetzelfde. De balk toont de map waarin de actieve terminal staat.",
+            "**Draaiende programma's**: de terminalknop toont hoeveel programma's er in de terminals draaien. Klik erop om elk programma te zien, met zijn map, branch en poorten, en het te tonen of te stoppen. Het deck waarschuwt je voor een branchwissel onder een draaiend programma, en Claude moet het je vragen voor een opdracht die de bestanden eronder wijzigt, in elke machtigingsmodus."
           ] },
           { "note": "Claude kan de terminals van zijn sessie lezen en er opdrachten in typen, met jouw toestemming. Je ziet de opdracht en de uitvoer live, en je kunt in dezelfde shell antwoorden." }
         ]
@@ -381,7 +382,8 @@
           { "p": "Druk op [[alt+S]] of klik rechtsboven op het grafiekpictogram." },
           { "ul": [
             "De uitgaven per dag en per uur, per model.",
-            "De limieten van je abonnement: per 5 uur en per week.",
+            "De limieten van je abonnement: 5 uur, week en per model. De ringen in de bovenbalk tonen ze ook.",
+            "Bedragen zijn het equivalent van de API-prijs. Met een Claude-abonnement wordt niets per token gefactureerd: ze helpen je sessies te vergelijken.",
             "De details van een sessie: kosten van elke beurt, gewijzigde bestanden, subagents.",
             "Een verslag van de sessie, op aanvraag geschreven."
           ] },

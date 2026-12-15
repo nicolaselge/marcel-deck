@@ -73,8 +73,8 @@
       {
         "id": "stats",
         "title": "Stay in control of spending",
-        "text": "The deck measures the cost of each session and each turn. It reads the limits of your plan and warns you before you reach them. You can set a budget for each organization.",
-        "points": ["Cost by model, by day and by hour", "5-hour and weekly limits", "Tips when a session spends too fast"],
+        "text": "The deck measures the cost of each session and each turn, as the equivalent of the API price. Rings in the top bar show the limits of your Claude plan, kept up to date. You can set a budget for each organization.",
+        "points": ["Cost by model, by day and by hour", "5-hour, weekly and per-model limits, live in the top bar", "Tips when a session spends too fast"],
         "shotAlt": "The statistics page: spending by day, plan limits and the most expensive sessions."
       },
       {
@@ -323,7 +323,7 @@
             ]
           } },
           { "shot": "git", "alt": "The changes view, in Branch mode." },
-          { "note": "The deck reads the repository and switches branches. It never commits, pushes or deletes anything. It refuses to switch branches while Claude is working in the folder." }
+          { "note": "The deck reads the repository and switches branches. It never commits, pushes or deletes anything. It refuses to switch branches while Claude is working in the folder. It also warns you before it switches branches under a program that runs in a terminal of the folder." }
         ]
       },
       {
@@ -351,7 +351,8 @@
             "**Lifetime**: the terminal keeps running when you hide it or reload the page. It stops with the session or with the deck.",
             "**Colors**: the terminal uses the organization's theme.",
             "**Tabs**: open up to 8 terminals with the + button. The pencil renames a tab, the cross closes it and stops its shell.",
-            "**Organization and workspace**: the terminal button, in the top bar and at the bottom of the session list, opens the terminals of the active workspace folder in a full view, or of the organization folder when the workspace has none. The menu of a workspace does the same. The bar shows the folder the active terminal is in."
+            "**Organization and workspace**: the terminal button, in the top bar and at the bottom of the session list, opens the terminals of the active workspace folder in a full view, or of the organization folder when the workspace has none. The menu of a workspace does the same. The bar shows the folder the active terminal is in.",
+            "**Running programs**: the terminal button shows how many programs run in the terminals. Click it to see each program, its folder, its branch and its ports, then show it or stop it. The deck warns you before a branch switch under a running program, and Claude must ask you before a command that changes the files under it, in every permission mode."
           ] },
           { "note": "Claude can read the terminals of its session and type commands in them, with your approval. You see the command and its output live, and you can answer in the same shell." }
         ]
@@ -381,7 +382,8 @@
           { "p": "Press [[alt+S]] or click the chart icon at the top right." },
           { "ul": [
             "Spending by day and by hour, by model.",
-            "The limits of your plan: 5-hour and weekly.",
+            "The limits of your plan: 5-hour, weekly and per model. The rings of the top bar show them too.",
+            "Amounts are the equivalent of the API price. With a Claude subscription, nothing is billed per token: they help you compare sessions.",
             "The details of a session: cost of each turn, changed files, subagents.",
             "A session report, written on request."
           ] },

@@ -73,8 +73,8 @@
       {
         "id": "stats",
         "title": "Behalte die Ausgaben im Griff",
-        "text": "Das Deck misst die Kosten jeder Sitzung und jedes Durchgangs. Es liest die Limits deines Tarifs und warnt dich, bevor du sie erreichst. Du kannst pro Organisation ein Budget festlegen.",
-        "points": ["Kosten pro Modell, pro Tag und pro Stunde", "5-Stunden-Limit und Wochenlimit", "Tipps, wenn eine Sitzung zu schnell Kosten verursacht"],
+        "text": "Das Deck misst die Kosten jeder Sitzung und jedes Durchgangs als Gegenwert des API-Preises. Ringe in der oberen Leiste zeigen die Limits deines Claude-Abos, immer aktuell. Du kannst für jede Organisation ein Budget festlegen.",
+        "points": ["Kosten pro Modell, pro Tag und pro Stunde", "5-Stunden-, Wochen- und Modelllimits, live in der oberen Leiste", "Tipps, wenn eine Sitzung zu schnell Kosten verursacht"],
         "shotAlt": "Die Statistikseite: Ausgaben pro Tag, Tariflimits und die teuersten Sitzungen."
       },
       {
@@ -323,7 +323,7 @@
             ]
           } },
           { "shot": "git", "alt": "Die Ansicht der Änderungen im Modus „Branch“." },
-          { "note": "Das Deck liest das Repository und wechselt Branches. Es führt weder Commits noch Pushes oder Löschungen aus. Solange Claude im Ordner arbeitet, verweigert es den Branch-Wechsel." }
+          { "note": "Das Deck liest das Repository und wechselt Branches. Es führt weder Commits noch Pushes oder Löschungen aus. Solange Claude im Ordner arbeitet, verweigert es den Branch-Wechsel. Es warnt dich auch, bevor es den Branch unter einem Programm wechselt, das in einem Terminal des Ordners läuft." }
         ]
       },
       {
@@ -351,7 +351,8 @@
             "**Laufzeit**: Das Terminal läuft weiter, wenn du es ausblendest oder die Seite neu lädst. Es endet mit der Sitzung oder mit dem Deck.",
             "**Farben**: Das Terminal übernimmt das Design der Organisation.",
             "**Tabs**: Öffne mit der Schaltfläche + bis zu 8 Terminals. Der Stift benennt einen Tab um, das Kreuz schließt ihn und beendet seine Shell.",
-            "**Organisation und Arbeitsbereich**: Die Terminal-Schaltfläche, in der oberen Leiste und unten in der Sitzungsliste, öffnet die Terminals des Ordners des aktiven Arbeitsbereichs in einer eigenen Ansicht, oder die des Organisationsordners, wenn der Arbeitsbereich keinen hat. Das Menü eines Arbeitsbereichs macht dasselbe. Die Leiste zeigt den Ordner, in dem das aktive Terminal steht."
+            "**Organisation und Arbeitsbereich**: Die Terminal-Schaltfläche, in der oberen Leiste und unten in der Sitzungsliste, öffnet die Terminals des Ordners des aktiven Arbeitsbereichs in einer eigenen Ansicht, oder die des Organisationsordners, wenn der Arbeitsbereich keinen hat. Das Menü eines Arbeitsbereichs macht dasselbe. Die Leiste zeigt den Ordner, in dem das aktive Terminal steht.",
+            "**Laufende Programme**: Die Terminal-Schaltfläche zeigt, wie viele Programme in den Terminals laufen. Klicke darauf, um jedes Programm mit Ordner, Branch und Ports zu sehen, und zeige es an oder beende es. Das Deck warnt dich vor einem Branch-Wechsel unter einem laufenden Programm, und Claude muss dich vor einem Befehl fragen, der die Dateien darunter ändert, in jedem Berechtigungsmodus."
           ] },
           { "note": "Claude kann die Terminals seiner Sitzung lesen und darin Befehle eingeben, mit deiner Zustimmung. Du siehst den Befehl und seine Ausgabe live und kannst in derselben Shell antworten." }
         ]
@@ -381,7 +382,8 @@
           { "p": "Drücke [[alt+S]] oder klicke oben rechts auf das Diagrammsymbol." },
           { "ul": [
             "Die Ausgaben pro Tag und pro Stunde, nach Modell.",
-            "Die Limits deines Tarifs: 5-Stunden-Limit und Wochenlimit.",
+            "Die Limits deines Abos: 5 Stunden, Woche und pro Modell. Die Ringe der oberen Leiste zeigen sie auch.",
+            "Die Beträge sind der Gegenwert des API-Preises. Mit einem Claude-Abo wird nichts pro Token berechnet: Sie helfen, Sitzungen zu vergleichen.",
             "Die Details einer Sitzung: Kosten jedes Durchgangs, geänderte Dateien, Subagents.",
             "Ein Bericht zur Sitzung, auf Wunsch verfasst."
           ] },

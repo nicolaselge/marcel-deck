@@ -122,10 +122,10 @@
       {
         "id": "stats",
         "title": "Gardez la main sur les dépenses",
-        "text": "Le deck mesure le coût de chaque session et de chaque tour. Il lit les limites de votre forfait et vous prévient avant de les atteindre. Vous pouvez fixer un budget par organisation.",
+        "text": "Le deck mesure le coût de chaque session et de chaque tour, en équivalent du prix de l'API. Des anneaux dans la barre du haut montrent les limites de votre forfait Claude, toujours à jour. Vous pouvez fixer un budget pour chaque organisation.",
         "points": [
           "Coût par modèle, par jour et par heure",
-          "Limites de 5 heures et de la semaine",
+          "Limites de 5 h, de la semaine et par modèle, en direct dans la barre du haut",
           "Conseils quand une session dépense trop vite"
         ],
         "shotAlt": "La page des statistiques : dépenses par jour, limites du forfait et sessions les plus coûteuses."
@@ -560,7 +560,7 @@
             "alt": "La vue des modifications, en mode Branche."
           },
           {
-            "note": "Le deck lit le dépôt et change de branche. Il ne fait ni commit, ni push, ni suppression. Il refuse de changer de branche pendant que Claude travaille dans le dossier."
+            "note": "Le deck lit le dépôt et change de branche. Il ne fait ni commit, ni push, ni suppression. Il refuse de changer de branche pendant que Claude travaille dans le dossier. Il vous prévient aussi avant de changer de branche sous un programme qui tourne dans un terminal du dossier."
           }
         ]
       },
@@ -598,7 +598,8 @@
               "**Durée de vie** : le terminal continue quand vous le masquez ou quand vous rechargez la page. Il s'arrête avec la session ou avec le deck.",
               "**Couleurs** : le terminal prend le thème de l'organisation.",
               "**Onglets** : ouvrez jusqu'à 8 terminaux avec le bouton +. Le crayon renomme un onglet, la croix le ferme et arrête son shell.",
-              "**Organisation et espace** : le bouton terminal, dans la barre du haut et en bas de la liste des sessions, ouvre les terminaux du dossier de l'espace actif dans une vue complète, ou du dossier de l'organisation quand l'espace n'en a pas. Le menu d'un espace fait de même. La barre affiche le dossier où se trouve le terminal actif."
+              "**Organisation et espace** : le bouton terminal, dans la barre du haut et en bas de la liste des sessions, ouvre les terminaux du dossier de l'espace actif dans une vue complète, ou du dossier de l'organisation quand l'espace n'en a pas. Le menu d'un espace fait de même. La barre affiche le dossier où se trouve le terminal actif.",
+              "**Programmes en cours** : le bouton des terminaux montre combien de programmes tournent dans les terminaux. Cliquez dessus pour voir chaque programme, son dossier, sa branche et ses ports, puis l'afficher ou l'arrêter. Le deck vous prévient avant un changement de branche sous un programme en cours, et Claude doit vous demander avant une commande qui modifie les fichiers sous lui, dans tous les modes de permission."
             ]
           },
           {
@@ -642,7 +643,8 @@
           {
             "ul": [
               "Les dépenses par jour et par heure, par modèle.",
-              "Les limites de votre forfait : 5 heures et semaine.",
+              "Les limites de votre forfait : 5 h, semaine et par modèle. Les anneaux de la barre du haut les montrent aussi.",
+              "Les montants sont l'équivalent du prix de l'API. Avec un abonnement Claude, rien n'est facturé au token : ils servent à comparer les sessions.",
               "Le détail d'une session : coût de chaque tour, fichiers modifiés, sous-agents.",
               "Un compte rendu de la session, écrit à la demande."
             ]

@@ -73,8 +73,8 @@
       {
         "id": "stats",
         "title": "Mantén el control de los gastos",
-        "text": "El deck mide el coste de cada sesión y de cada turno. Lee los límites de tu plan y te avisa antes de que los alcances. Puedes fijar un presupuesto por organización.",
-        "points": ["Coste por modelo, por día y por hora", "Límite de 5 horas y límite semanal", "Consejos cuando una sesión gasta demasiado rápido"],
+        "text": "El deck mide el coste de cada sesión y de cada turno, como equivalente del precio de la API. Unos anillos en la barra superior muestran los límites de tu plan de Claude, siempre al día. Puedes fijar un presupuesto para cada organización.",
+        "points": ["Coste por modelo, por día y por hora", "Límites de 5 horas, semanales y por modelo, en directo en la barra superior", "Consejos cuando una sesión gasta demasiado rápido"],
         "shotAlt": "La página de estadísticas: gastos por día, límites del plan y sesiones más caras."
       },
       {
@@ -323,7 +323,7 @@
             ]
           } },
           { "shot": "git", "alt": "La vista de cambios, en modo Rama." },
-          { "note": "El deck lee el repositorio y cambia de rama. No hace commits ni push, ni elimina nada. Se niega a cambiar de rama mientras Claude trabaja en la carpeta." }
+          { "note": "El deck lee el repositorio y cambia de rama. No hace commits ni push, ni elimina nada. Se niega a cambiar de rama mientras Claude trabaja en la carpeta. También te avisa antes de cambiar de rama bajo un programa que se ejecuta en un terminal de la carpeta." }
         ]
       },
       {
@@ -351,7 +351,8 @@
             "**Duración**: el terminal sigue en marcha cuando lo ocultas o cuando recargas la página. Se detiene con la sesión o con el deck.",
             "**Colores**: el terminal usa el tema de la organización.",
             "**Pestañas**: abre hasta 8 terminales con el botón +. El lápiz cambia el nombre de una pestaña, la cruz la cierra y detiene su shell.",
-            "**Organización y espacio**: el botón de terminal, en la barra superior y al final de la lista de sesiones, abre los terminales de la carpeta del espacio activo en una vista completa, o de la carpeta de la organización cuando el espacio no tiene. El menú de un espacio hace lo mismo. La barra muestra la carpeta en la que está el terminal activo."
+            "**Organización y espacio**: el botón de terminal, en la barra superior y al final de la lista de sesiones, abre los terminales de la carpeta del espacio activo en una vista completa, o de la carpeta de la organización cuando el espacio no tiene. El menú de un espacio hace lo mismo. La barra muestra la carpeta en la que está el terminal activo.",
+            "**Programas en marcha**: el botón de los terminales muestra cuántos programas se ejecutan en los terminales. Haz clic para ver cada programa, su carpeta, su rama y sus puertos, y mostrarlo o detenerlo. El deck te avisa antes de cambiar de rama bajo un programa en marcha, y Claude debe preguntarte antes de un comando que cambie los archivos bajo él, en todos los modos de permiso."
           ] },
           { "note": "Claude puede leer los terminales de su sesión y escribir comandos en ellos, con tu aprobación. Ves el comando y su salida en directo, y puedes responder en el mismo shell." }
         ]
@@ -381,7 +382,8 @@
           { "p": "Pulsa [[alt+S]] o haz clic en el icono del gráfico, arriba a la derecha." },
           { "ul": [
             "Los gastos por día y por hora, por modelo.",
-            "Los límites de tu plan: el de 5 horas y el semanal.",
+            "Los límites de tu plan: 5 horas, semana y por modelo. Los anillos de la barra superior también los muestran.",
+            "Los importes son el equivalente del precio de la API. Con una suscripción a Claude no se factura nada por token: sirven para comparar sesiones.",
             "El detalle de una sesión: coste de cada turno, archivos modificados, subagentes.",
             "Un resumen de la sesión, redactado a petición."
           ] },

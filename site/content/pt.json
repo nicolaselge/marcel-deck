@@ -73,8 +73,8 @@
       {
         "id": "stats",
         "title": "Mantenha os gastos sob controle",
-        "text": "O deck mede o custo de cada sessão e de cada turno. Ele lê os limites do seu plano e avisa antes que você os atinja. Você pode definir um orçamento por organização.",
-        "points": ["Custo por modelo, por dia e por hora", "Limite de 5 horas e limite semanal", "Dicas quando uma sessão gasta rápido demais"],
+        "text": "O deck mede o custo de cada sessão e de cada turno, como equivalente ao preço da API. Anéis na barra superior mostram os limites do seu plano Claude, sempre atualizados. Você pode definir um orçamento para cada organização.",
+        "points": ["Custo por modelo, por dia e por hora", "Limites de 5 horas, semanais e por modelo, ao vivo na barra superior", "Dicas quando uma sessão gasta rápido demais"],
         "shotAlt": "A página de estatísticas: gastos por dia, limites do plano e sessões mais caras."
       },
       {
@@ -323,7 +323,7 @@
             ]
           } },
           { "shot": "git", "alt": "A visualização de alterações, no modo Branch." },
-          { "note": "O deck lê o repositório e troca de branch. Ele não faz commit nem push e não exclui nada. Ele se recusa a trocar de branch enquanto o Claude trabalha na pasta." }
+          { "note": "O deck lê o repositório e troca de branch. Ele não faz commit nem push e não exclui nada. Ele se recusa a trocar de branch enquanto o Claude trabalha na pasta. Ele também avisa antes de trocar de branch sob um programa em execução num terminal da pasta." }
         ]
       },
       {
@@ -351,7 +351,8 @@
             "**Tempo de vida**: o terminal continua rodando quando você o oculta ou recarrega a página. Ele para com a sessão ou com o deck.",
             "**Cores**: o terminal usa o tema da organização.",
             "**Abas**: abra até 8 terminais com o botão +. O lápis renomeia uma aba, a cruz fecha a aba e encerra o shell dela.",
-            "**Organização e espaço**: o botão de terminal, na barra superior e no fim da lista de sessões, abre os terminais da pasta do espaço ativo em uma visão completa, ou da pasta da organização quando o espaço não tem uma. O menu de um espaço faz o mesmo. A barra mostra a pasta em que o terminal ativo está."
+            "**Organização e espaço**: o botão de terminal, na barra superior e no fim da lista de sessões, abre os terminais da pasta do espaço ativo em uma visão completa, ou da pasta da organização quando o espaço não tem uma. O menu de um espaço faz o mesmo. A barra mostra a pasta em que o terminal ativo está.",
+            "**Programas em execução**: o botão dos terminais mostra quantos programas estão rodando nos terminais. Clique nele para ver cada programa, a pasta, o branch e as portas, e mostrá-lo ou pará-lo. O deck avisa antes de uma troca de branch sob um programa em execução, e o Claude precisa perguntar antes de um comando que altera os arquivos sob ele, em todos os modos de permissão."
           ] },
           { "note": "O Claude pode ler os terminais da sessão dele e digitar comandos neles, com a sua aprovação. Você vê o comando e a saída dele ao vivo, e pode responder no mesmo shell." }
         ]
@@ -381,7 +382,8 @@
           { "p": "Pressione [[alt+S]] ou clique no ícone de gráfico, no canto superior direito." },
           { "ul": [
             "Os gastos por dia e por hora, por modelo.",
-            "Os limites do seu plano: de 5 horas e semanal.",
+            "Os limites do seu plano: 5 horas, semana e por modelo. Os anéis da barra superior também os mostram.",
+            "Os valores são o equivalente ao preço da API. Com uma assinatura Claude, nada é cobrado por token: eles servem para comparar sessões.",
             "Os detalhes de uma sessão: custo de cada turno, arquivos alterados, subagentes.",
             "Um resumo da sessão, escrito sob demanda."
           ] },

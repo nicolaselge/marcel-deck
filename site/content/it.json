@@ -122,10 +122,10 @@
       {
         "id": "stats",
         "title": "Tieni sotto controllo le spese",
-        "text": "Il deck misura il costo di ogni sessione e di ogni turno. Legge i limiti del tuo piano e ti avvisa prima di raggiungerli. Puoi impostare un budget per organizzazione.",
+        "text": "Il deck misura il costo di ogni sessione e di ogni turno, come equivalente del prezzo dell'API. Degli anelli nella barra in alto mostrano i limiti del tuo piano Claude, sempre aggiornati. Puoi fissare un budget per ogni organizzazione.",
         "points": [
           "Costo per modello, per giorno e per ora",
-          "Limiti di 5 ore e settimanali",
+          "Limiti di 5 ore, settimanali e per modello, in diretta nella barra in alto",
           "Consigli quando una sessione spende troppo in fretta"
         ],
         "shotAlt": "La pagina delle statistiche: spese per giorno, limiti del piano e sessioni più costose."
@@ -560,7 +560,7 @@
             "alt": "La vista delle modifiche, in modalità Branch."
           },
           {
-            "note": "Il deck legge il repository e cambia branch. Non fa né commit, né push, né eliminazioni. Si rifiuta di cambiare branch mentre Claude lavora nella cartella."
+            "note": "Il deck legge il repository e cambia branch. Non fa né commit, né push, né eliminazioni. Si rifiuta di cambiare branch mentre Claude lavora nella cartella. Ti avvisa anche prima di cambiare branch sotto un programma in esecuzione in un terminale della cartella."
           }
         ]
       },
@@ -598,7 +598,8 @@
               "**Durata**: il terminale resta attivo quando lo nascondi o quando ricarichi la pagina. Si ferma con la sessione o con il deck.",
               "**Colori**: il terminale usa il tema dell'organizzazione.",
               "**Schede**: apri fino a 8 terminali con il pulsante +. La matita rinomina una scheda, la croce la chiude e ferma la sua shell.",
-              "**Organizzazione e spazio**: il pulsante del terminale, nella barra in alto e in fondo all'elenco delle sessioni, apre in una vista completa i terminali della cartella dello spazio attivo, oppure della cartella dell'organizzazione se lo spazio non ne ha una. Il menu di uno spazio fa lo stesso. La barra mostra la cartella in cui si trova il terminale attivo."
+              "**Organizzazione e spazio**: il pulsante del terminale, nella barra in alto e in fondo all'elenco delle sessioni, apre in una vista completa i terminali della cartella dello spazio attivo, oppure della cartella dell'organizzazione se lo spazio non ne ha una. Il menu di uno spazio fa lo stesso. La barra mostra la cartella in cui si trova il terminale attivo.",
+              "**Programmi in esecuzione**: il pulsante dei terminali mostra quanti programmi sono in esecuzione nei terminali. Fai clic per vedere ogni programma, la sua cartella, il suo branch e le sue porte, poi mostrarlo o fermarlo. Il deck ti avvisa prima di un cambio di branch sotto un programma in esecuzione, e Claude deve chiederti prima di un comando che modifica i file sotto di esso, in tutte le modalità di autorizzazione."
             ]
           },
           {
@@ -642,7 +643,8 @@
           {
             "ul": [
               "Le spese per giorno e per ora, per modello.",
-              "I limiti del tuo piano: limite di 5 ore e limite settimanale.",
+              "I limiti del tuo piano: 5 ore, settimana e per modello. Li mostrano anche gli anelli della barra in alto.",
+              "Gli importi sono l'equivalente del prezzo dell'API. Con un abbonamento Claude non si paga nulla per token: servono a confrontare le sessioni.",
               "I dettagli di una sessione: costo di ogni turno, file modificati, sottoagenti.",
               "Un resoconto della sessione, scritto su richiesta."
             ]

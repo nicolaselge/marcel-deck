@@ -71,6 +71,7 @@ The deck shows each shortcut with the keys of your keyboard: symbols on a Mac, w
 - The deck stores tokens and keys unencrypted, in a file that only you can read (mode 600), in its data folder, `~/.marcel-deck`.
 - The file editor opens only files of its folder (a session, a workspace or an organisation); a link that leaves the folder is refused. A terminal is a real shell with your rights.
 - The built-in browser opens `http` and `https` addresses only, and never the deck itself. Its sign-ins stay in the data folder of the deck, in one Chromium profile for each organisation; deleting an organisation deletes its profile. Claude asks before it navigates, clicks or types; type passwords yourself in the browser view.
+- Claude asks you before a command that changes the files of a folder where a program runs in a terminal of the deck (`git checkout`, `reset --hard`, `stash`…), even in the "Allow everything" mode. It is a net, not a proof: a program started outside the deck, a daemon, a program under tmux or over ssh, or an alias that calls git are not seen.
 - Do not use the "Allow everything" mode, except on a project with no risk.
 
 To report a vulnerability, read [SECURITY.md](SECURITY.md).
