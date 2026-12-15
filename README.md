@@ -21,7 +21,8 @@ Marcel Deck is an independent project. It is not affiliated with Anthropic. "Cla
 - **Claude and your terminals.** Claude can read the terminals of its session and type a command in them, with your approval. You see the command and can answer in the same shell.
 - **Messages that wait.** Send a message while Claude works: it waits in a queue. Copy a message or a code block with one click.
 - **Context.** A text for an organisation, a workspace or a session, that Claude receives in its sessions.
-- **Spend under control.** Cost per session, per turn and per model, in the currency of the organisation, plan limits and a budget.
+- **Spend under control.** Cost per session, per turn and per model, as the equivalent of the API price, in the currency of the organisation, and a budget. The limits of the Claude plan (5-hour session, week, per model) show as rings in the top bar, kept up to date.
+- **Running programs.** The deck lists the programs that run in its terminals, with their folder, branch and ports. It warns before a branch switch under a running program, and Claude must ask before a command that changes the files under one, in every permission mode.
 - **10 interface languages.** The language Claude answers in is a separate setting.
 - **Local.** The deck runs on your machine and listens on `localhost` only. No telemetry.
 
