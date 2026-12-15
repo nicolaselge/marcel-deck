@@ -808,7 +808,11 @@ function applyOrgPatch(o, body) {
   if (body.apiKey === null) delete o.apiKey; else if (typeof body.apiKey === 'string' && cleanSecret(body.apiKey)) o.apiKey = cleanSecret(body.apiKey);
   if (body.oauthToken === null) delete o.oauthToken; else if (typeof body.oauthToken === 'string' && cleanSecret(body.oauthToken)) o.oauthToken = cleanSecret(body.oauthToken);
   if (body.configDir !== undefined) o.configDir = body.configDir ? path.resolve(expandHome(body.configDir)) : undefined;
-  if (body.theme && typeof body.theme === 'object') o.theme = { ...o.theme, ...body.theme };
+  if (body.theme && typeof body.theme === 'object') {
+    // A key set to null goes back to the default of the theme (no custom accent, the ambiance of the preset).
+    o.theme = { ...o.theme, ...body.theme };
+    for (const [k, v] of Object.entries(o.theme)) if (v === null) delete o.theme[k];
+  }
   if (body.sound && typeof body.sound === 'object' && !Array.isArray(body.sound)) o.sound = mergeSound(o.sound, body.sound);
   if (typeof body.smartAgents === 'boolean') o.smartAgents = body.smartAgents;
   if (typeof body.context === 'string') o.context = cleanContext(body.context) || undefined;

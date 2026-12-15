@@ -3123,7 +3123,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
             <i style="background:${v.deck};box-shadow:inset 0 0 0 1px ${v.accent}"></i><i style="background:${v.deck};box-shadow:inset 0 0 0 1px ${v.line}"></i>
             <span class="sw"><b style="background:${v.accent}"></b><b style="background:${v.accent2}"></b><b style="background:${v.wait}"></b><b style="background:${v.done}"></b></span>
           </div><div class="nm"><span>${th.name}</span><i class="ph"></i></div></button>`);
-        card.onclick = () => { draft.theme.preset = k; delete draft.theme.ambiance; paintCards(); ambSeg.setValue(resolveTheme(draft.theme).ambiance); preview(); };
+        card.onclick = () => { draft.theme.preset = k; draft.theme.ambiance = null; paintCards(); ambSeg.setValue(resolveTheme(draft.theme).ambiance); preview(); };
         grid.append(card);
       }
       paintCards();
@@ -3132,7 +3132,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
       if (!hasHue) { hue.classList.add('off'); hue.inert = true; }
       $('[data-slot=hue-toggle]', p).replaceWith(toggle({ checked: hasHue, label: t("Couleur d'accent personnalisée"), sub: t('Remplace la couleur principale du thème'), onChange: on => {
         hue.classList.toggle('off', !on); hue.inert = !on;
-        if (on) { draft.theme.hue = 260; hue.setValue(260); } else delete draft.theme.hue;
+        if (on) { draft.theme.hue = 260; hue.setValue(260); } else draft.theme.hue = null;   // null: the server removes it
         preview();
       } }));
       $('[data-slot=hue]', p).replaceWith(hue);
