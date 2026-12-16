@@ -466,6 +466,13 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
         .min_inner_size(420.0, 320.0)
         .background_color(tauri::window::Color(13, 15, 36, 255))
         .on_navigation(move |url| navigation_allowed(&nav, url))
+        // Linux: the page lives in an X11 child window that never takes the keyboard by itself.
+        .on_page_load(|_webview, _payload| {
+            #[cfg(target_os = "linux")]
+            if matches!(_payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                let _ = AsRef::<tauri::Webview<_>>::as_ref(&_webview).set_focus();
+            }
+        })
         .build()?;
     *app.state::<Deck>().startup_url.lock().unwrap() = window.url().ok();
     // Closing the window keeps the app (and the sessions) alive behind the tray icon.
@@ -489,6 +496,12 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
         #[cfg(target_os = "macos")]
         if let WindowEvent::Focused(true) = event {
             let _ = handle.run_on_main_thread(browser::deck_focused);
+        }
+        // Linux: the window manager gives the keyboard to the GTK window, not to the page inside it,
+        // so fields could be clicked but not typed into. Hand it to the page each time.
+        #[cfg(target_os = "linux")]
+        if let WindowEvent::Focused(true) = event {
+            let _ = AsRef::<tauri::Webview<_>>::as_ref(&w).set_focus();
         }
         if let WindowEvent::CloseRequested { api, .. } = event {
             if handle.state::<Deck>().has_tray.load(Ordering::SeqCst) {
