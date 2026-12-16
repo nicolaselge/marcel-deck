@@ -270,11 +270,20 @@ jobs:
           win=$(xdotool search --onlyvisible --name 'Marcel Deck' | head -1); echo "window $win"
           xdotool windowactivate --sync "$win" 2>/dev/null; xdotool getwindowgeometry "$win" || true
           eval $(xdotool getwindowgeometry --shell "$win"); echo "at $X,$Y size $WIDTH x $HEIGHT"
-          f() { id=$(xdotool getwindowfocus); echo "$1: focus $id $(xprop -id $id WM_CLASS WM_NAME 2>/dev/null | tr '\n' ' ')"; }
+          f() { id=$(xdotool getwindowfocus -f); echo "$1: real focus $id"; xwininfo -id "$id" 2>/dev/null | grep -E "Window id|geometry" | tr '\n' ' '; echo; }
+          xwininfo -root -tree | grep -v "has no name" | head -60 || true
           f before
           xdotool mousemove $((X + 95)) $((Y + 69)) click 1; sleep 1; f after-click
           xdotool type --delay 80 'hello'; sleep 2
           import -window root smoke/2-typed.png || true
+          eval $(xdotool getmouselocation --shell); echo "under pointer: $WINDOW"
+          deep=$(xwininfo -root -tree | awk '/0x/ {print $1, $0}' | grep -E '[0-9]+x[0-9]+\+0\+0' | awk '{print $1}' | tail -1); echo "deepest guess $deep"
+          for c in $(xwininfo -id "$win" -tree 2>/dev/null | grep -oE '0x[0-9a-f]+' | sort -u); do echo "child $c: $(xwininfo -id $c | grep -E 'geometry|Map State' | tr '\n' ' ')"; done
+          xdotool mousemove $((X + 95)) $((Y + 69)) click 1; sleep 1
+          for c in $(xwininfo -id "$win" -tree 2>/dev/null | grep -oE '0x[0-9a-f]+' | sort -u | tail -n +2); do
+            xdotool windowfocus "$c" 2>/dev/null; sleep 0.3; f "forced $c"; xdotool type --delay 50 "x"; sleep 0.5
+          done
+          import -window root smoke/2b-forced.png || true
           xdotool mousemove $((X + 700)) $((Y + 400)) click 1; sleep 1; xdotool key ctrl+k; sleep 2; f after-ctrl-k
           xdotool type --delay 80 'world'; sleep 2
           import -window root smoke/3-palette.png || true

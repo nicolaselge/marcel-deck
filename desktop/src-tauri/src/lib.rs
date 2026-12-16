@@ -470,7 +470,7 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
         .on_page_load(|_webview, _payload| {
             #[cfg(target_os = "linux")]
             if matches!(_payload.event(), tauri::webview::PageLoadEvent::Finished) {
-                let _ = AsRef::<tauri::Webview<_>>::as_ref(&_webview).set_focus();
+                let r = AsRef::<tauri::Webview<_>>::as_ref(&_webview).set_focus(); eprintln!("FOCUSDBG page-load set_focus {r:?}");
             }
         })
         .build()?;
@@ -501,7 +501,7 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
         // so fields could be clicked but not typed into. Hand it to the page each time.
         #[cfg(target_os = "linux")]
         if let WindowEvent::Focused(true) = event {
-            let _ = AsRef::<tauri::Webview<_>>::as_ref(&w).set_focus();
+            let r = AsRef::<tauri::Webview<_>>::as_ref(&w).set_focus(); eprintln!("FOCUSDBG focused set_focus {r:?}");
         }
         if let WindowEvent::CloseRequested { api, .. } = event {
             if handle.state::<Deck>().has_tray.load(Ordering::SeqCst) {
