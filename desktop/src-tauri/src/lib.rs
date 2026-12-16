@@ -7,6 +7,8 @@
 
 #[cfg(target_os = "macos")]
 mod browser;
+#[cfg(target_os = "linux")]
+mod linux_focus;
 mod i18n;
 mod instance;
 mod server;
@@ -386,7 +388,7 @@ fn desktop_hello(app: AppHandle, deck: State<Deck>) -> serde_json::Value {
 #[tauri::command]
 fn desktop_focus_page(webview: tauri::Webview) {
     #[cfg(target_os = "linux")]
-    let _ = webview.set_focus();
+    linux_focus::focus_page(&webview);
     #[cfg(not(target_os = "linux"))]
     let _ = webview;
 }
@@ -481,7 +483,7 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
         .on_page_load(|_webview, _payload| {
             #[cfg(target_os = "linux")]
             if matches!(_payload.event(), tauri::webview::PageLoadEvent::Finished) {
-                let _ = AsRef::<tauri::Webview<_>>::as_ref(&_webview).set_focus();
+                linux_focus::focus_page(AsRef::<tauri::Webview<_>>::as_ref(&_webview));
             }
         })
         .build()?;
@@ -512,7 +514,7 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
         // so fields could be clicked but not typed into. Hand it to the page each time.
         #[cfg(target_os = "linux")]
         if let WindowEvent::Focused(true) = event {
-            let _ = AsRef::<tauri::Webview<_>>::as_ref(&w).set_focus();
+            linux_focus::focus_page(AsRef::<tauri::Webview<_>>::as_ref(&w));
         }
         if let WindowEvent::CloseRequested { api, .. } = event {
             if handle.state::<Deck>().has_tray.load(Ordering::SeqCst) {

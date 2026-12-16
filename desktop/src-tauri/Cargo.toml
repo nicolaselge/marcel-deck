@@ -33,6 +33,11 @@ sys-locale = "0.3"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# Linux: the keyboard has to be handed to Chromium's X11 window by hand (linux_focus.rs).
+[target.'cfg(target_os = "linux")'.dependencies]
+cef = "=154.5.0"
+x11-dl = "2.21"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
