@@ -1,0 +1,9 @@
+{
+  "productName": "marcel-deck",
+  "bundle": {
+    "linux": {
+      "deb": { "depends": ["libgtk-4-1"], "desktopTemplate": "linux/marcel-deck.desktop" },
+      "rpm": { "depends": ["gtk4"], "desktopTemplate": "linux/marcel-deck.desktop" }
+    }
+  }
+}

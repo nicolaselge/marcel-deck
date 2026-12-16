@@ -248,3 +248,36 @@ jobs:
           releaseBody: ${{ env.RELEASE_BODY }}
           releaseDraft: true
           prerelease: false
+
+      # --- Linux, run by hand: install the .deb just built on this clean machine, start it on a virtual screen,
+      # click in a text field and type. Screenshots and logs are kept as an artifact (never on a tag). ---
+      - name: Linux smoke test
+        if: env.WANTED == 'true' && github.ref_type != 'tag' && startsWith(matrix.os, 'ubuntu')
+        timeout-minutes: 8
+        run: |
+          deb=$(find desktop/src-tauri/target -name '*.deb' | head -1); echo "$deb"
+          dpkg-deb -c "$deb" | awk '{print $1, $6, $7, $8}' | grep -v "/locales/\|/node_modules/\|/web/\|/server/" > smoke-files.txt || true
+          sudo apt-get install -y -qq "./$deb" xvfb openbox xdotool x11-utils imagemagick dbus-x11 > /dev/null
+          mkdir -p smoke && mv smoke-files.txt smoke/
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1600x1000x24 & sleep 2
+          openbox & sleep 1
+          dbus-run-session -- bash -c 'MARCEL_DECK_DATA_DIR=$PWD/smoke-data timeout -k 5 60 marcel-deck > smoke/app.stdout.log 2> smoke/app.stderr.log; echo "exit $?" > smoke/exit.txt' &
+          app=$!
+          sleep 20; import -window root smoke/1-started.png || true
+          xwininfo -root -tree > smoke/tree.txt || true
+          # The filter field at the top of the session list, then the message box of the start screen.
+          win=$(xdotool search --onlyvisible --name 'Marcel Deck' | head -1); echo "window $win"
+          xdotool windowactivate --sync "$win" 2>/dev/null; xdotool getwindowgeometry "$win" || true
+          eval $(xdotool getwindowgeometry --shell "$win"); echo "at $X,$Y size $WIDTH x $HEIGHT"
+          xdotool mousemove $((X + 80)) $((Y + 90)) click 1; sleep 1; xdotool type --delay 80 'hello'; sleep 2
+          import -window root smoke/2-typed.png || true
+          xdotool getwindowfocus getwindowname 2>/dev/null || true
+          wait $app || true
+          cat smoke/exit.txt; echo '--- stderr'; tail -60 smoke/app.stderr.log; echo '--- stdout'; tail -30 smoke/app.stdout.log
+          find smoke-data -name '*.log' -exec cp {} smoke/ \; || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always() && env.WANTED == 'true' && github.ref_type != 'tag' && startsWith(matrix.os, 'ubuntu')
+        with:
+          name: linux-smoke
+          path: smoke

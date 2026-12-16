@@ -145,8 +145,24 @@ struct Paths {
 fn bundle_paths(app: &AppHandle) -> Result<Paths, String> {
     // Tauri puts the `externalBin` program next to the app's own executable, without the target suffix.
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let node = plain(exe.parent().unwrap_or(Path::new(".")).join(if cfg!(windows) { "marcel-deck-node.exe" } else { "marcel-deck-node" }));
-    let res = plain(app.path().resource_dir().map_err(|e| e.to_string())?);
+    let dir = plain(exe.parent().unwrap_or(Path::new(".")).to_path_buf());
+    #[allow(unused_mut)]
+    let mut node = dir.join(if cfg!(windows) { "marcel-deck-node.exe" } else { "marcel-deck-node" });
+    #[allow(unused_mut)]
+    let mut res = plain(app.path().resource_dir().map_err(|e| e.to_string())?);
+    // Linux packages (.deb, .rpm): Chromium needs its files next to the executable, so the executable lives in
+    // `<prefix>/share/<product>/`, while Node.js is in `<prefix>/bin/` and the resources in `<prefix>/lib/<product>/`.
+    // Tauri looks next to the real executable (the one in `share`): look in the package folders too.
+    #[cfg(target_os = "linux")]
+    if let Some(prefix) = dir.parent().and_then(Path::parent) {
+        let product = app.config().product_name.clone().unwrap_or_else(|| "Marcel Deck".into());
+        if !node.exists() && prefix.join("bin").join("marcel-deck-node").exists() {
+            node = prefix.join("bin").join("marcel-deck-node");
+        }
+        if !res.join("server").exists() && prefix.join("lib").join(&product).join("server").exists() {
+            res = prefix.join("lib").join(product);
+        }
+    }
     let paths = Paths { node, script: res.join("server").join("server.mjs"), web: res.join("web") };
     for p in [&paths.node, &paths.script, &paths.web] {
         if !p.exists() {
