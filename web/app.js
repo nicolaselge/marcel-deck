@@ -2737,6 +2737,7 @@ async function newSessionDialog(preset, paneIdx) {
   const under = p => p && (p === base || p.startsWith(base.replace(/[\\/]+$/, '') + pathSep()));
   // The folder starts on its parent, the folder of the space. Only an explicit preset ("new session in this folder") moves it:
   // a remembered folder would go stale as soon as the folder of the space or of the organization changes.
+  // The folder browser stays closed: the folder of the space is the usual choice, "Browse" changes it.
   let dir = under(preset?.cwd) ? preset.cwd : '';
   const { el, close } = dialog(`
     <header><h2>${miniTile(o)} ${t('Nouvelle session')}</h2><p>${t('Un agent Claude Code dans l\'espace « {space} » de {name}.', { space: esc(b.name), name: esc(o.name) })}</p></header>
@@ -2785,7 +2786,7 @@ async function newSessionDialog(preset, paneIdx) {
       box.append(b);
     }
   };
-  $('[data-slot=folder]', el).replaceWith(dirPicker({ orgId: o.id, root: base, value: dir, noneLabel: t("Dossier de l'espace"), open: !dir, onChange: v => { dir = v; loadResume(); } }));
+  $('[data-slot=folder]', el).replaceWith(dirPicker({ orgId: o.id, root: base, value: dir, noneLabel: t("Dossier de l'espace"), onChange: v => { dir = v; loadResume(); } }));
   const modeDd = dropdown({ value: last.mode || 'default', options: MODES, label: t('Permissions'), className: 'full' });
   const modelDd = dropdown({ value: last.model ?? '', options: modelOptions(modelsNow(o.id), last.model), label: t('Modèle'), className: 'full' });
   loadModels(o.id).then(list => modelDd.setOptions(modelOptions(list, modelDd.getValue())));
