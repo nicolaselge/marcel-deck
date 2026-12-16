@@ -7,6 +7,8 @@
 
 #[cfg(target_os = "macos")]
 mod browser;
+#[cfg(target_os = "linux")]
+mod linux_focus;
 mod i18n;
 mod instance;
 mod server;
@@ -145,8 +147,24 @@ struct Paths {
 fn bundle_paths(app: &AppHandle) -> Result<Paths, String> {
     // Tauri puts the `externalBin` program next to the app's own executable, without the target suffix.
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let node = plain(exe.parent().unwrap_or(Path::new(".")).join(if cfg!(windows) { "marcel-deck-node.exe" } else { "marcel-deck-node" }));
-    let res = plain(app.path().resource_dir().map_err(|e| e.to_string())?);
+    let dir = plain(exe.parent().unwrap_or(Path::new(".")).to_path_buf());
+    #[allow(unused_mut)]
+    let mut node = dir.join(if cfg!(windows) { "marcel-deck-node.exe" } else { "marcel-deck-node" });
+    #[allow(unused_mut)]
+    let mut res = plain(app.path().resource_dir().map_err(|e| e.to_string())?);
+    // Linux packages (.deb, .rpm): Chromium needs its files next to the executable, so the executable lives in
+    // `<prefix>/share/<product>/`, while Node.js is in `<prefix>/bin/` and the resources in `<prefix>/lib/<product>/`.
+    // Tauri looks next to the real executable (the one in `share`): look in the package folders too.
+    #[cfg(target_os = "linux")]
+    if let Some(prefix) = dir.parent().and_then(Path::parent) {
+        let product = app.config().product_name.clone().unwrap_or_else(|| "Marcel Deck".into());
+        if !node.exists() && prefix.join("bin").join("marcel-deck-node").exists() {
+            node = prefix.join("bin").join("marcel-deck-node");
+        }
+        if !res.join("server").exists() && prefix.join("lib").join(&product).join("server").exists() {
+            res = prefix.join("lib").join(product);
+        }
+    }
     let paths = Paths { node, script: res.join("server").join("server.mjs"), web: res.join("web") };
     for p in [&paths.node, &paths.script, &paths.web] {
         if !p.exists() {
@@ -364,6 +382,17 @@ fn desktop_hello(app: AppHandle, deck: State<Deck>) -> serde_json::Value {
     serde_json::json!({ "version": app.package_info().version.to_string(), "os": std::env::consts::OS, "schemes": schemes, "browser": cfg!(target_os = "macos"), "lang": lang })
 }
 
+/// Linux: gives the keyboard to the page. GTK keeps it on its own hidden focus window, so a click in a
+/// field shows the caret but typing goes nowhere; web/desktop.js
+/// asks for it on each click. Does nothing elsewhere.
+#[tauri::command]
+fn desktop_focus_page(webview: tauri::Webview) {
+    #[cfg(target_os = "linux")]
+    linux_focus::focus_page(&webview);
+    #[cfg(not(target_os = "linux"))]
+    let _ = webview;
+}
+
 /// Shows a system notification, but only when the user does not look at the deck: the window is
 /// closed (the app is behind its tray icon), minimized, or not the front window. The native side
 /// decides, because the web engines do not report a hidden window in the same way.
@@ -450,6 +479,13 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
         .min_inner_size(420.0, 320.0)
         .background_color(tauri::window::Color(13, 15, 36, 255))
         .on_navigation(move |url| navigation_allowed(&nav, url))
+        // Linux: the page lives in an X11 child window that never takes the keyboard by itself.
+        .on_page_load(|_webview, _payload| {
+            #[cfg(target_os = "linux")]
+            if matches!(_payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                linux_focus::focus_page(AsRef::<tauri::Webview<_>>::as_ref(&_webview));
+            }
+        })
         .build()?;
     *app.state::<Deck>().startup_url.lock().unwrap() = window.url().ok();
     // Closing the window keeps the app (and the sessions) alive behind the tray icon.
@@ -473,6 +509,12 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
         #[cfg(target_os = "macos")]
         if let WindowEvent::Focused(true) = event {
             let _ = handle.run_on_main_thread(browser::deck_focused);
+        }
+        // Linux: the window manager gives the keyboard to the GTK window, not to the page inside it,
+        // so fields could be clicked but not typed into. Hand it to the page each time.
+        #[cfg(target_os = "linux")]
+        if let WindowEvent::Focused(true) = event {
+            linux_focus::focus_page(AsRef::<tauri::Webview<_>>::as_ref(&w));
         }
         if let WindowEvent::CloseRequested { api, .. } = event {
             if handle.state::<Deck>().has_tray.load(Ordering::SeqCst) {
@@ -834,6 +876,7 @@ pub fn run() {
             app_quit,
             desktop_hello,
             desktop_lang,
+            desktop_focus_page,
             desktop_notify,
             desktop_open,
             desktop_pick_folder,

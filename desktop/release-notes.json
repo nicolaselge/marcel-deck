@@ -1,18 +1,31 @@
 {
-  "version": "0.7.1",
+  "version": "0.7.2",
   "items": [
     {
       "kind": "fixed",
-      "en": "A custom accent color could not be turned off: the theme kept it after saving. Choosing another theme now also brings back its own background ambiance.",
-      "fr": "Une couleur d'accent personnalisée ne pouvait plus être désactivée : le thème la gardait après l'enregistrement. Choisir un autre thème remet aussi maintenant son ambiance de fond.",
-      "de": "Eine eigene Akzentfarbe ließ sich nicht mehr ausschalten: Das Thema behielt sie nach dem Speichern. Die Wahl eines anderen Themas bringt jetzt auch dessen eigene Hintergrundstimmung zurück.",
-      "es": "Un color de acento personalizado no se podía desactivar: el tema lo conservaba al guardar. Elegir otro tema ahora también recupera su propio ambiente de fondo.",
-      "it": "Un colore d'accento personalizzato non si poteva più disattivare: il tema lo manteneva dopo il salvataggio. Scegliere un altro tema ora ripristina anche la sua atmosfera di sfondo.",
-      "nl": "Een eigen accentkleur kon niet meer worden uitgeschakeld: het thema hield hem na het opslaan. Een ander thema kiezen brengt nu ook zijn eigen achtergrondsfeer terug.",
-      "pt": "Uma cor de destaque personalizada não podia ser desativada: o tema a mantinha depois de salvar. Escolher outro tema agora também traz de volta o ambiente de fundo dele.",
-      "ja": "カスタムのアクセントカラーをオフにできませんでした:保存後もテーマに残っていました。別のテーマを選ぶと、そのテーマ本来の背景の雰囲気にも戻るようになりました。",
-      "ko": "사용자 지정 강조 색을 끌 수 없었습니다: 저장한 뒤에도 테마에 남아 있었습니다. 이제 다른 테마를 고르면 그 테마의 배경 분위기도 돌아옵니다.",
-      "zh": "自定义强调色无法关闭:保存后主题仍保留它。现在选择其他主题时,也会恢复该主题自己的背景氛围。"
+      "en": "Linux: the app crashed at launch. It is now installed in a folder without a space (/usr/share/marcel-deck), and the package installs GTK 4, which it needs. If you moved the app by hand to open it, remove the old package and your changes before you install this one.",
+      "fr": "Linux : l'app plantait au lancement. Elle s'installe maintenant dans un dossier sans espace (/usr/share/marcel-deck), et le paquet installe GTK 4, dont elle a besoin. Si vous aviez déplacé l'app à la main pour l'ouvrir, retirez l'ancien paquet et vos modifications avant d'installer celui-ci.",
+      "de": "Linux: Die App stürzte beim Start ab. Sie wird jetzt in einem Ordner ohne Leerzeichen installiert (/usr/share/marcel-deck), und das Paket installiert GTK 4, das sie braucht. Wenn du die App von Hand verschoben hast, um sie zu öffnen, entferne das alte Paket und deine Änderungen, bevor du dieses installierst.",
+      "es": "Linux: la app se cerraba al iniciarse. Ahora se instala en una carpeta sin espacios (/usr/share/marcel-deck), y el paquete instala GTK 4, que necesita. Si moviste la app a mano para abrirla, quita el paquete antiguo y tus cambios antes de instalar este.",
+      "it": "Linux: l'app si chiudeva all'avvio. Ora si installa in una cartella senza spazi (/usr/share/marcel-deck), e il pacchetto installa GTK 4, di cui ha bisogno. Se avevi spostato l'app a mano per aprirla, rimuovi il vecchio pacchetto e le tue modifiche prima di installare questo.",
+      "nl": "Linux: de app crashte bij het starten. Hij wordt nu geïnstalleerd in een map zonder spatie (/usr/share/marcel-deck), en het pakket installeert GTK 4, dat hij nodig heeft. Heb je de app met de hand verplaatst om hem te openen, verwijder dan het oude pakket en je wijzigingen voordat je dit installeert.",
+      "pt": "Linux: o app fechava ao abrir. Agora ele é instalado numa pasta sem espaço (/usr/share/marcel-deck), e o pacote instala o GTK 4, de que ele precisa. Se você moveu o app manualmente para abri-lo, remova o pacote antigo e suas alterações antes de instalar este.",
+      "ja": "Linux:起動時にアプリがクラッシュしていました。スペースを含まないフォルダー(/usr/share/marcel-deck)にインストールされるようになり、パッケージは必要な GTK 4 もインストールします。アプリを開くために手動で移動した場合は、このパッケージをインストールする前に古いパッケージと変更を削除してください。",
+      "ko": "Linux: 앱이 실행할 때 충돌했습니다. 이제 공백 없는 폴더(/usr/share/marcel-deck)에 설치되며, 패키지가 필요한 GTK 4도 설치합니다. 앱을 열기 위해 직접 옮겼다면, 이 패키지를 설치하기 전에 이전 패키지와 변경 사항을 제거하세요.",
+      "zh": "Linux:应用启动时崩溃。现在它安装在不含空格的文件夹(/usr/share/marcel-deck)中,安装包也会安装它所需的 GTK 4。如果你曾手动移动应用以便打开,请在安装此版本前删除旧的安装包和你的改动。"
+    },
+    {
+      "kind": "fixed",
+      "en": "Linux: text fields showed the cursor but took no typing. The app now gives the keyboard to the page when its window comes to the front and on each click.",
+      "fr": "Linux : les champs de saisie affichaient le curseur mais ne prenaient pas le texte. L'app donne maintenant le clavier à la page quand sa fenêtre passe au premier plan et à chaque clic.",
+      "de": "Linux: Textfelder zeigten den Cursor, nahmen aber keine Eingabe an. Die App gibt die Tastatur jetzt an die Seite, wenn ihr Fenster nach vorne kommt, und bei jedem Klick.",
+      "es": "Linux: los campos de texto mostraban el cursor pero no aceptaban lo que escribías. Ahora la app da el teclado a la página cuando su ventana pasa al frente y en cada clic.",
+      "it": "Linux: i campi di testo mostravano il cursore ma non accettavano la digitazione. Ora l'app dà la tastiera alla pagina quando la sua finestra passa in primo piano e a ogni clic.",
+      "nl": "Linux: tekstvelden toonden de cursor maar namen geen invoer aan. De app geeft het toetsenbord nu aan de pagina wanneer zijn venster naar voren komt, en bij elke klik.",
+      "pt": "Linux: os campos de texto mostravam o cursor, mas não aceitavam digitação. Agora o app passa o teclado para a página quando a janela vem para a frente e a cada clique.",
+      "ja": "Linux:テキスト欄にカーソルは表示されるのに、入力できませんでした。ウィンドウが前面に来たときとクリックのたびに、アプリがキーボードをページに渡すようになりました。",
+      "ko": "Linux: 텍스트 입력란에 커서는 보였지만 입력이 되지 않았습니다. 이제 창이 앞으로 올 때와 클릭할 때마다 앱이 키보드를 페이지에 넘깁니다.",
+      "zh": "Linux:文本框显示光标却无法输入。现在当窗口切换到前台以及每次点击时,应用都会把键盘交给页面。"
     }
   ]
 }

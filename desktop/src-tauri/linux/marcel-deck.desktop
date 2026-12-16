@@ -1,0 +1,9 @@
+[Desktop Entry]
+Categories={{categories}}
+Comment={{comment}}
+Exec={{exec}}
+StartupWMClass=marcel-deck
+Icon={{icon}}
+Name=Marcel Deck
+Terminal=false
+Type=Application
