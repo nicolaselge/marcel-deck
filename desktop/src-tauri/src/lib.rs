@@ -2,13 +2,8 @@
 //!
 //! This side launches, shows and stops: it starts the Node.js server (server/server.mjs), shows
 //! its interface in a window, keeps a tray icon while the window is closed, and stops the server
-//! with every Claude Code process when the app quits. On macOS it also holds the pages of the
-//! built-in browser (browser.rs).
+//! with every Claude Code process when the app quits.
 
-#[cfg(target_os = "macos")]
-mod browser;
-#[cfg(target_os = "linux")]
-mod linux_focus;
 mod i18n;
 mod instance;
 mod server;
@@ -148,23 +143,8 @@ fn bundle_paths(app: &AppHandle) -> Result<Paths, String> {
     // Tauri puts the `externalBin` program next to the app's own executable, without the target suffix.
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = plain(exe.parent().unwrap_or(Path::new(".")).to_path_buf());
-    #[allow(unused_mut)]
-    let mut node = dir.join(if cfg!(windows) { "marcel-deck-node.exe" } else { "marcel-deck-node" });
-    #[allow(unused_mut)]
-    let mut res = plain(app.path().resource_dir().map_err(|e| e.to_string())?);
-    // Linux packages (.deb, .rpm): Chromium needs its files next to the executable, so the executable lives in
-    // `<prefix>/share/<product>/`, while Node.js is in `<prefix>/bin/` and the resources in `<prefix>/lib/<product>/`.
-    // Tauri looks next to the real executable (the one in `share`): look in the package folders too.
-    #[cfg(target_os = "linux")]
-    if let Some(prefix) = dir.parent().and_then(Path::parent) {
-        let product = app.config().product_name.clone().unwrap_or_else(|| "Marcel Deck".into());
-        if !node.exists() && prefix.join("bin").join("marcel-deck-node").exists() {
-            node = prefix.join("bin").join("marcel-deck-node");
-        }
-        if !res.join("server").exists() && prefix.join("lib").join(&product).join("server").exists() {
-            res = prefix.join("lib").join(product);
-        }
-    }
+    let node = dir.join(if cfg!(windows) { "marcel-deck-node.exe" } else { "marcel-deck-node" });
+    let res = plain(app.path().resource_dir().map_err(|e| e.to_string())?);
     let paths = Paths { node, script: res.join("server").join("server.mjs"), web: res.join("web") };
     for p in [&paths.node, &paths.script, &paths.web] {
         if !p.exists() {
@@ -192,11 +172,6 @@ fn server_env(app: &AppHandle, paths: &Paths) -> HashMap<OsString, OsString> {
     env.insert("DECK_RUNTIME".into(), "desktop".into());
     env.insert("DATA_DIR".into(), deck.data_dir.clone().into());
     env.insert("PUBLIC_DIR".into(), paths.web.clone().into());
-    // The built-in browser lives in this process: the server reaches its pages through this socket.
-    #[cfg(target_os = "macos")]
-    if let Some(socket) = browser::socket() {
-        env.insert("DECK_BROWSER_SOCKET".into(), socket.into());
-    }
     // Default projects folder of a first start. Later the folder of each organization is in the settings.
     if env.get(&OsString::from("WORKSPACE")).map(|v| v.is_empty()).unwrap_or(true) {
         let docs = app.path().document_dir().or_else(|_| app.path().home_dir()).unwrap_or_else(|_| PathBuf::from("."));
@@ -216,13 +191,6 @@ fn show_window(app: &AppHandle) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
-        // The pages of the built-in browser go back to their places (they stay out of sight while the
-        // window is hidden), and what had the keyboard there keeps it (after the focus above).
-        #[cfg(target_os = "macos")]
-        let _ = app.run_on_main_thread(|| {
-            browser::arrange();
-            browser::refocus();
-        });
     }
 }
 
@@ -296,8 +264,6 @@ fn supervise(app: &AppHandle) {
                 ready = true;
                 deck.log.line(&format!("server ready on port {port}"));
                 *deck.ports.lock().unwrap() = vec![port];
-                #[cfg(target_os = "macos")]
-                browser::set_deck_port(port);
                 deck.set_phase(Phase::Ready { port });
                 if let Some(w) = main_window(app) {
                     let _ = w.navigate(local_url(port));
@@ -378,19 +344,8 @@ fn desktop_hello(app: AppHandle, deck: State<Deck>) -> serde_json::Value {
     deck.log.line("interface connected");
     let schemes: Vec<String> = OPEN_SCHEMES.iter().map(|s| s.to_string()).chain(deck.extra_schemes.lock().unwrap().iter().cloned()).collect();
     // The language the user picked in the deck: the interface's own storage is lost at each launch (its port changes).
-    let lang = LANG_FILE.get().and_then(|f| std::fs::read_to_string(f).ok()).map(|s| s.trim().to_string()).filter(|id| CHROMIUM_LANGS.iter().any(|(deck, _)| deck == id));
-    serde_json::json!({ "version": app.package_info().version.to_string(), "os": std::env::consts::OS, "schemes": schemes, "browser": cfg!(target_os = "macos"), "lang": lang })
-}
-
-/// Linux: gives the keyboard to the page. GTK keeps it on its own hidden focus window, so a click in a
-/// field shows the caret but typing goes nowhere; web/desktop.js
-/// asks for it on each click. Does nothing elsewhere.
-#[tauri::command]
-fn desktop_focus_page(webview: tauri::Webview) {
-    #[cfg(target_os = "linux")]
-    linux_focus::focus_page(&webview);
-    #[cfg(not(target_os = "linux"))]
-    let _ = webview;
+    let lang = LANG_FILE.get().and_then(|f| std::fs::read_to_string(f).ok()).map(|s| s.trim().to_string()).filter(|id| LANGS.contains(&id.as_str()));
+    serde_json::json!({ "version": app.package_info().version.to_string(), "os": std::env::consts::OS, "schemes": schemes, "lang": lang })
 }
 
 /// Shows a system notification, but only when the user does not look at the deck: the window is
@@ -479,13 +434,6 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
         .min_inner_size(420.0, 320.0)
         .background_color(tauri::window::Color(13, 15, 36, 255))
         .on_navigation(move |url| navigation_allowed(&nav, url))
-        // Linux: the page lives in an X11 child window that never takes the keyboard by itself.
-        .on_page_load(|_webview, _payload| {
-            #[cfg(target_os = "linux")]
-            if matches!(_payload.event(), tauri::webview::PageLoadEvent::Finished) {
-                linux_focus::focus_page(AsRef::<tauri::Webview<_>>::as_ref(&_webview));
-            }
-        })
         .build()?;
     *app.state::<Deck>().startup_url.lock().unwrap() = window.url().ok();
     // Closing the window keeps the app (and the sessions) alive behind the tray icon.
@@ -499,22 +447,6 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
                 _ => {}
             }
             return;
-        }
-        #[cfg(target_os = "macos")]
-        if let WindowEvent::Resized(_) = event {
-            let _ = handle.run_on_main_thread(browser::arrange);
-        }
-        // The window comes back from the Dock, the app comes back to the front, a click on the title
-        // bar: the page that had the keyboard takes it back, as in Chrome.
-        #[cfg(target_os = "macos")]
-        if let WindowEvent::Focused(true) = event {
-            let _ = handle.run_on_main_thread(browser::deck_focused);
-        }
-        // Linux: the window manager gives the keyboard to the GTK window, not to the page inside it,
-        // so fields could be clicked but not typed into. Hand it to the page each time.
-        #[cfg(target_os = "linux")]
-        if let WindowEvent::Focused(true) = event {
-            linux_focus::focus_page(AsRef::<tauri::Webview<_>>::as_ref(&w));
         }
         if let WindowEvent::CloseRequested { api, .. } = event {
             if handle.state::<Deck>().has_tray.load(Ordering::SeqCst) {
@@ -558,7 +490,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         });
     // macOS: a black "template" image that the menu bar colours. Elsewhere: the app icon.
     if cfg!(target_os = "macos") {
-        tray = tray.icon(tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))?).icon_as_template(true);
+        tray = tray.icon_templated(tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))?);
     } else if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
@@ -731,52 +663,25 @@ mod updater {
     }
 }
 
-/// The folder of the Chromium profiles: a development build has its own, because it encrypts
-/// cookies with another key.
-pub fn chromium_root(data: &Path) -> PathBuf {
-    data.join(if cfg!(debug_assertions) { "chromium-dev" } else { "chromium" })
-}
-
-/// The file where the deck keeps its language for Chromium (menus, dialogs and pages of the built-in browser).
+/// The file where the deck keeps the language the user picked.
 static LANG_FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
-/// The languages of the deck (web/i18n.js), as Chromium names its own.
-const CHROMIUM_LANGS: [(&str, &str); 10] =
-    [("fr", "fr"), ("en", "en-US"), ("es", "es"), ("de", "de"), ("it", "it"), ("pt", "pt-BR"), ("nl", "nl"), ("ja", "ja"), ("zh", "zh-CN"), ("ko", "ko")];
+/// The languages of the deck (web/i18n.js).
+const LANGS: [&str; 10] = ["fr", "en", "es", "de", "it", "pt", "nl", "ja", "zh", "ko"];
 
-fn chromium_lang_of(id: &str) -> Option<&'static str> {
+fn lang_of(id: &str) -> Option<&'static str> {
     let id = id.trim().to_ascii_lowercase();
     let short = id.get(..2)?;
-    CHROMIUM_LANGS.iter().find(|(deck, _)| *deck == short).map(|(_, chromium)| *chromium)
+    LANGS.iter().find(|deck| **deck == short).copied()
 }
 
-/// Chromium's language: the deck's, as it saved it last; else the system's; else English.
-fn chromium_lang(data: &Path) -> &'static str {
-    let lang = std::fs::read_to_string(data.join("browser-lang"))
-        .ok()
-        .and_then(|id| chromium_lang_of(&id))
-        .or_else(|| std::env::var("MARCEL_DECK_LANG").ok().or_else(sys_locale::get_locale).and_then(|tag| chromium_lang_of(&tag)))
-        .unwrap_or("en-US");
-    // Windows: Chromium's texts in a language are in `locales/<lang>.pak` next to the app. The installer
-    // adds the languages of the deck (see .github/workflows/desktop.yml); a build without them stays in English.
-    #[cfg(windows)]
-    {
-        let pak = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join("locales").join(format!("{lang}.pak"))));
-        if !pak.is_some_and(|p| p.is_file()) {
-            return "en-US";
-        }
-    }
-    lang
-}
-
-/// The deck saves the language the user picked: the deck reads it back at each start (desktop_hello),
-/// and Chromium takes it at the next launch. Without a choice, both follow the system. The native
+/// The deck saves the language the user picked: the deck reads it back at each start (desktop_hello).
+/// Without a choice, it follows the system. The native
 /// texts (tray menu, folder and file choosers, start-up page) take it at once.
 #[tauri::command]
 fn desktop_lang(app: AppHandle, deck: State<Deck>, lang: String) {
     let Some(file) = LANG_FILE.get() else { return };
-    let Some(chromium) = chromium_lang_of(&lang) else { return };
-    let id = CHROMIUM_LANGS.iter().find(|(_, c)| *c == chromium).map(|(deck, _)| *deck).unwrap_or("en");
+    let Some(id) = lang_of(&lang) else { return };
     if std::fs::read_to_string(file).ok().as_deref().map(str::trim) != Some(id) {
         let _ = std::fs::write(file, id);
     }
@@ -789,75 +694,17 @@ fn desktop_lang(app: AppHandle, deck: State<Deck>, lang: String) {
     }
 }
 
-/// Chromium asks to restart (the "Relaunch" button of chrome://flags or chrome://settings, see
-/// browser.rs): Chromium alone must not restart, the app does, after the user agrees, so that its
-/// server stops first and the sessions do not stop without a word. Never called on the main thread.
-#[cfg(target_os = "macos")]
-fn ask_relaunch(app: &AppHandle) {
-    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
-    let s = app.state::<Deck>().strings();
-    let mut dialog = app.dialog().message(s.relaunch_ask).title("Marcel Deck").kind(MessageDialogKind::Info).buttons(MessageDialogButtons::OkCancelCustom(s.relaunch.into(), s.cancel.into()));
-    if let Some(w) = main_window(app) {
-        dialog = dialog.parent(&w);
-    }
-    let app = app.clone();
-    dialog.show(move |yes| {
-        if yes {
-            app.state::<Deck>().log.line("restart asked from a page of Chromium");
-            app.request_restart();
-        }
-    });
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
     let data = data_dir(&home);
-    // Chromium locks its profile before any plugin runs, so the single-instance plugin comes too
-    // late: a second launch asks the first one to show its window, here, before Chromium starts.
+    // A second launch asks the first one to show its window, here, before anything else starts.
     if !instance::claim(&data) {
         return;
     }
-    // The web engine. Its profile (cookies, extensions, history of the built-in browser) lives in
-    // the data folder; a development build has its own, because it encrypts cookies with another key.
-    let profile = chromium_root(&data);
-    // The profiles of deleted organizations that were open: Chromium has let them go now.
-    #[cfg(target_os = "macos")]
-    if let Ok(list) = std::fs::read_to_string(profile.join(browser::TRASH)) {
-        for name in list.lines().filter(|n| n.starts_with("Org-") && !n.contains(['/', '\\']) && !n.contains("..")) {
-            let _ = std::fs::remove_dir_all(profile.join(name));
-        }
-        let _ = std::fs::remove_file(profile.join(browser::TRASH));
-    }
-    #[allow(unused_mut)]
+    // The file keeps its old name: the language saved by an earlier version stays.
     let _ = LANG_FILE.set(data.join("browser-lang"));
-    // Chromium's own texts (menus, dialogs, its pages) in the language of the deck.
-    let mut cef = tauri_runtime_cef::Cef::default().root_cache_path(profile).command_line_arg("lang", Some(chromium_lang(&data)));
-    // A test build is signed anew at each build: macOS would ask for the keychain password at each
-    // start. It encrypts cookies with Chromium's fixed key instead (its profiles are apart, see above).
-    if cfg!(debug_assertions) {
-        cef = cef.secret_storage(tauri_runtime_cef::SecretStorage::Mock);
-    }
-    // The built-in browser loads unpacked extensions: its own helper, which turns the pages that
-    // ask for a window into tabs, and the ones the user put in the "extensions" folder.
-    #[cfg(target_os = "macos")]
-    {
-        let mut extensions = browser::user_extensions(&data);
-        extensions.extend(browser::prepare_bridge(&data));
-        if !extensions.is_empty() {
-            let list = extensions.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>().join(",");
-            cef = cef.disable_features(["DisableLoadExtensionCommandLineSwitch"]).command_line_arg("load-extension", Some(list));
-        }
-        // Each organization has a profile of its own (browser.rs). The interface keeps the first one:
-        // Chromium would otherwise start with the profile used last. Signing in to Chromium itself and
-        // its sync only work in Google Chrome: they are off (signing in to Google sites is not).
-        cef = cef
-            .command_line_arg("profile-directory", Some("Default"))
-            .command_line_arg("allow-browser-signin", Some("false"))
-            .command_line_arg("disable-sync", None::<String>);
-    }
     let mut builder = tauri::Builder::default()
-        .runtime(cef)
         // First plugin: a second launch only shows the window of the first one.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
         .plugin(tauri_plugin_notification::init())
@@ -876,38 +723,13 @@ pub fn run() {
             app_quit,
             desktop_hello,
             desktop_lang,
-            desktop_focus_page,
             desktop_notify,
             desktop_open,
             desktop_pick_folder,
             desktop_pick_files,
             desktop_update_check,
             desktop_update_install,
-            desktop_update_status,
-            #[cfg(target_os = "macos")]
-            browser::desktop_browser_place,
-            #[cfg(target_os = "macos")]
-            browser::desktop_browser_close,
-            #[cfg(target_os = "macos")]
-            browser::desktop_browser_devtools,
-            #[cfg(target_os = "macos")]
-            browser::desktop_browser_side,
-            #[cfg(target_os = "macos")]
-            browser::desktop_browser_reopen,
-            #[cfg(target_os = "macos")]
-            browser::desktop_browser_remember,
-            #[cfg(target_os = "macos")]
-            browser::desktop_browser_held,
-            #[cfg(target_os = "macos")]
-            browser::desktop_browser_bar,
-            #[cfg(target_os = "macos")]
-            browser::desktop_browser_answer,
-            #[cfg(target_os = "macos")]
-            browser::desktop_browser_side_panels,
-            #[cfg(target_os = "macos")]
-            browser::desktop_browser_tabs,
-            #[cfg(target_os = "macos")]
-            browser::desktop_browser_theme
+            desktop_update_status
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -935,8 +757,6 @@ pub fn run() {
             }
             build_window(&handle)?;
             instance::ready(&handle, show_window);
-            #[cfg(target_os = "macos")]
-            browser::setup(&handle, &data_dir, |line| log.line(line));
             launch(&handle);
             Ok(())
         });
@@ -951,9 +771,6 @@ pub fn run() {
                 api.prevent_exit();
             }
         }
-        // The app quits (app.exit): the pages of the built-in browser close without asking first.
-        #[cfg(target_os = "macos")]
-        RunEvent::ExitRequested { .. } => browser::quitting(),
         RunEvent::Exit => {
             app.state::<Deck>().stop_server();
             instance::release();

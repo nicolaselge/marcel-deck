@@ -49,8 +49,7 @@ jobs:
             bundles: nsis
             updater: true
           - name: Linux
-            # Chromium (CEF) builds on GTK 4.14: Ubuntu 24.04 is the first runner that has it.
-            os: ubuntu-24.04
+            os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             # No AppImage: linuxdeploy runs ldd on every binary of the bundle and stops on the embedded ones (Node.js, Claude Code).
             bundles: deb,rpm
@@ -80,7 +79,7 @@ jobs:
         if: env.WANTED == 'true' && startsWith(matrix.os, 'ubuntu')
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev librsvg2-dev libssl-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
         if: env.WANTED == 'true'
@@ -97,18 +96,6 @@ jobs:
         with:
           workspaces: desktop/src-tauri -> target
           key: ${{ matrix.target }}
-
-      # The Chromium runtime (CEF) builds its wrapper with CMake and Ninja.
-      - name: Install Ninja
-        if: env.WANTED == 'true'
-        shell: bash
-        run: |
-          if command -v ninja >/dev/null; then exit 0; fi
-          case "$RUNNER_OS" in
-            Linux) sudo apt-get update && sudo apt-get install -y ninja-build ;;
-            macOS) brew install ninja ;;
-            Windows) choco install ninja -y ;;
-          esac
 
       - name: Install the Tauri CLI
         if: env.WANTED == 'true'
@@ -189,42 +176,6 @@ jobs:
         run: |
           { echo "RELEASE_BODY<<MARCEL_EOF"; node desktop/scripts/release-body.mjs; echo "MARCEL_EOF"; } >> "$GITHUB_ENV"
 
-      # Chromium 154 builds ANGLE into libcef: its archive has no libEGL and libGLESv2 any more, but the bundler of
-      # Tauri 3.0.0-alpha.6 still copies them on Windows and Linux. Build first (that downloads Chromium), then put two
-      # empty libraries under those names: Chromium loads neither. The packaging step below rebuilds nothing.
-      - name: Fill in the Chromium files the bundler expects (Windows, Linux)
-        if: env.WANTED == 'true' && !startsWith(matrix.os, 'macos')
-        shell: bash
-        working-directory: desktop
-        run: |
-          npm run tauri build -- --target ${{ matrix.target }} --no-bundle ${{ env.UPDATER_ARGS }}
-          if [ "$RUNNER_OS" = Windows ]; then root=$(cygpath -u "$LOCALAPPDATA"); lib=libcef.dll; ext=dll; else root="$HOME/.cache"; lib=libcef.so; ext=so; fi
-          found=$(find "$root" -path '*tauri-cef*' -name "$lib" -print -quit)
-          if [ -z "$found" ]; then echo "::error::No Chromium distribution under $root"; exit 1; fi
-          dir=$(dirname "$found")
-          mkdir -p "$RUNNER_TEMP/stub" && : > "$RUNNER_TEMP/stub/empty.rs"
-          for name in libEGL libGLESv2; do
-            if [ ! -e "$dir/$name.$ext" ]; then
-              rustc --crate-type cdylib --crate-name "$name" -A warnings -C opt-level=s --out-dir "$RUNNER_TEMP/stub" "$RUNNER_TEMP/stub/empty.rs"
-              built=$(find "$RUNNER_TEMP/stub" -maxdepth 1 \( -name "$name.$ext" -o -name "lib$name.$ext" \) -print -quit)
-              cp "$built" "$dir/$name.$ext"
-              echo "Added an empty $name.$ext to $dir"
-            fi
-          done
-          # The bundler of Tauri 3.0.0-alpha.6 puts only en-US.pak in the Windows installer: Chromium's menus and
-          # dialogs (--lang, see src/lib.rs) need the pak of each language of the deck too.
-          if [ "$RUNNER_OS" = Windows ]; then
-            mkdir -p src-tauri/resources/cef-locales
-            # A missing language stays in English (src/lib.rs falls back to en-US): the build goes on.
-            for lang in fr es de it pt-BR nl ja zh-CN ko; do
-              if [ -f "$dir/locales/$lang.pak" ]; then cp "$dir/locales/$lang.pak" src-tauri/resources/cef-locales/; else echo "::warning::No $lang.pak in $dir/locales"; fi
-            done
-            if [ -n "$(ls -A src-tauri/resources/cef-locales)" ]; then
-              echo '{ "bundle": { "resources": { "resources/cef-locales/": "locales/" } } }' > src-tauri/tauri.locales.conf.json
-              echo "LOCALE_ARGS=--config src-tauri/tauri.locales.conf.json" >> "$GITHUB_ENV"
-            fi
-          fi
-
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5   # v0
         if: env.WANTED == 'true'
         env:
@@ -241,7 +192,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: desktop
-          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ env.UPDATER_ARGS }} ${{ env.LOCALE_ARGS }}
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ env.UPDATER_ARGS }}
           # On a tag: that tag. By hand: no tag, so the action builds and uploads nothing (a test of the build).
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: Marcel Deck __VERSION__

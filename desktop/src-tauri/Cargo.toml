@@ -13,19 +13,16 @@ name = "marcel_deck_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "3.0.0-alpha", features = [] }
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "3.0.0-alpha", features = ["tray-icon", "image-png"] }
-# The web engine: Chromium (CEF), for the interface and for the built-in browser.
-tauri-runtime-cef = { version = "3.0.0-alpha" }
-tauri-plugin-single-instance = "3.0.0-alpha"
-tauri-plugin-notification = "3.0.0-alpha"
-tauri-plugin-opener = "3.0.0-alpha"
-# The XDG portal for the file choosers on Linux, not GTK 3: the window runs on GTK 4, and both in one process stop it.
-tauri-plugin-dialog = { version = "3.0.0-alpha", default-features = false, features = ["xdg-portal"] }
+tauri = { version = "2.13", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
 # Off by default: the updater needs a signing key pair (see desktop/README.md).
-tauri-plugin-updater = { version = "3.0.0-alpha", optional = true }
+tauri-plugin-updater = { version = "2", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sys-locale = "0.3"
@@ -33,21 +30,8 @@ sys-locale = "0.3"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-# Linux: the keyboard has to be handed to Chromium's X11 window by hand (linux_focus.rs).
-[target.'cfg(target_os = "linux")'.dependencies]
-cef = "=154.5.0"
-x11-dl = "2.21"
-
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
-
-# The built-in browser drives Chromium's own windows (browser.rs). The version is the one tauri-runtime-cef pins.
-[target.'cfg(target_os = "macos")'.dependencies]
-cef = "=154.5.0"
-objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSGeometry", "NSRange"] }
-# The handler of the keys of the app (browser.rs, `watch_keys`): an Objective-C block.
-block2 = "0.6"
 
 [features]
 updater = ["dep:tauri-plugin-updater"]

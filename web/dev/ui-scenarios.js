@@ -157,41 +157,6 @@ export async function run({ layouts = true, only } = {}) {
     if ($('#gitView')) await click($('#gitView [data-a=close]'), 400);
   }
 
-  // Built-in browser. The pages belong to the desktop app: here a stand-in plays the app, so the view shows
-  // its two states (an empty tab, a tab with a page and its developer tools) without the app and without network.
-  const bp = $('.pane.focused[data-sid]') || $('.pane[data-sid]');
-  if (bp) {
-    const { openBrowser, closeBrowser } = await import('../browser.js');
-    const real = [window.__MARCEL_DESKTOP__, window.__MARCEL_BROWSER__];
-    const tell = detail => window.dispatchEvent(new CustomEvent('marcel:browser', { detail }));
-    window.__MARCEL_DESKTOP__ = { ...real[0], browser: true };
-    window.__MARCEL_BROWSER__ = { place() {}, close: tab => tell({ type: 'closed', tab }), tabs() {}, devtools: (action, tab) => tell({ type: 'devtools', tab, open: action === 'open' }) };
-    await check('browser: empty view', async () => { openBrowser(bp.dataset.sid); await settle(900); return !!$('#webView .wv-empty:not([hidden])'); });
-    await check('browser: a page', async () => {
-      tell({ type: 'state', tab: bp.dataset.sid, url: 'https://example.com/', title: 'A page with a long title that must not break the row of tabs', loading: true });
-      await settle(500);
-      return $('#webView').classList.contains('live') && $('#webView .wv-empty').hidden;
-    });
-    await check('browser: developer tools', async () => { await click($('#webView [data-a=tools]'), 400); return !$('#webView .wv-dock').hidden && !$('#webView .wv-console').hidden && !$('#webView .wv-split').hidden; });
-    await check('browser: tools on the right', async () => { await click($('#webView .wv-dock [data-v=right]'), 300); return $('#webView .wv-stage').dataset.dock === 'right'; });
-    await check('browser: wider console with the keyboard', async () => {
-      const split = $('#webView .wv-split'), before = +split.getAttribute('aria-valuenow');
-      split.focus(); split.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); await settle(200);
-      return +split.getAttribute('aria-valuenow') > before;
-    });
-    await check('browser: tools at the bottom', async () => { await click($('#webView .wv-dock [data-v=bottom]'), 300); return $('#webView .wv-split').getAttribute('aria-orientation') === 'horizontal'; });
-    await check('browser: second tab', () => click($('#webView .tt-add'), 700));
-    await check('browser: rename a tab', async () => { await click($('#webView .term-tab.on [data-a=rename]'), 300); return !!$('#webView .tt-input'); });
-    await esc();
-    await check('browser: close the second tab', () => click($('#webView .term-tab.on [data-a=close]'), 600));
-    await check('browser: of the organization', async () => { closeBrowser(); await settle(200); return click($('#railFoot [data-a=web]') , 900) && !!$('#webView'); });
-    // The top bar holds the same tools, for when the list is hidden (hidden itself on small screens).
-    if (innerWidth > 900) await check('browser: from the top bar', async () => { closeBrowser(); await settle(200); await click($('#orgTools [data-a=web]'), 900); return !!$('#webView'); });
-    closeBrowser(); await settle(300);
-    tell({ type: 'tabs', tabs: [] });
-    [window.__MARCEL_DESKTOP__, window.__MARCEL_BROWSER__] = real;
-  }
-
   // Light editor: the tree, a folder, a file in Monaco, the list hidden (wide) or as a drawer over the code (narrow), the search, a file the deck refuses.
   const ep = $('.pane.focused[data-sid]') || $('.pane[data-sid]');
   if (ep) {

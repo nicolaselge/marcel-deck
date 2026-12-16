@@ -1,9 +1,9 @@
-//! One running app per data folder, decided before Chromium starts.
+//! One running app per data folder, decided before the app starts.
 //!
 //! The first launch locks a file in the data folder and listens on a local port, written next to it.
 //! A later launch finds the file locked, connects to that port, which asks the first one to show its
-//! window, and leaves. The same on macOS, Windows and Linux: Chromium locks its profile before any
-//! Tauri plugin runs, so the single-instance plugin alone comes too late.
+//! window, and leaves. The same on macOS, Windows and Linux. The lock is released at exit, so an
+//! update that restarts the app is not taken for a second launch.
 
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 static READY: OnceLock<(AppHandle, fn(&AppHandle))> = OnceLock::new();
 /// The locked file and the port file, while this launch is the running one.

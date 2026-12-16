@@ -1,16 +1,11 @@
 # Marcel Deck — desktop app
 
-A [Tauri 3](https://tauri.app) app (alpha) with the Chromium runtime (CEF), for macOS 13 or later, Windows and Linux. Chromium is bundled: the machine needs no Chrome, Edge or WebView2. The Linux packages are built on Ubuntu 24.04 and need a system of that generation (GTK 4.14, glibc 2.39): Ubuntu 24.04 or later, Debian 13 or later, Fedora 40 or later. It starts the Node.js server (`../server/server.mjs`) and shows the interface (`../web/`) in its own window.
+A [Tauri 2](https://tauri.app) app for macOS 13 or later, Windows and Linux. It uses the web view of the system: WKWebView on macOS, WebView2 on Windows, WebKitGTK 4.1 on Linux. It starts the Node.js server (`../server/server.mjs`) and shows the interface (`../web/`) in its own window.
 
-The Rust side launches, shows and stops. On macOS it also holds the pages of the built-in browser (`src/browser.rs`).
-
-- **Browser profiles** (macOS). Each organisation has its own Chromium profile, `chromium/Org-<id>` in the data folder (`chromium-dev` for a debug build), made the first time one of its pages opens. The tabs of a session use the profile of its organisation. The app window itself uses `Default`. A command handler opens the pages of the Chrome menu (history, settings, extensions…) as tabs and hides Chromium profiles, sign-in to Chromium and sync. The server sends the list of organisations at start and after a deletion: the profiles of the others are deleted, or listed in `chromium/marcel-trash` and deleted at the next start when they are open. A debug build encrypts cookies with Chromium's fixed key instead of the keychain, so macOS asks no keychain password at each new build.
-- **Extensions** (macOS). The helper extension (`browser-bridge/` in the data folder) turns each page that Chromium opens in a window of its own into a tab of the app. A tab that another extension creates with `chrome.tabs.create` is closed and opened again as a tab of the app, under another tab id: an extension that follows its own tab (`chrome.tabs.onUpdated` on that id, to read a sign-in redirect) does not see it. The helper extension also sends the list of the extensions that are on, so the side panel follows an addition, a removal or a change at once.
-- **Relaunch** (macOS). The "Relaunch" buttons of `chrome://flags` and `chrome://settings` ask the app to restart (after the user agrees): Chromium never restarts by itself, so the server always stops first.
-- **Lists of suggestions** (macOS). Chromium takes a choice in its lists (saved passwords, addresses, `<datalist>`) only after its UI thread was idle once, and the external message pump of tauri-runtime-cef almost never reports idle. While such a list is on screen, `src/browser.rs` lets CEF report idle every 300 ms and on each click or key ("Chromium's lists of suggestions"). Remove it when CEF reports idle with delayed work waiting (`MessagePumpExternal::DirectRunWork`).
+The Rust side only launches, shows and stops. Web pages open in the user's own browser: the server finds the installed browsers and starts the one the organization or the space chose (`../server/browsers.mjs`).
 
 - **Start.** It reads the environment of your login shell (macOS and Linux), starts the bundled Node.js with `server.mjs` on a free local port, waits for `GET /api/health`, then loads `http://127.0.0.1:<port>` in the window.
-- **One app at a time** (`src/instance.rs`, all platforms). Before Chromium starts, the app locks `instance.lock` in the data folder and listens on a local port, written in `instance.port`. A second launch finds the file locked, asks the first one through that port to show its window, and leaves.
+- **One app at a time** (`src/instance.rs`, all platforms). At start, the app locks `instance.lock` in the data folder and listens on a local port, written in `instance.port`. A second launch finds the file locked, asks the first one through that port to show its window, and leaves.
 - **Window closed.** The app stays behind its tray icon (menu bar on macOS). The sessions keep running. The tray icon, the Dock icon or a second launch show the window again.
 - **Quit.** The server stops its turns and removes its lock. Then the app kills what is left: the process group on macOS and Linux, a job object on Windows.
 
@@ -18,7 +13,7 @@ Data folder: `~/.marcel-deck`. Only one server can use it at a time; the app tel
 
 ## Develop and build
 
-You need Node.js 22 or newer, Rust 1.95 or newer, CMake, Ninja, and the [Tauri system dependencies](https://tauri.app/start/prerequisites/) of your system. The first build downloads Chromium (the CEF binaries, about 1 GB) into the cache of the system; set `CEF_PATH` to use a copy that is already there.
+You need Node.js 22 or newer, Rust 1.95 or newer, and the [Tauri system dependencies](https://tauri.app/start/prerequisites/) of your system.
 
 ```bash
 cd desktop
@@ -44,7 +39,7 @@ Environment variables the app reads:
 | Variable | Effect |
 |---|---|
 | `MARCEL_DECK_DATA_DIR` | Another data folder (tests, a second profile) |
-| `MARCEL_DECK_LANG` | Language of the tray menu, the start-up page and the built-in browser (`fr`, `en`, `de`…) until a language is picked in the deck; default: the system language |
+| `MARCEL_DECK_LANG` | Language of the tray menu and the start-up page (`fr`, `en`, `de`…) until a language is picked in the deck; default: the system language |
 | `MARCEL_DECK_OPEN_SCHEMES` | More link types the app accepts to open, for an editor that is not in the built-in list (for example `myeditor,other`). Set it in your shell profile |
 | `WORKSPACE` | Default projects folder of a first start (default: your Documents folder) |
 
@@ -57,9 +52,6 @@ The interface is a remote page for Tauri (`http://127.0.0.1:<port>`). It gets no
 - `desktop_pick_folder`: the system's folder chooser. Folders only.
 - `desktop_pick_files`: the system's file chooser. It returns the paths of the files the user picked.
 - `desktop_hello`: version and system.
-- `desktop_browser_*` (macOS): show a tab of the built-in browser over a room of the window, close it, open its developer tools, paint its toolbar with a Chrome theme made from the colors of the organization on show. A tab opens `http` and `https` addresses only, and never the deck itself.
-
-The server reaches the pages of the built-in browser through a socket in the data folder (`browser.sock`, mode 600) for Claude's browser tools. No debugging port is open.
 
 The window itself loads only the app's own page and the local server. `../web/desktop.js` is the bridge on the interface side; it does nothing in a browser.
 

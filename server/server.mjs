@@ -8,7 +8,7 @@ import { WebSocketServer } from 'ws';
 import { createServer } from 'node:http';
 import { query, listSessions, getSessionMessages, createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { setDeckPort, browserAvailable, browserTool, browserToolTab, browserRefLabel, closeBrowserTabs, keepBrowserProfiles } from './browser.mjs';
+import { installedBrowsers, browserFor, openUrl, driveServer, keepDriveProfiles } from './browsers.mjs';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -502,7 +502,9 @@ async function guardTool(s, input, signal) {
 // ---------- Tools of the deck for Claude ----------
 
 const toolText = s => ({ content: [{ type: 'text', text: s }] });
-const DECK_READ_TOOLS = ['mcp__deck__terminal_list', 'mcp__deck__terminal_read', 'mcp__deck__browser_snapshot', 'mcp__deck__browser_screenshot', 'mcp__deck__browser_tabs'];
+const DECK_READ_TOOLS = ['mcp__deck__terminal_list', 'mcp__deck__terminal_read'];
+// The browser Claude drives (browsers.mjs): reading a page needs no question; acting on it does.
+const BROWSER_READ_TOOLS = ['take_snapshot', 'take_screenshot', 'list_pages', 'list_network_requests', 'get_network_request', 'list_console_messages', 'get_console_message', 'wait_for'].map(n => 'mcp__browser__' + n);
 
 /**
  * The terminal panel of the session, for Claude: the same shells the user sees and types in.
@@ -511,32 +513,17 @@ const DECK_READ_TOOLS = ['mcp__deck__terminal_list', 'mcp__deck__terminal_read',
 function deckTools(s) {
   const idOf = tab => tab === 1 ? s.id : `${s.id}~${tab}`;
   const tab = z.number().int().min(1).max(9).optional().describe('Terminal tab number, 1 by default.');
-  // The built-in browser: tabs of its own for this session, in the app window. The user sees the same pages and uses them directly.
-  const run = async (name, a) => {
-    try {
-      const r = await browserTool(s.id, name, a, s.orgId);
-      if (name !== 'tabs') broadcast({ type: 'browser.used', sessionId: s.id, tab: browserToolTab(s.id) });
-      return r.image ? { content: [{ type: 'image', data: r.image, mimeType: 'image/jpeg' }] } : toolText(r.text);
-    } catch (e) { return { content: [{ type: 'text', text: e.message }], isError: true }; }
-  };
-  const ref = z.number().int().min(1).describe('The number of the control, from the last browser_snapshot.');
-  const browserTools = !browserAvailable() ? [] : [
-    tool('browser_navigate', "Opens an address in the built-in browser of Marcel Deck (this session's own tab) and returns the page: its text and its controls, each with a number. Use the built-in browser to read or use a web page when the claude-in-chrome tools are not available, or when the user asks for it. The user sees the same page in the deck and can sign in there themselves. Sign-ins stay in the deck, apart from the user's own browser.",
-      { url: z.string().min(1).max(2000).describe('An http or https address.') }, a => run('navigate', a)),
-    tool('browser_snapshot', 'Returns what the built-in browser shows now: address, title, text of the page, and its controls with their numbers. Take a new one after the page changed.', {}, () => run('snapshot')),
-    tool('browser_screenshot', 'Returns a picture of what the built-in browser shows now. Use it when the layout or an image matters; browser_snapshot is cheaper for text.', {}, () => run('screenshot')),
-    tool('browser_click', 'Clicks a control of the page in the built-in browser, then returns the page.', { ref }, a => run('click', a)),
-    tool('browser_type', 'Replaces the content of a field of the page in the built-in browser. Never type a password or a payment detail: ask the user to type it themselves in the browser view of the deck.',
-      { ref, text: z.string().max(8000), submit: z.boolean().optional().describe('Press Enter after typing.') }, a => run('type', a)),
-    tool('browser_select', 'Chooses an option of a select control of the page in the built-in browser.', { ref, option: z.string().max(300).describe('The label of the option.') }, a => run('select', a)),
-    tool('browser_press_key', 'Presses a key in the built-in browser, on the focused control: Enter, Escape, Tab, ArrowDown, PageDown…', { key: z.string().regex(/^[\w+]{1,40}$/) }, a => run('press_key', a)),
-    tool('browser_scroll', 'Scrolls the page of the built-in browser, then returns it. Positive pixels scroll down; most of one screen by default.', { pixels: z.number().int().min(-20000).max(20000).optional() }, a => run('scroll', a)),
-    tool('browser_back', 'Goes back one page in the built-in browser, then returns the page.', {}, () => run('back')),
-    tool('browser_tabs', 'Lists the tabs of this session in the built-in browser (the user can open several) and says which one your tools use.', {}, () => run('tabs')),
-    tool('browser_use_tab', 'Chooses the tab of the built-in browser that your tools use from now on, and returns its page. A number that is not open yet opens a new tab.', { tab: z.number().int().min(1).max(8) }, a => run('use_tab', a)),
-  ];
+  // A link for the user: it opens in the browser of the space or of the organization, where the user sees it.
+  const openLink = tool('open_in_browser', "Opens a web address in the user's own browser (the one chosen in the settings of the organization or of the space, else the system's default), for the user to see: a page you made, a pull request, a preview of a local server. It returns at once and does not give you the page: to read or use a page, use the browser tools when you have them.",
+    { url: z.string().min(1).max(2000).describe('An http or https address.') }, async a => {
+      try {
+        const org = getOrg(s.orgId);
+        await openUrl(a.url, browserFor(org, getSpace(org, s.spaceId)));
+        return toolText('Opened in the browser.');
+      } catch (e) { return { content: [{ type: 'text', text: e.message }], isError: true }; }
+    });
   return createSdkMcpServer({ name: 'deck', version: '1.0.0', tools: [
-    ...browserTools,
+    openLink,
     ...(!terminalAvailable() ? [] : [
     tool('terminal_list', "Lists the terminals open in the user's terminal panel for this session (Marcel Deck): tab number, folder, shell, state, and the jobs that run in each one now (command, ports it listens on, how long).", {}, async () => {
       const list = sessionTerminals(s.id);
@@ -580,14 +567,14 @@ async function runTurn(s, text) {
     pending.set(id, { sessionId: s.id, resolve, kind, toolName, input, suggestions });
     emit(s, kind === 'question'
       ? { kind: 'question', id, questions: input.questions || [] }
-      // A number of the page says nothing to the user: the card shows the control it stands for.
-      : { kind: 'approval', id, toolName, input: truncate(/^mcp__deck__browser_/.test(toolName) && input?.ref ? { ...input, control: browserRefLabel(browserToolTab(s.id) > 1 ? `${s.id}~${browserToolTab(s.id)}` : s.id, input.ref) } : input, 3000), canAlways: !!suggestions?.length });
+      : { kind: 'approval', id, toolName, input: truncate(input, 3000), canAlways: !!suggestions?.length });
     update(s, { status: 'waiting' });
     signal.addEventListener('abort', () => {
       if (pending.delete(id)) resolve({ behavior: 'deny', message: 'Interrupted by the user.' });
     }, { once: true });
   });
 
+  const drive = driveServer(browserFor(org, getSpace(org, s.spaceId)), DATA_DIR, org.id);
   const q = query({
     // The language rule also rides with each message: a system prompt rule alone loses against skills or CLAUDE.md that say "answer in the user's language".
     // What runs in the terminals of this project rides the same way: it changes between turns, and a system prompt that changes loses its cache.
@@ -616,8 +603,9 @@ async function runTurn(s, text) {
       systemPrompt: { type: 'preset', preset: 'claude_code', ...(append ? { append } : {}) },
       ...(smart ? { agents: DECK_AGENTS } : {}),
       settingSources: ['user', 'project', 'local'],
-      // The deck's own tools: the terminal panel of the session and the built-in browser. Reading needs no question; acting does.
-      mcpServers: { deck: deckTools(s) }, allowedTools: DECK_READ_TOOLS,
+      // The deck's own tools (the terminal panel of the session, links for the user) and the browser of the space or of the
+      // organization when Claude can drive it (browsers.mjs). Reading needs no question; acting does.
+      mcpServers: { deck: deckTools(s), ...(drive ? { browser: drive } : {}) }, allowedTools: [...DECK_READ_TOOLS, ...(drive ? BROWSER_READ_TOOLS : [])],
       // Claude in Chrome: the CLI leaves its browser tools off unless asked.
       extraArgs: { chrome: null },
       stderr: line => process.stderr.write(`[${s.id.slice(0, 8)}] ${line}`),
@@ -770,7 +758,7 @@ const REPORT_LANGS = ['French', 'English', 'Spanish', 'German', 'Italian', 'Port
 const getSession = id => { const s = sessions.get(id); if (!s) throw new Error('Unknown session'); return s; };
 
 app.get('/api/info', (req, res) => res.json({
-  runtime: RUNTIME, browser: browserAvailable(), modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), sep: path.sep, orgs: store.orgs.map(publicOrg),
+  runtime: RUNTIME, browsers: installedBrowsers(), modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), sep: path.sep, orgs: store.orgs.map(publicOrg),
 }));
 
 // Per-organization sounds, synthesized in the browser. Orgs saved before this have no `sound`:
@@ -818,6 +806,13 @@ function applyOrgPatch(o, body) {
   if (typeof body.context === 'string') o.context = cleanContext(body.context) || undefined;
   // Code editor that "Open in editor" links target. The link is opened by the browser: no command runs here.
   if (body.editor !== undefined) o.editor = cleanEditor(body.editor);
+  // Browser that links open in, and that Claude drives (browsers.mjs). null = the system's default browser.
+  if (body.browser === null) delete o.browser;
+  else if (body.browser && typeof body.browser === 'object') {
+    const id = String(body.browser.id || '').replace(/[^\w-]/g, '').slice(0, 40);
+    o.browser = { ...(id ? { id } : {}), ...(body.browser.newWindow ? { newWindow: true } : {}) };
+    if (!Object.keys(o.browser).length) delete o.browser;
+  }
   // Language Claude answers in. '' = Claude follows the user's language.
   if (typeof body.claudeLang === 'string') { const l = body.claudeLang.trim().slice(0, 40); if (l && !/^[\p{L} ()-]+$/u.test(l)) throw new Error('Invalid language name'); o.claudeLang = l || undefined; }
   // Currency the costs of this organization are shown in.
@@ -859,9 +854,8 @@ app.delete('/api/orgs/:id', wrap(async (req, res) => {
   if (n) { saveSessions(); pushSessions(); }
   store.orgs = store.orgs.filter(x => x !== o); saveSettings(); pushOrgs();
   pruneLimits();
-  await closeBrowserTabs('org:' + o.id);
-  // Its sign-ins, cookies and history in the built-in browser go with it.
-  await keepBrowserProfiles(store.orgs.map(x => x.id));
+  // Its sign-ins, cookies and history in the browser Claude drives go with it.
+  keepDriveProfiles(DATA_DIR, store.orgs.map(x => x.id));
   killTerminalsWhere(id => id === 'org:' + o.id || id.startsWith('org:' + o.id + ':') || id.startsWith('org:' + o.id + '~'));
   closeWatch('org:' + o.id);
   res.json({ ok: true });
@@ -883,6 +877,8 @@ app.put('/api/orgs/:id/spaces/:space', wrap(async (req, res) => {
     if (!sp.dir) delete sp.dir;
   }
   if (typeof req.body.context === 'string') { sp.context = cleanContext(req.body.context); if (!sp.context) delete sp.context; }
+  // The browser of the space, when it is not the organization's. '' = the organization's.
+  if (typeof req.body.browser === 'string') { sp.browser = req.body.browser.replace(/[^\w-]/g, '').slice(0, 40); if (!sp.browser) delete sp.browser; }
   saveSettings(); pushOrgs();
   res.json(publicOrg(o));
 }));
@@ -1193,6 +1189,15 @@ app.get('/api/fs/dirs', wrap(async (req, res) => {
 }));
 
 app.get('/api/ui', (req, res) => res.json(readJson(UI_FILE, {})));
+
+// The browsers installed on this machine, for the settings (they can change while the deck runs).
+app.get('/api/browsers', (req, res) => res.json(installedBrowsers()));
+// A web link of the interface: it opens in the browser of the space, or of the organization, or of the system.
+app.post('/api/open-url', wrap(async (req, res) => {
+  const org = req.body.orgId ? getOrg(String(req.body.orgId)) : null;
+  await openUrl(req.body.url, org ? browserFor(org, getSpace(org, String(req.body.spaceId || ''))) : null);
+  res.json({ ok: true });
+}));
 app.put('/api/ui', wrap(async (req, res) => { await fsp.writeFile(UI_FILE, JSON.stringify(req.body)); res.json({ ok: true }); }));
 
 app.get('/api/orgs/:id/projects', wrap(async (req, res) => res.json(await listProjects(getOrg(req.params.id)))));
@@ -1302,7 +1307,6 @@ app.patch('/api/sessions/:id', wrap(async (req, res) => {
 async function removeSession(s) {
   await stopTurn(s);
   killTerminalsWhere(id => id === s.id || id.startsWith(s.id + '~'));
-  await closeBrowserTabs(s.id);
   closeWatch(s.id);
   sessions.delete(s.id); repoAt.delete(s.id);
   await fsp.rm(logPath(s.id), { force: true });
@@ -1566,11 +1570,10 @@ server.listen(PORT, HOST, () => {
   // PORT=0 lets the system choose a free port: read the real one.
   const PORT = server.address().port;
   writeLock(PORT);
-  setDeckPort(PORT);
   machineLine('MARCEL_DECK_READY', { port: PORT, pid: process.pid, runtime: RUNTIME, version: VERSION });
   console.log(`Marcel Deck  →  http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   console.log(`Projects     →  ${WORKSPACE}`);
   console.log(`Organizations →  ${store.orgs.map(o => `${o.name} (${o.auth === 'api' ? 'API key' : 'Claude account'})`).join(', ')}  [${RUNTIME}]`);
   // Browser profiles of organizations deleted while the app could not delete them go now.
-  keepBrowserProfiles(store.orgs.map(o => o.id));
+  keepDriveProfiles(DATA_DIR, store.orgs.map(o => o.id));
 });

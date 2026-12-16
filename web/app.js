@@ -5,7 +5,6 @@ import { kbd, keyText, isMac } from './keys.js';
 import { initGit, paintGit, onGit, gitEvent, openGitView, closeGitView, gitOpen, branchPicker } from './git.js';
 import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pruneTerminals, setTerminal, toggleTerminal, terminalOpen, termKey, openFolderTerminal, closeFolderTerminal, folderTerminalOpen, showTerminalTab, paintTermProcs } from './terminal.js';
 import { openInEditor } from './external.js';
-import { initBrowser, openBrowser, closeBrowser, browserOpen, onBrowserMessage, browserTheme, reopenView } from './browser.js';
 import { initUpdate, check as checkUpdate, canUpdate } from './update.js';
 import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButtons, onFs, openOutside } from './editor.js';
 import { initStats, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf, onLimits as statsLimits, limitRows, limitHead, limLevel, pctTxt as limPct, ago } from './stats.js';
@@ -251,7 +250,6 @@ function applyTheme(t) {
   root.dataset.amb = r.ambiance;
   $('meta[name=theme-color]').content = r.v.bg;
   bg.set(r);
-  browserTheme(r.dark, r.v);
 }
 
 const tileVars = o => { const r = resolveTheme(o?.theme); return `--t-a:${r.v.accent};--t-b:${r.v.accent2};--t-on:${r.v['on-accent']}`; };
@@ -1074,7 +1072,6 @@ function connect() {
     else if (msg.type === 'requeue') onRequeue(msg.sessionId, msg.texts);
     else if (msg.type === 'term.show') { if (state.sessions.has(msg.sessionId) && !terminalOpen(msg.sessionId)) setTerminal(msg.sessionId, true); }   // Claude types in the terminal: show it
     else if (msg.type.startsWith('term.')) onTermMessage(msg);
-    else if (msg.type.startsWith('browser.')) onBrowserMessage(msg);
   };
   ws.onopen = () => { termSocket(); watchLimits(); paintQuota(); };   // open terminals join their shell again; the server learns which account is on screen
   ws.onclose = () => { paintQuota(); setTimeout(connect, 1500); };   // no server: the rings say their figures are old
@@ -1419,12 +1416,27 @@ function folderItems(o, spaceId) {
   return [
     { icon: 'ph ph-terminal-window', label: t('Ouvrir un terminal ici'), sub: shortPath(f.path), run: () => openFolderTerminal(f.term, { title: f.title, path: f.path }) },
     { icon: 'ph ph-code', label: t("Ouvrir l'éditeur de fichiers"), run: () => openFolderEditor(f.term, { title: f.title, path: f.path, orgId: o.id }) },
-    ...hasBrowser() ? [{ icon: 'ph ph-globe-hemisphere-west', label: t("Ouvrir le navigateur de l'organisation"), run: () => openBrowser(`org:${o.id}`, { title: o.name }) }] : [],
+    { icon: 'ph ph-globe-hemisphere-west', label: t('Ouvrir le navigateur'), sub: browserName(o, spaceId), run: () => openBrowserApp(o.id, spaceId) },
     { icon: 'ph ph-arrow-square-out', label: t("Ouvrir dans l'éditeur de code"), run: () => openIde(o, f.path) },
   ];
 }
-/** The built-in browser lives in the macOS app only: elsewhere its buttons and menu entries stay out. */
-const hasBrowser = () => !!window.__MARCEL_DESKTOP__?.browser;
+/** The browsers installed on this machine (server: browsers.mjs), for the names and the settings. */
+let browsers = [];
+const loadBrowsers = () => api('GET', '/api/browsers').then(list => { browsers = Array.isArray(list) ? list : []; return browsers; }).catch(() => browsers);
+/** The browser of a space, else of its organization: its id, or '' for the system's default browser. */
+const browserId = (o, spaceId) => (o.spaces || []).find(x => x.id === spaceId)?.browser || o.browser?.id || '';
+const browserName = (o, spaceId) => { const id = browserId(o, spaceId); return id ? browsers.find(b => b.id === id)?.name || id : t('Navigateur par défaut du système'); };
+/** Opens a web address (or, without one, the browser itself) in the browser of the space or of the organization. */
+async function openWeb(url, orgId, spaceId) {
+  try { await api('POST', '/api/open-url', { url: url || '', orgId, spaceId: spaceId || '' }); }
+  catch (e) { toast(e.message, 'error'); }
+}
+const openBrowserApp = (orgId, spaceId) => openWeb('', orgId, spaceId);
+// Every web link of the interface (desktop.js): the browser of the session's space when the link comes from a session.
+window.__MARCEL_OPEN_WEB__ = url => {
+  const id = board()?.panes?.[orgUi().focus], s = id && state.sessions.get(id), o = activeOrg();
+  return api('POST', '/api/open-url', { url, orgId: s?.orgId || o?.id, spaceId: s ? s.spaceId || '' : board()?.id || '' });
+};
 function openIde(o, path) {
   if (!openInEditor(o.editor, path)) toast(t("Le lien de l'éditeur de code n'est pas valide. Corrigez-le dans les réglages de l'organisation."), 'error');
 }
@@ -1464,7 +1476,7 @@ async function switchOrg(id) {
   if (!target) return;
   closePopover(); closeDrawer();
   // The terminals, the browser and the files on show belong to the organization that is left: they do not follow into the other one.
-  closeFolderTerminal(); closeBrowser(); closeEditor(); closeGitView();
+  closeFolderTerminal(); closeEditor(); closeGitView();
   const run = () => {
     state.ui.activeOrg = id; saveUi();
     applyTheme(target.theme);
@@ -1675,7 +1687,7 @@ function openQuota() {
       <div class="quota-foot"><span>${l?.seen ? esc(t('Mis à jour {when}', { when: ago(l.seen) })) : ''}</span><button type="button" class="ibtn sm ${busy ? 'busy' : ''}" data-a="refresh" aria-label="${t('Actualiser les limites')}" data-tip="${t('Actualiser les limites')}" ${busy ? 'aria-busy="true"' : ''}>${ico('arrow-clockwise')}</button></div>
       <button type="button" class="linkish" data-a="stats">${ico('chart-line-up')}${t('Ouvrir les statistiques')}</button>`;
     $('[data-a=refresh]', box).onclick = refresh;
-    $('[data-a=stats]', box).onclick = () => { closePopover(); closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); openStats(); };
+    $('[data-a=stats]', box).onclick = () => { closePopover(); closeGitView(); closeEditor(); closeFolderTerminal(); openStats(); };
     if (held) $(`[data-a=${held}]`, box)?.focus({ preventScroll: true });
   };
   const refresh = async () => {
@@ -1732,7 +1744,7 @@ function selectBoard(id) {
 function boardMenu(anchor, b, el) {
   openMenu(anchor, [
     { icon: 'ph ph-pencil-simple', label: t('Renommer'), run: () => renameBoard(el || $(`.board-tab[data-id="${b.id}"]`), b) },
-    { icon: 'ph ph-sliders-horizontal', label: t("Réglages de l'espace"), sub: t('Dossier et contexte'), run: () => spaceDialog(b) },
+    { icon: 'ph ph-sliders-horizontal', label: t("Réglages de l'espace"), sub: t('Dossier, navigateur et contexte'), run: () => spaceDialog(b) },
     { sep: true }, ...folderItems(activeOrg(), b.id),
     { sep: true },
     { icon: 'ph ph-trash', label: t("Supprimer l'espace"), danger: true, run: () => deleteBoard(b) },
@@ -1853,7 +1865,7 @@ function renderRail() {
   // Opening the folder in the code editor of the machine stays in the organization menu only.
   const tools = [
     ['term', 'terminal-window', t('Ouvrir un terminal ici'), () => openFolderTerminal(f.term, { title: f.title, path: f.path })],
-    ...hasBrowser() ? [['web', 'globe-hemisphere-west', t("Ouvrir le navigateur de l'organisation"), () => openBrowser(`org:${o.id}`, { title: o.name })]] : [],
+    ['web', 'globe-hemisphere-west', t('Ouvrir le navigateur'), () => openBrowserApp(o.id, board().id)],
     ['files', 'code', t("Ouvrir l'éditeur de fichiers"), () => openFolderEditor(f.term, { title: f.title, path: f.path, orgId: o.id })],
   ];
   for (const [box, cls] of [[$('.foot-acts', foot), 'ibtn sm'], [$('#orgTools'), 'ibtn']]) {
@@ -1865,19 +1877,10 @@ function renderRail() {
   }
 }
 
-// Claude used the built-in browser in a session: say once where to watch it.
-const browserTold = new Set();
-function browserUsed(sid) {
-  const s = state.sessions.get(sid);
-  if (!s || browserTold.has(sid) || browserOpen()) return;
-  browserTold.add(sid);
-  toast(t('Claude utilise le navigateur intégré dans « {name} ». Ouvrez-le depuis le menu de la session.', { name: s.title }), 'info', 'globe-hemisphere-west');
-}
-
 /** The name of a tool in a permission request: the deck's own tools in plain words, "server / tool" for an MCP tool. */
 function toolLabel(name) {
   if (name === 'mcp__deck__terminal_run') return t('votre terminal');
-  if (/^mcp__deck__browser_/.test(name || '')) return t('le navigateur intégré');
+  if (name === 'mcp__deck__open_in_browser' || /^mcp__browser__/.test(name || '')) return t('votre navigateur');
   const m = /^mcp__(.+?)__(.+)$/.exec(name || '');
   return m ? `${m[1]} / ${m[2]}` : name || '';
 }
@@ -1987,7 +1990,7 @@ function sessionMenu(anchor, s) {
     { icon: 'ph ph-code', label: t("Ouvrir l'éditeur de fichiers"), keys: 'alt+E', run: () => openEditor(s.id) },
     { icon: 'ph ph-arrow-square-out', label: t("Ouvrir le dossier dans l'éditeur de code"), run: () => openOutside(s.id, s.cwd) },
     ...(s.git ? [{ icon: 'ph ph-git-diff', label: t('Voir les modifications'), keys: 'alt+G', run: () => openGitView(s.id, { scope: s.git.changed ? 'work' : 'branch' }) }, { icon: 'ph ph-swap', label: t('Changer de branche'), run: () => branchPicker(anchor, s.id) }] : []),
-    ...hasBrowser() ? [{ icon: 'ph ph-globe-hemisphere-west', label: t('Ouvrir le navigateur intégré'), keys: 'alt+B', run: () => openBrowser(s.id) }] : [],
+    { icon: 'ph ph-globe-hemisphere-west', label: t('Ouvrir le navigateur'), sub: browserName(org(s.orgId) || activeOrg(), s.spaceId), keys: 'alt+B', run: () => openBrowserApp(s.orgId, s.spaceId) },
     { icon: 'ph ph-terminal-window', label: terminalOpen(s.id) ? t('Masquer le terminal') : t('Ouvrir le terminal'), keys: 'alt+T', run: () => { const open = !terminalOpen(s.id); if (open && !visible) openSession(s.id); setTerminal(s.id, open, { focus: true }); } },
     ...(at > 0 ? [{ icon: 'ph ph-arrow-up', label: t('Monter dans la liste'), keys: 'alt+↑', run: () => nudgeSession(s, -1) }] : []),
     ...(at >= 0 && at < mates.length - 1 ? [{ icon: 'ph ph-arrow-down', label: t('Descendre dans la liste'), keys: 'alt+↓', run: () => nudgeSession(s, 1) }] : []),
@@ -2341,7 +2344,6 @@ async function openSession(id) {
   if (!s) return;
   if (statsOpen()) closeStats();
   if (gitOpen()) closeGitView();
-  if (browserOpen()) closeBrowser();
   closeEditor(); closeFolderTerminal();
   if (s.orgId !== activeOrg().id) await switchOrg(s.orgId);
   const u = orgUi();
@@ -2665,8 +2667,8 @@ function buildComposer(s) {
   </div>`);
   const ta = $('textarea', c), sendBtn = $('.send', c), stopBtn = $('.stop', c);
   $('.agent-pill', c).onclick = e => agentPanel(e.currentTarget, s.id);
-  $('.usage', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); openStats(s.id); };
-  $('.subs-pill', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); openStats(s.id); };
+  $('.usage', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(s.id); };
+  $('.subs-pill', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(s.id); };
   let menu = null, sel = 0, matches = [];
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 200) + 'px'; sendBtn.disabled = !ta.value.trim(); };
   const closeMenu = () => { menu?.remove(); menu = null; };
@@ -2892,22 +2894,29 @@ function dirPicker({ orgId, root, value = '', noneLabel, open = false, onChange 
 function spaceDialog(b) {
   const o = activeOrg();
   const sp = spaceOf(o, b.id) || {};
-  let dir = sp.dir ? joinPath(o.root, sp.dir) : '';
+  let dir = sp.dir ? joinPath(o.root, sp.dir) : '', browser = sp.browser || '';
   const { el, close } = dialog(`
     <header><h2>${ico('squares-four', 'duotone')} <span class="dn"></span></h2><p>${t("Le dossier et le contexte de l'espace valent pour toutes ses sessions.")}</p></header>
     <div class="body">
       <div class="field"><span class="field-label">${t('Nom')}</span><input class="field-input" id="sp-name" value="${esc(b.name)}"></div>
       <div class="field"><span class="field-label">${t("Dossier de l'espace")}</span><div data-slot="folder"></div><span class="help">${t("Les nouvelles sessions de l'espace choisissent leur dossier à l'intérieur. Sans dossier, l'espace utilise celui de l'organisation.")}</span></div>
+      <div class="field"><span class="field-label">${t('Navigateur')}</span><div data-slot="browser"></div><span class="help">${t("Les liens de cet espace s'ouvrent dans ce navigateur, et Claude s'en sert s'il est de la famille Chromium.")}</span></div>
       <div class="field"><span class="field-label">${t("Contexte de l'espace")}</span><textarea class="field-input context-input" id="sp-context" rows="7" placeholder="${t("Par exemple : le client, les règles du projet, les noms à connaître…")}">${esc(sp.context || '')}</textarea><span class="help">${t("Claude le lit au début de chaque message, dans toutes les sessions de l'espace. Il s'ajoute au contexte de l'organisation.")}</span></div>
     </div>
     <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="save">${ico('floppy-disk')} ${t('Enregistrer')}</button></footer>`, { className: 'mid' });
   $('.dn', el).textContent = t('Réglages de « {name} »', { name: b.name });
   $('[data-slot=folder]', el).replaceWith(dirPicker({ orgId: o.id, root: o.root, value: dir, noneLabel: t("Dossier de l'organisation"), onChange: v => { dir = v; } }));
+  // '' = the browser of the organization.
+  const browserOptions = () => [{ value: '', label: t("Celui de l'organisation ({name})", { name: browserName(o, '') }) }, ...browsers.map(x => ({ value: x.id, label: x.name })),
+    ...(browser && !browsers.some(x => x.id === browser) ? [{ value: browser, label: t('{name} (introuvable sur cette machine)', { name: browser }) }] : [])];
+  const brDd = dropdown({ value: browser, options: browserOptions(), label: t('Navigateur'), className: 'full', onChange: v => { browser = v; } });
+  $('[data-slot=browser]', el).replaceWith(brDd);
+  loadBrowsers().then(() => brDd.setOptions(browserOptions()));
   $('[data-a=cancel]', el).onclick = close;
   $('[data-a=save]', el).onclick = async () => {
     const name = $('#sp-name', el).value.trim() || b.name;
     try {
-      const r = await api('PUT', `/api/orgs/${o.id}/spaces/${b.id}`, { name, dir, context: $('#sp-context', el).value });
+      const r = await api('PUT', `/api/orgs/${o.id}/spaces/${b.id}`, { name, dir, browser, context: $('#sp-context', el).value });
       upsertOrg(r);
       b.name = name; saveUi();
       close(); renderTop(); renderRail();
@@ -2988,7 +2997,7 @@ function secretField({ label, placeholder, isSet, onInput, onClear }) {
 
 function settingsDialog({ tab = 'general', isNew = false } = {}) {
   const o = activeOrg();
-  const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', smartAgents: o.smartAgents !== false, claudeLang: o.claudeLang || '', currency: currency(), editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, context: o.context || '', theme: { ...(o.theme || { preset: 'nebula' }) } };
+  const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', smartAgents: o.smartAgents !== false, claudeLang: o.claudeLang || '', currency: currency(), editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, browser: { id: o.browser?.id || '', newWindow: !!o.browser?.newWindow }, context: o.context || '', theme: { ...(o.theme || { preset: 'nebula' }) } };
   { const cur = orgSound(o); draft.sound = { ...cur, events: { ...cur.events } }; }
   const secrets = {};
   let saved = false;
@@ -3025,6 +3034,8 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
         <div class="field"><span class="field-label">${t('Éditeur de code')}</span><div data-slot="editor"></div>
           <input class="field-input" id="og-edtpl" value="${esc(draft.editor.template)}" autocomplete="off" spellcheck="false" aria-label="${t("Lien de l'éditeur de code")}" placeholder="zed://file/{path}:{line}">
           <span class="help" id="og-edhelp"></span></div>
+        <div class="field"><span class="field-label">${t('Navigateur')}</span><div data-slot="browser"></div><span class="help" id="og-brhelp"></span></div>
+        <div class="field" data-slot="newwin"></div>
       </div>`);
       $('[data-slot=smart]', p).append(toggle({ checked: draft.smartAgents, label: t('Agents optimisés'), sub: t('Claude confie chaque sous-tâche au modèle le moins cher qui la fait bien : Haiku pour chercher et vérifier, Sonnet pour coder, Opus pour concevoir. La qualité ne baisse pas : si un agent échoue, Claude reprend avec un modèle plus fort.'), onChange: v => { draft.smartAgents = v; } }));
       // The interface language is global to the deck: picking one reloads the page.
@@ -3043,6 +3054,21 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
         options: [{ value: 'vscode', label: 'VS Code' }, { value: 'cursor', label: 'Cursor' }, { value: 'custom', label: t('Autre éditeur (lien personnalisé)') }] }));
       edTpl.oninput = () => { draft.editor.template = edTpl.value; };
       paintEditor();
+      // The browser that links open in, and that Claude drives when it is of the Chromium family (server: browsers.mjs).
+      const paintBrowser = () => {
+        const b = browsers.find(x => x.id === draft.browser.id);
+        $('#og-brhelp', p).textContent = !draft.browser.id
+          ? t("Les liens s'ouvrent dans le navigateur par défaut du système. Choisissez un navigateur de la famille Chromium (Chrome, Edge, Brave…) pour que Claude puisse aussi s'en servir.")
+          : b?.drive ? t("Les liens s'ouvrent dans {name}. Claude peut aussi s'en servir : il l'ouvre avec un profil propre à cette organisation, où vos connexions restent d'une session à l'autre.", { name: b.name })
+          : t("Les liens s'ouvrent dans {name}. Claude ne peut pas piloter ce navigateur : choisissez-en un de la famille Chromium (Chrome, Edge, Brave…) pour cela.", { name: b?.name || draft.browser.id });
+      };
+      const browserOptions = () => [{ value: '', label: t('Navigateur par défaut du système') }, ...browsers.map(b => ({ value: b.id, label: b.name })),
+        ...(draft.browser.id && !browsers.some(b => b.id === draft.browser.id) ? [{ value: draft.browser.id, label: t('{name} (introuvable sur cette machine)', { name: draft.browser.id }) }] : [])];
+      const brDd = dropdown({ value: draft.browser.id, options: browserOptions(), label: t('Navigateur'), className: 'full', onChange: v => { draft.browser.id = v; paintBrowser(); } });
+      $('[data-slot=browser]', p).replaceWith(brDd);
+      loadBrowsers().then(() => { brDd.setOptions(browserOptions()); paintBrowser(); });
+      $('[data-slot=newwin]', p).append(toggle({ checked: draft.browser.newWindow, label: t('Ouvrir les liens dans une nouvelle fenêtre'), sub: t('Sinon, dans un nouvel onglet de la fenêtre ouverte.'), onChange: v => { draft.browser.newWindow = v; } }));
+      paintBrowser();
       const name = $('#og-name', p);
       name.oninput = () => { draft.name = name.value; $('.dn', el).textContent = name.value || o.name; };
       $('#og-cfg', p).oninput = e => { draft.configDir = e.target.value; };
@@ -3085,7 +3111,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
           // Proven with Claude Code 2.1: CLAUDE_CODE_OAUTH_TOKEN turns the Chrome tools and the claude.ai connectors off.
           slot.append(h(`<ul class="help auth-modes">
             <li><b>${t('Sans jeton')}</b> ${t("Le deck utilise la connexion Claude de cette machine. L'extension Claude dans Chrome et les connecteurs claude.ai fonctionnent.")}</li>
-            <li><b>${t('Avec un jeton')}</b> ${hasBrowser() ? t("Le deck utilise le compte du jeton. Claude Code coupe alors l'extension Chrome et les connecteurs claude.ai : Claude utilise à la place le navigateur intégré du deck.") : t("Le deck utilise le compte du jeton. Claude Code coupe alors l'extension Chrome et les connecteurs claude.ai : Claude n'a plus de navigateur.")}</li>
+            <li><b>${t('Avec un jeton')}</b> ${t("Le deck utilise le compte du jeton. Claude Code coupe alors l'extension Chrome et les connecteurs claude.ai : Claude pilote à la place le navigateur choisi plus bas, s'il est de la famille Chromium (Chrome, Edge, Brave…).")}</li>
           </ul>`));
         } else {
           slot.append(secretField({ label: t('Clé API Anthropic'), isSet: o.apiKeySet, placeholder: 'sk-ant-…',
@@ -3212,7 +3238,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   show(tab);
 
   async function save(closeAfter = true) {
-    const patch = { name: draft.name.trim() || o.name, icon: draft.icon, root: draft.root, auth: draft.auth, configDir: draft.configDir.trim(), smartAgents: draft.smartAgents, claudeLang: draft.claudeLang, currency: draft.currency, context: draft.context, editor: draft.editor.kind === 'custom' ? { kind: 'custom', template: draft.editor.template.trim() } : { kind: draft.editor.kind }, theme: draft.theme, sound: draft.sound, ...secrets };
+    const patch = { name: draft.name.trim() || o.name, icon: draft.icon, root: draft.root, auth: draft.auth, configDir: draft.configDir.trim(), smartAgents: draft.smartAgents, claudeLang: draft.claudeLang, currency: draft.currency, context: draft.context, editor: draft.editor.kind === 'custom' ? { kind: 'custom', template: draft.editor.template.trim() } : { kind: draft.editor.kind }, browser: draft.browser.id || draft.browser.newWindow ? { ...draft.browser } : null, theme: draft.theme, sound: draft.sound, ...secrets };
     const r = await api('PATCH', `/api/orgs/${o.id}`, patch);
     modelLists.delete(o.id);
     upsertOrg(r);
@@ -3257,7 +3283,7 @@ function palette() {
     { t: t('Nouvel espace'), ic: ico('squares-four'), run: newBoard },
     { t: t('Réglages de « {name} »', { name: board().name }), ic: ico('sliders-horizontal'), run: () => spaceDialog(board()) },
     ...folderItems(activeOrg()).map(i => ({ t: `${i.label} (${activeOrg().name})`, ic: `<i class="${i.icon}"></i>`, run: i.run })),
-    { t: t('Statistiques et dépenses'), keys: 'alt+S', ic: ico('chart-line-up'), run: () => { closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); openStats(); } },
+    { t: t('Statistiques et dépenses'), keys: 'alt+S', ic: ico('chart-line-up'), run: () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(); } },
     { t: t('Nouvelle organisation'), ic: ico('plus-circle'), run: createOrg },
     { t: t('Aller à la prochaine session qui attend'), keys: 'mod+J', ic: ico('bell-ringing'), run: () => jumpTo('waiting') },
     { t: t('Réglages de « {name} »', { name: activeOrg().name }), ic: ico('gear-six'), run: () => settingsDialog() },
@@ -3308,11 +3334,10 @@ document.addEventListener('keydown', e => {
   else if (cmd && k === 'j') { e.preventDefault(); jumpTo([...state.sessions.values()].some(s => status(s) === 'waiting') ? 'waiting' : 'unread'); }
   else if (cmd && k === 'b') { e.preventDefault(); toggleRail(); }
   else if (alt && e.code === 'KeyN') { e.preventDefault(); newSessionDialog(); }
-  else if (alt && e.code === 'KeyS') { e.preventDefault(); closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); statsOpen() ? closeStats() : openStats(); }
+  else if (alt && e.code === 'KeyS') { e.preventDefault(); closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(); }
   else if (termKey(e)) { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id) && !statsOpen() && !gitOpen() && !editorOpen() && !folderTerminalOpen()) { e.preventDefault(); toggleTerminal(id); } }
   else if (alt && e.code === 'KeyE') { const id = board().panes[orgUi().focus]; if (editorOpen()) { e.preventDefault(); requestClose(); } else if (id && state.sessions.get(id)) { e.preventDefault(); openEditor(id); } }
-  else if (alt && e.code === 'KeyB' && hasBrowser()) { const id = board().panes[orgUi().focus]; e.preventDefault(); if (browserOpen()) closeBrowser(); else if (id && state.sessions.get(id)) openBrowser(id); else openBrowser(`org:${activeOrg().id}`, { title: activeOrg().name }); }
-  else if (mod && e.shiftKey && !e.altKey && e.code === 'KeyT' && !browserOpen() && !document.querySelector('.scrim') && reopenView()) e.preventDefault();
+  else if (alt && e.code === 'KeyB') { const s = state.sessions.get(board().panes[orgUi().focus]); e.preventDefault(); openBrowserApp(s?.orgId || activeOrg().id, s ? s.spaceId : board().id); }
   else if (alt && e.code === 'KeyG') { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id)?.git) { e.preventDefault(); gitOpen() ? closeGitView() : openGitView(id); } }
   else if (alt && /^Digit[1-9]$/.test(e.code)) { const o = state.orgs[+e.code.slice(5) - 1]; if (o) { e.preventDefault(); switchOrg(o.id); } }
   else if (mod && /^[1-9]$/.test(e.key)) {
@@ -3361,8 +3386,8 @@ async function boot() {
   $('#openSettings').onclick = () => settingsDialog();
   $('#orgSwitch').onclick = () => $('#orgSwitch').classList.contains('open') ? closePopover() : openOrgMenu();
   $('#quota').onclick = () => $('#quota').classList.contains('open') ? closePopover() : openQuota();
-  $('#openStats').onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); closeBrowser(); statsOpen() ? closeStats() : openStats(); };
-  initTerminal({ h, esc, ico, state, saveUi, motionOn, confirmBox, procDur, beforeView: () => { closeBrowser(); if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closePopover(); } });
+  $('#openStats').onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(); };
+  initTerminal({ h, esc, ico, state, saveUi, motionOn, confirmBox, procDur, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closePopover(); } });
   initRailGrip();
   // Desktop app: files dropped on the window come with their real path (desktop.js). The pane under the pointer takes them.
   addEventListener('marcel:drop-paths', e => {
@@ -3382,8 +3407,8 @@ async function boot() {
   // Desktop app: it opens web links and the links of known code editors only.
   addEventListener('marcel:open-refused', e => toast(t("L'app de bureau n'ouvre pas les liens « {scheme} ».", { scheme: String(e.detail?.scheme || '').slice(0, 30) }), 'error'));
   initUpdate({ h, ico, dialog, toast, runningCount: () => [...state.sessions.values()].filter(s => s.status === 'running').length, procCount: () => procList().length });
-  initGit({ h, esc, ico, api, state, status, toast, popover, branchGuard, segmented, dropdown, visibleSessions: () => [...visibleIds()], beforeView: () => { closeBrowser(); if (statsOpen()) closeStats(); closeEditor(); closeFolderTerminal(); closePopover(); } });
-  initEditor({ h, esc, ico, api, state, toast, confirmBox, openGitView, beforeView: () => { closeBrowser(); if (statsOpen()) closeStats(); closeGitView(); closeFolderTerminal(); closePopover(); } });
+  initGit({ h, esc, ico, api, state, status, toast, popover, branchGuard, segmented, dropdown, visibleSessions: () => [...visibleIds()], beforeView: () => { if (statsOpen()) closeStats(); closeEditor(); closeFolderTerminal(); closePopover(); } });
+  initEditor({ h, esc, ico, api, state, toast, confirmBox, openGitView, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeFolderTerminal(); closePopover(); } });
   initStats({
     h, esc, ico, api, state, org, activeOrg, status, saveUi, toast, dialog, dropdown, segmented, md, shortPath, miniTile, onLimits,
     money, fmtTok, costText, planOrg, planTip: PLAN_TIP, currency, CURRENCIES, modelName, modelLabel, effortLabel,
@@ -3401,18 +3426,8 @@ async function boot() {
   });
   await wait(Math.max(0, 1000 - (performance.now() - started)));
   adoptSessions();
-  // After the first list of sessions: the app then tells which browser tabs still exist, and each finds its session.
-  // A language change reloads the page; the built-in browser takes the new language only at the next launch.
-  try {
-    if (sessionStorage.getItem('deck.lang-changed')) {
-      sessionStorage.removeItem('deck.lang-changed');
-      toast(t('Le navigateur intégré prendra cette langue au prochain lancement de Marcel Deck.'), 'info', 'translate');
-    }
-  } catch { /* storage blocked */ }
-  initBrowser({ h, esc, ico, state, toast, dialog, saveUi, menu: openMenu, orgId: () => activeOrg()?.id, noteUsed: browserUsed, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closeFolderTerminal(); closePopover(); } });
+  loadBrowsers();
   renderOrgSwitch(); paintQuota(false); renderTop(); renderRail();
-  // The browser buttons wait for the app to say it holds the browser (macOS).
-  window.__MARCEL_DESKTOP__?.ready?.then(() => { if (hasBrowser()) renderRail(); });
   $('#boot').classList.add('gone');
   setTimeout(() => $('#boot')?.remove(), 700);
   renderStage(true);

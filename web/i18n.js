@@ -63,11 +63,7 @@ export const sep = () => current === 'zh' ? '，' : current === 'ja' ? '、' : '
 export async function setLang(id) {
   if (!LANGS.some(l => l.id === id)) return;
   try { localStorage.setItem(KEY, id); } catch { /* storage blocked */ }
-  if (desktop) {
-    await desktop.setLang(id);
-    // The built-in browser takes it at the next launch: app.js says so after the reload.
-    if (desktop.browser) try { sessionStorage.setItem('deck.lang-changed', '1'); } catch { /* storage blocked */ }
-  }
+  if (desktop) await desktop.setLang(id);
   location.reload();
 }
 
