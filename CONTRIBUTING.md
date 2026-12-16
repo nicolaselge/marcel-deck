@@ -83,3 +83,7 @@ A push to `main` publishes the site with GitHub Pages (`.github/workflows/pages.
 ## Report a bug
 
 Open an issue with your system, the version of the app, the steps and what you expected. Remove tokens, keys and private paths from logs before you paste them.
+
+## Licence
+
+By sending a contribution, you agree that it is published under the licence of the project, the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only).

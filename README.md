@@ -100,4 +100,6 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md). It explains how to run the deck for dev
 
 ## Licence
 
-[AGPL-3.0](LICENSE)
+Copyright © 2026 The Marcel Deck authors.
+
+Marcel Deck is free software under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only). You may use, study, change and share it. If you share a changed version, or let people use it over a network, you must give them its full source code under the same licence.
