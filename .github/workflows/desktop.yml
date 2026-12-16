@@ -270,9 +270,14 @@ jobs:
           win=$(xdotool search --onlyvisible --name 'Marcel Deck' | head -1); echo "window $win"
           xdotool windowactivate --sync "$win" 2>/dev/null; xdotool getwindowgeometry "$win" || true
           eval $(xdotool getwindowgeometry --shell "$win"); echo "at $X,$Y size $WIDTH x $HEIGHT"
-          xdotool mousemove $((X + 80)) $((Y + 90)) click 1; sleep 1; xdotool type --delay 80 'hello'; sleep 2
+          f() { id=$(xdotool getwindowfocus); echo "$1: focus $id $(xprop -id $id WM_CLASS WM_NAME 2>/dev/null | tr '\n' ' ')"; }
+          f before
+          xdotool mousemove $((X + 95)) $((Y + 69)) click 1; sleep 1; f after-click
+          xdotool type --delay 80 'hello'; sleep 2
           import -window root smoke/2-typed.png || true
-          xdotool getwindowfocus getwindowname 2>/dev/null || true
+          xdotool mousemove $((X + 700)) $((Y + 400)) click 1; sleep 1; xdotool key ctrl+k; sleep 2; f after-ctrl-k
+          xdotool type --delay 80 'world'; sleep 2
+          import -window root smoke/3-palette.png || true
           wait $app || true
           cat smoke/exit.txt; echo '--- stderr'; tail -60 smoke/app.stderr.log; echo '--- stdout'; tail -30 smoke/app.stdout.log
           find smoke-data -name '*.log' -exec cp {} smoke/ \; || true
