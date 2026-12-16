@@ -143,7 +143,7 @@
     ],
     "download": {
       "title": "Téléchargez l'app de bureau",
-      "text": "L'app contient tout : le deck, Chromium, Node.js et Claude Code. Vous l'installez comme une autre application. Elle tourne sur votre machine et rien ne part vers un serveur tiers.",
+      "text": "L'app contient tout : le deck, Node.js et Claude Code. Vous l'installez comme une autre application. Elle tourne sur votre machine et rien ne part vers un serveur tiers.",
       "guide": "Lire le guide d'installation"
     },
     "open": {
@@ -173,7 +173,7 @@
         "title": "Installer l'app de bureau",
         "blocks": [
           {
-            "p": "L'app de bureau existe pour macOS, Windows et Linux. Elle contient le deck, Chromium, Node.js et Claude Code : vous n'installez rien d'autre pour commencer, pas même Chrome, Edge ou WebView2."
+            "p": "L'app de bureau existe pour macOS, Windows et Linux. Elle contient le deck, Node.js et Claude Code : vous n'installez rien d'autre pour commencer. Elle affiche l'interface avec le moteur web du système."
           },
           {
             "h": "1. Téléchargez l'installeur"
@@ -266,7 +266,7 @@
             "h": "Construire l'app à partir du code"
           },
           {
-            "p": "Il vous faut Node.js 22 ou plus récent, Rust 1.95 ou plus récent, CMake, Ninja et les dépendances système de Tauri. La première construction télécharge Chromium, environ 1 Go. Les installeurs sont ensuite dans `desktop/src-tauri/target/release/bundle/`."
+            "p": "Il vous faut Node.js 22 ou plus récent, Rust 1.95 ou plus récent et les dépendances système de Tauri. Les installateurs sont ensuite dans `desktop/src-tauri/target/release/bundle/`."
           },
           {
             "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build"
@@ -422,7 +422,7 @@
               "Le deck enregistre les jetons et les clés en clair, dans un fichier lisible par vous seul, dans son dossier de données.",
               "N'utilisez pas le mode « Tout autoriser », sauf sur un projet sans risque.",
               "Le deck répond seulement aux adresses `localhost`, `127.0.0.1` et `[::1]`.",
-              "Le navigateur intégré ouvre seulement les adresses `http` et `https`. Claude demande avant d'y ouvrir une page, de cliquer ou de taper."
+              "Le deck ouvre seulement les adresses `http` et `https` dans un navigateur. Claude demande avant d'ouvrir une page, de cliquer ou de taper."
             ]
           }
         ]
@@ -609,27 +609,24 @@
       },
       {
         "id": "browser",
-        "title": "Navigateur intégré",
+        "title": "Navigateur",
         "blocks": [
           {
-            "p": "Le navigateur intégré affiche de vraies pages Chromium dans la fenêtre de l'app. Il est dans l'app macOS seulement pour l'instant : sous Windows et Linux, ses boutons et ses entrées de menu sont masqués."
+            "p": "Les liens s'ouvrent dans votre propre navigateur. Choisissez-le dans les réglages de l'organisation, onglet Général, liste « Navigateur ». Un espace peut en choisir un autre dans ses réglages. Sans choix, le navigateur par défaut du système les ouvre."
           },
           {
-            "p": "Chaque session a son navigateur : appuyez sur [[alt+B]], ou choisissez « Ouvrir le navigateur intégré » dans le menu de la session. Le bouton navigateur de la barre du haut ouvre le navigateur de l'organisation."
+            "p": "Appuyez sur [[alt+B]], ou choisissez « Ouvrir le navigateur » dans le menu de la session. Le bouton navigateur de la barre du haut ouvre le navigateur de l'espace."
           },
           {
             "ul": [
-              "**Onglets** : ouvrez autant d'onglets qu'il vous faut. Une page qui ouvre une nouvelle fenêtre ouvre un onglet.",
-              "**Barre d'adresse** : tapez une adresse, ou demandez à Claude d'ouvrir une page.",
-              "**Console de développement** : placez-la en bas, à gauche, en haut ou à droite, puis glissez sa poignée pour changer sa taille.",
-              "**Thème** : la barre d'outils prend un thème Chrome fait des couleurs et de l'accent de l'organisation.",
-              "**Extensions** : mettez les extensions non empaquetées dans le dossier `extensions` du dossier de données, `~/.marcel-deck/extensions`. L'app les charge au démarrage.",
-              "**Connexions** : chaque organisation a son propre profil Chromium, à part de votre navigateur : ses connexions aux sites, ses cookies, son historique, ses mots de passe enregistrés et ses extensions. Les sessions d'une organisation utilisent son profil. Supprimer une organisation supprime son profil.",
-              "**Menus** : l'historique, les téléchargements, les favoris, les paramètres, les mots de passe et les extensions s'ouvrent dans des onglets du deck. La connexion à Chromium lui-même et sa synchronisation ne sont pas disponibles. Google refuse la connexion à ses propres sites dans les navigateurs intégrés aux applications."
+              "**Famille Chromium** : avec Chrome, Edge, Brave, Vivaldi, Opera ou Chromium, Claude peut aussi ouvrir des pages, les lire et y cliquer.",
+              "**Autres navigateurs** : Firefox, Zen, Safari et Arc ouvrent les liens. Claude ne les pilote pas.",
+              "**Connexions** : Claude utilise un profil à lui pour chaque organisation, dans `~/.marcel-deck/browser-profiles`, à part de votre profil de tous les jours. Vos connexions y restent d'une session à l'autre. Supprimer une organisation supprime ses profils.",
+              "**Nouvelle fenêtre** : l'option « Ouvrir les liens dans une nouvelle fenêtre » des réglages de l'organisation ouvre chaque lien dans une fenêtre, et non dans un onglet."
             ]
           },
           {
-            "note": "Claude peut ouvrir des pages, les lire et y cliquer, avec votre accord. Tapez vous-même vos mots de passe dans le navigateur."
+            "note": "Claude lit une page sans demander. Il demande avant d'ouvrir une page, de cliquer ou de taper. Tapez vous-même vos mots de passe."
           }
         ]
       },
@@ -714,7 +711,7 @@
                 ],
                 [
                   "[[alt+B]]",
-                  "Ouvrir ou fermer le navigateur intégré de la session active (macOS)"
+                  "Ouvrir le navigateur de la session active"
                 ],
                 [
                   "[[mod+S]]",
@@ -745,7 +742,7 @@
             "ul": [
               "Le deck n'envoie pas encore d'images ni de fichiers dans les messages.",
               "Les outils propres à l'application de bureau Claude ne sont pas disponibles : contrôle de l'ordinateur, artifacts.",
-              "Le navigateur intégré est dans l'app macOS seulement pour l'instant.",
+              "Claude pilote seulement les navigateurs de la famille Chromium, sauf Arc.",
               "L'installeur Windows n'est pas encore signé."
             ]
           }

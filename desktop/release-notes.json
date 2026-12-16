@@ -1,31 +1,57 @@
 {
-  "version": "0.7.2",
+  "version": "0.8.0",
   "items": [
     {
-      "kind": "fixed",
-      "en": "Linux: the app crashed at launch. It is now installed in a folder without a space (/usr/share/marcel-deck), and the package installs GTK 4, which it needs. If you moved the app by hand to open it, remove the old package and your changes before you install this one.",
-      "fr": "Linux : l'app plantait au lancement. Elle s'installe maintenant dans un dossier sans espace (/usr/share/marcel-deck), et le paquet installe GTK 4, dont elle a besoin. Si vous aviez déplacé l'app à la main pour l'ouvrir, retirez l'ancien paquet et vos modifications avant d'installer celui-ci.",
-      "de": "Linux: Die App stürzte beim Start ab. Sie wird jetzt in einem Ordner ohne Leerzeichen installiert (/usr/share/marcel-deck), und das Paket installiert GTK 4, das sie braucht. Wenn du die App von Hand verschoben hast, um sie zu öffnen, entferne das alte Paket und deine Änderungen, bevor du dieses installierst.",
-      "es": "Linux: la app se cerraba al iniciarse. Ahora se instala en una carpeta sin espacios (/usr/share/marcel-deck), y el paquete instala GTK 4, que necesita. Si moviste la app a mano para abrirla, quita el paquete antiguo y tus cambios antes de instalar este.",
-      "it": "Linux: l'app si chiudeva all'avvio. Ora si installa in una cartella senza spazi (/usr/share/marcel-deck), e il pacchetto installa GTK 4, di cui ha bisogno. Se avevi spostato l'app a mano per aprirla, rimuovi il vecchio pacchetto e le tue modifiche prima di installare questo.",
-      "nl": "Linux: de app crashte bij het starten. Hij wordt nu geïnstalleerd in een map zonder spatie (/usr/share/marcel-deck), en het pakket installeert GTK 4, dat hij nodig heeft. Heb je de app met de hand verplaatst om hem te openen, verwijder dan het oude pakket en je wijzigingen voordat je dit installeert.",
-      "pt": "Linux: o app fechava ao abrir. Agora ele é instalado numa pasta sem espaço (/usr/share/marcel-deck), e o pacote instala o GTK 4, de que ele precisa. Se você moveu o app manualmente para abri-lo, remova o pacote antigo e suas alterações antes de instalar este.",
-      "ja": "Linux:起動時にアプリがクラッシュしていました。スペースを含まないフォルダー(/usr/share/marcel-deck)にインストールされるようになり、パッケージは必要な GTK 4 もインストールします。アプリを開くために手動で移動した場合は、このパッケージをインストールする前に古いパッケージと変更を削除してください。",
-      "ko": "Linux: 앱이 실행할 때 충돌했습니다. 이제 공백 없는 폴더(/usr/share/marcel-deck)에 설치되며, 패키지가 필요한 GTK 4도 설치합니다. 앱을 열기 위해 직접 옮겼다면, 이 패키지를 설치하기 전에 이전 패키지와 변경 사항을 제거하세요.",
-      "zh": "Linux:应用启动时崩溃。现在它安装在不含空格的文件夹(/usr/share/marcel-deck)中,安装包也会安装它所需的 GTK 4。如果你曾手动移动应用以便打开,请在安装此版本前删除旧的安装包和你的改动。"
+      "kind": "new",
+      "en": "Links open in your own browser. Choose it for each organization (Chrome, Edge, Brave, Vivaldi, Opera, Chromium, Arc, Firefox, Zen or Safari), and change it for a workspace if you want. Without a choice, the browser of the system opens them.",
+      "fr": "Les liens s'ouvrent dans votre propre navigateur. Choisissez-le pour chaque organisation (Chrome, Edge, Brave, Vivaldi, Opera, Chromium, Arc, Firefox, Zen ou Safari), et changez-le pour un espace si vous voulez. Sans choix, le navigateur du système les ouvre.",
+      "de": "Links öffnen sich in deinem eigenen Browser. Wähle ihn für jede Organisation (Chrome, Edge, Brave, Vivaldi, Opera, Chromium, Arc, Firefox, Zen oder Safari) und ändere ihn bei Bedarf für einen Arbeitsbereich. Ohne Wahl öffnet sie der Standardbrowser des Systems.",
+      "es": "Los enlaces se abren en tu propio navegador. Elígelo para cada organización (Chrome, Edge, Brave, Vivaldi, Opera, Chromium, Arc, Firefox, Zen o Safari) y cámbialo para un espacio si quieres. Sin elección, los abre el navegador del sistema.",
+      "it": "I link si aprono nel tuo browser. Sceglilo per ogni organizzazione (Chrome, Edge, Brave, Vivaldi, Opera, Chromium, Arc, Firefox, Zen o Safari) e cambialo per uno spazio, se vuoi. Senza scelta, li apre il browser del sistema.",
+      "nl": "Links openen in je eigen browser. Kies hem per organisatie (Chrome, Edge, Brave, Vivaldi, Opera, Chromium, Arc, Firefox, Zen of Safari) en wijzig hem per werkruimte als je wilt. Zonder keuze opent de standaardbrowser van het systeem ze.",
+      "pt": "Os links abrem no seu próprio navegador. Escolha-o para cada organização (Chrome, Edge, Brave, Vivaldi, Opera, Chromium, Arc, Firefox, Zen ou Safari) e mude-o para um espaço, se quiser. Sem escolha, o navegador do sistema os abre.",
+      "ja": "リンクはあなた自身のブラウザーで開きます。組織ごとにブラウザー(Chrome、Edge、Brave、Vivaldi、Opera、Chromium、Arc、Firefox、Zen、Safari)を選び、必要ならワークスペースごとに変更できます。選ばない場合は、システムの既定のブラウザーで開きます。",
+      "ko": "링크가 사용자의 브라우저에서 열립니다. 조직마다 브라우저(Chrome, Edge, Brave, Vivaldi, Opera, Chromium, Arc, Firefox, Zen, Safari)를 고르고, 원하면 워크스페이스마다 바꿀 수 있습니다. 고르지 않으면 시스템 기본 브라우저가 엽니다.",
+      "zh": "链接在你自己的浏览器中打开。为每个组织选择浏览器(Chrome、Edge、Brave、Vivaldi、Opera、Chromium、Arc、Firefox、Zen 或 Safari),也可以为某个工作区单独更改。未选择时,由系统默认浏览器打开。"
     },
     {
-      "kind": "fixed",
-      "en": "Linux: text fields showed the cursor but took no typing. The app now gives the keyboard to the page when its window comes to the front and on each click.",
-      "fr": "Linux : les champs de saisie affichaient le curseur mais ne prenaient pas le texte. L'app donne maintenant le clavier à la page quand sa fenêtre passe au premier plan et à chaque clic.",
-      "de": "Linux: Textfelder zeigten den Cursor, nahmen aber keine Eingabe an. Die App gibt die Tastatur jetzt an die Seite, wenn ihr Fenster nach vorne kommt, und bei jedem Klick.",
-      "es": "Linux: los campos de texto mostraban el cursor pero no aceptaban lo que escribías. Ahora la app da el teclado a la página cuando su ventana pasa al frente y en cada clic.",
-      "it": "Linux: i campi di testo mostravano il cursore ma non accettavano la digitazione. Ora l'app dà la tastiera alla pagina quando la sua finestra passa in primo piano e a ogni clic.",
-      "nl": "Linux: tekstvelden toonden de cursor maar namen geen invoer aan. De app geeft het toetsenbord nu aan de pagina wanneer zijn venster naar voren komt, en bij elke klik.",
-      "pt": "Linux: os campos de texto mostravam o cursor, mas não aceitavam digitação. Agora o app passa o teclado para a página quando a janela vem para a frente e a cada clique.",
-      "ja": "Linux:テキスト欄にカーソルは表示されるのに、入力できませんでした。ウィンドウが前面に来たときとクリックのたびに、アプリがキーボードをページに渡すようになりました。",
-      "ko": "Linux: 텍스트 입력란에 커서는 보였지만 입력이 되지 않았습니다. 이제 창이 앞으로 올 때와 클릭할 때마다 앱이 키보드를 페이지에 넘깁니다.",
-      "zh": "Linux:文本框显示光标却无法输入。现在当窗口切换到前台以及每次点击时,应用都会把键盘交给页面。"
+      "kind": "new",
+      "en": "Claude can use your browser when it is of the Chromium family (Arc aside): it opens pages, reads them and clicks in them, in a profile of its own for each organization where your sign-ins stay. It asks before it opens, clicks or types.",
+      "fr": "Claude peut se servir de votre navigateur s'il est de la famille Chromium (sauf Arc) : il ouvre les pages, les lit et y clique, dans un profil propre à chaque organisation où vos connexions restent. Il demande avant d'ouvrir, de cliquer ou de taper.",
+      "de": "Claude kann deinen Browser nutzen, wenn er zur Chromium-Familie gehört (außer Arc): Es öffnet Seiten, liest sie und klickt darin, in einem eigenen Profil pro Organisation, in dem deine Anmeldungen bleiben. Es fragt, bevor es öffnet, klickt oder tippt.",
+      "es": "Claude puede usar tu navegador si es de la familia Chromium (salvo Arc): abre páginas, las lee y hace clic en ellas, en un perfil propio de cada organización donde se quedan tus sesiones. Pregunta antes de abrir, hacer clic o escribir.",
+      "it": "Claude può usare il tuo browser se è della famiglia Chromium (tranne Arc): apre le pagine, le legge e ci clicca, in un profilo proprio di ogni organizzazione dove restano i tuoi accessi. Chiede prima di aprire, cliccare o digitare.",
+      "nl": "Claude kan je browser gebruiken als die tot de Chromium-familie hoort (behalve Arc): het opent pagina's, leest ze en klikt erin, in een eigen profiel per organisatie waarin je aanmeldingen blijven. Het vraagt eerst voordat het opent, klikt of typt.",
+      "pt": "O Claude pode usar seu navegador se ele for da família Chromium (exceto Arc): abre páginas, lê e clica nelas, num perfil próprio de cada organização onde seus logins ficam. Ele pergunta antes de abrir, clicar ou digitar.",
+      "ja": "ブラウザーが Chromium 系(Arc を除く)なら、Claude はそれを使えます。組織ごとの専用プロファイルでページを開き、読み、クリックします。ログイン状態はそのプロファイルに残ります。開く、クリックする、入力する前には確認します。",
+      "ko": "브라우저가 Chromium 계열(Arc 제외)이면 Claude가 사용할 수 있습니다. 조직마다 전용 프로필에서 페이지를 열고, 읽고, 클릭하며, 로그인 상태는 그 프로필에 남습니다. 열기, 클릭, 입력 전에는 먼저 묻습니다.",
+      "zh": "如果浏览器属于 Chromium 系列(Arc 除外),Claude 可以使用它:在每个组织专用的配置文件中打开、阅读和点击页面,你的登录状态会保留在其中。打开、点击或输入之前,它会先询问。"
+    },
+    {
+      "kind": "better",
+      "en": "The built-in browser is gone, and the app is back on Tauri 2 stable with the web view of the system. It is lighter and smaller to download. Its old Chromium profiles in the data folder are no longer used.",
+      "fr": "Le navigateur intégré est retiré, et l'app revient sur Tauri 2 stable avec le moteur web du système. Elle est plus légère et plus petite à télécharger. Ses anciens profils Chromium du dossier de données ne servent plus.",
+      "de": "Der eingebaute Browser ist entfernt, und die App nutzt wieder das stabile Tauri 2 mit der Web-Ansicht des Systems. Sie ist leichter und kleiner zum Herunterladen. Die alten Chromium-Profile im Datenordner werden nicht mehr genutzt.",
+      "es": "Se quitó el navegador integrado, y la app vuelve a Tauri 2 estable con el motor web del sistema. Es más ligera y pesa menos al descargarla. Sus antiguos perfiles de Chromium en la carpeta de datos ya no se usan.",
+      "it": "Il browser integrato è stato rimosso e l'app torna su Tauri 2 stabile con il motore web del sistema. È più leggera e più piccola da scaricare. I vecchi profili Chromium nella cartella dei dati non servono più.",
+      "nl": "De ingebouwde browser is verwijderd en de app draait weer op het stabiele Tauri 2 met de webweergave van het systeem. Hij is lichter en kleiner om te downloaden. De oude Chromium-profielen in de gegevensmap worden niet meer gebruikt.",
+      "pt": "O navegador integrado foi removido, e o app volta ao Tauri 2 estável com o motor web do sistema. Ele fica mais leve e menor para baixar. Os antigos perfis do Chromium na pasta de dados não são mais usados.",
+      "ja": "内蔵ブラウザーを廃止し、システムの Web ビューを使う安定版 Tauri 2 に戻しました。アプリは軽くなり、ダウンロードも小さくなりました。データフォルダー内の古い Chromium プロファイルは使われなくなりました。",
+      "ko": "내장 브라우저를 없애고, 시스템 웹 뷰를 쓰는 안정판 Tauri 2로 돌아왔습니다. 앱이 더 가볍고 다운로드 크기도 작습니다. 데이터 폴더의 예전 Chromium 프로필은 더 이상 쓰이지 않습니다.",
+      "zh": "内置浏览器已移除,应用回到使用系统网页视图的稳定版 Tauri 2。应用更轻,下载也更小。数据文件夹中旧的 Chromium 配置文件不再使用。"
+    },
+    {
+      "kind": "better",
+      "en": "A new session takes the folder of its workspace at once: the folder browser opens only when you click Browse.",
+      "fr": "Une nouvelle session prend tout de suite le dossier de son espace : l'explorateur de dossiers s'ouvre seulement quand vous cliquez sur Parcourir.",
+      "de": "Eine neue Sitzung nimmt sofort den Ordner ihres Arbeitsbereichs: Die Ordnerauswahl öffnet sich nur, wenn du auf Durchsuchen klickst.",
+      "es": "Una sesión nueva toma enseguida la carpeta de su espacio: el explorador de carpetas solo se abre al hacer clic en Examinar.",
+      "it": "Una nuova sessione prende subito la cartella del suo spazio: l'esploratore di cartelle si apre solo quando clicchi su Sfoglia.",
+      "nl": "Een nieuwe sessie neemt meteen de map van zijn werkruimte: de mapkiezer opent alleen als je op Bladeren klikt.",
+      "pt": "Uma nova sessão usa logo a pasta do seu espaço: o explorador de pastas só abre quando você clica em Procurar.",
+      "ja": "新しいセッションはすぐにワークスペースのフォルダーを使います。フォルダー選択は「参照」をクリックしたときだけ開きます。",
+      "ko": "새 세션은 바로 워크스페이스의 폴더를 사용합니다. 폴더 탐색기는 찾아보기를 클릭할 때만 열립니다.",
+      "zh": "新会话会直接使用其工作区的文件夹:只有点击“浏览”时才会打开文件夹选择器。"
     }
   ]
 }

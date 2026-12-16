@@ -86,7 +86,7 @@
     ],
     "download": {
       "title": "Download the desktop app",
-      "text": "The app includes everything: the deck, Chromium, Node.js and Claude Code. You install it like any other application. It runs on your machine and nothing goes to a third-party server.",
+      "text": "The app includes everything: the deck, Node.js and Claude Code. You install it like any other application. It runs on your machine and nothing goes to a third-party server.",
       "guide": "Read the installation guide"
     },
     "open": {
@@ -106,7 +106,7 @@
         "id": "desktop",
         "title": "Install the desktop app",
         "blocks": [
-          { "p": "The desktop app is available for macOS, Windows and Linux. It includes the deck, Chromium, Node.js and Claude Code: you install nothing else to get started, not even Chrome, Edge or WebView2." },
+          { "p": "The desktop app is available for macOS, Windows and Linux. It includes the deck, Node.js and Claude Code: you install nothing else to get started. It shows the interface with the web engine of the system." },
           { "h": "1. Download the installer" },
           { "downloads": true },
           { "note": "The macOS app is signed and notarized by Apple. The Windows installer is not signed yet: SmartScreen shows a warning on first launch. The steps below explain how to accept it." },
@@ -153,7 +153,7 @@
             "**Chrome**: with the Claude in Chrome extension, Claude can use your browser from a session."
           ] },
           { "h": "Build the app from the source code" },
-          { "p": "You need Node.js 22 or later, Rust 1.95 or later, CMake, Ninja and the Tauri system dependencies. The first build downloads Chromium, about 1 GB. The installers are then in `desktop/src-tauri/target/release/bundle/`." },
+          { "p": "You need Node.js 22 or later, Rust 1.95 or later and the Tauri system dependencies. The installers are then in `desktop/src-tauri/target/release/bundle/`." },
           { "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build" }
         ]
       },
@@ -247,7 +247,7 @@
             "The deck stores tokens and keys in plain text in its data folder, in a file that only you can read.",
             "Do not use the “Allow everything” mode, except on a risk-free project.",
             "The deck answers only to the addresses `localhost`, `127.0.0.1` and `[::1]`.",
-            "The built-in browser opens only `http` and `https` addresses. Claude asks before it opens a page, clicks or types in it."
+            "The deck opens only `http` and `https` addresses in a browser. Claude asks before it opens a page, clicks or types."
           ] }
         ]
       }
@@ -359,20 +359,17 @@
       },
       {
         "id": "browser",
-        "title": "Built-in browser",
+        "title": "Browser",
         "blocks": [
-          { "p": "The built-in browser shows real Chromium pages inside the app window. It is in the macOS app only for now: on Windows and Linux, its buttons and menu entries are hidden." },
-          { "p": "Each session has its browser: press [[alt+B]], or choose “Open the built-in browser” in the session menu. The browser button in the top bar opens the browser of the organization." },
+          { "p": "Links open in your own browser. Choose it in the organization settings, General tab, “Browser” list. A workspace can choose another one in its settings. Without a choice, the default browser of the system opens them." },
+          { "p": "Press [[alt+B]], or choose “Open the browser” in the session menu. The browser button in the top bar opens the browser of the workspace." },
           { "ul": [
-            "**Tabs**: open as many tabs as you need. A page that opens a new window opens a tab.",
-            "**Address bar**: type an address, or ask Claude to open a page.",
-            "**Developer console**: dock it at the bottom, left, top or right, then drag its handle to change its size.",
-            "**Theme**: the toolbar takes a Chrome theme made from the colors and the accent of the organization.",
-            "**Extensions**: put unpacked extensions in the `extensions` folder of the data folder, `~/.marcel-deck/extensions`. The app loads them at start.",
-            "**Sign-ins**: each organization has its own Chromium profile, apart from your own browser: its sign-ins to sites, cookies, history, saved passwords and extensions. The sessions of an organization use its profile. Deleting an organization deletes its profile.",
-            "**Menus**: history, downloads, bookmarks, settings, passwords and extensions open as tabs of the deck. Signing in to Chromium itself and its sync are not available. Google refuses sign-in to its own sites in browsers built into apps."
+            "**Chromium family**: with Chrome, Edge, Brave, Vivaldi, Opera or Chromium, Claude can also open pages, read them and click in them.",
+            "**Other browsers**: Firefox, Zen, Safari and Arc open links. Claude does not drive them.",
+            "**Sign-ins**: Claude uses a profile of its own for each organization, in `~/.marcel-deck/browser-profiles`, apart from your everyday profile. Your sign-ins stay there from one session to the next. Deleting an organization deletes its profiles.",
+            "**New window**: the “Open links in a new window” option of the organization settings opens each link in a window, not in a tab."
           ] },
-          { "note": "Claude can open pages, read them and click in them, with your approval. Type your passwords yourself in the browser." }
+          { "note": "Claude reads a page without asking. It asks before it opens a page, clicks or types. Type your passwords yourself." }
         ]
       },
       {
@@ -409,7 +406,7 @@
               ["[[alt+G]]", "See the git changes of the active session"],
               ["[[alt+E]]", "Open or close the file editor of the active session"],
               ["[[alt+T]]", "Open or hide the terminal of the active session"],
-              ["[[alt+B]]", "Open or close the built-in browser of the active session (macOS)"],
+              ["[[alt+B]]", "Open the browser of the active session"],
               ["[[mod+S]]", "Save the file open in the editor"],
               ["[[enter]]", "Send the message"],
               ["[[shift+enter]]", "New line in the message"],
@@ -425,7 +422,7 @@
           { "ul": [
             "The deck cannot yet send images or files in messages.",
             "Tools specific to the Claude desktop app are not available: computer use, artifacts.",
-            "The built-in browser is in the macOS app only for now.",
+            "Claude drives only browsers of the Chromium family, Arc aside.",
             "The Windows installer is not signed yet."
           ] }
         ]

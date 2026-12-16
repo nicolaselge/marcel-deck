@@ -143,7 +143,7 @@
     ],
     "download": {
       "title": "Scarica l'app desktop",
-      "text": "L'app contiene tutto: il deck, Chromium, Node.js e Claude Code. La installi come qualsiasi altra applicazione. Funziona sul tuo computer e niente parte verso un server di terzi.",
+      "text": "L'app contiene tutto: il deck, Node.js e Claude Code. La installi come qualsiasi altra applicazione. Funziona sul tuo computer e niente parte verso un server di terzi.",
       "guide": "Leggi la guida all'installazione"
     },
     "open": {
@@ -173,7 +173,7 @@
         "title": "Installare l'app desktop",
         "blocks": [
           {
-            "p": "L'app desktop è disponibile per macOS, Windows e Linux. Contiene il deck, Chromium, Node.js e Claude Code: per iniziare non installi nient'altro, nemmeno Chrome, Edge o WebView2."
+            "p": "L'app desktop è disponibile per macOS, Windows e Linux. Contiene il deck, Node.js e Claude Code: per iniziare non installi nient'altro. Mostra l'interfaccia con il motore web del sistema."
           },
           {
             "h": "1. Scarica il programma di installazione"
@@ -266,7 +266,7 @@
             "h": "Compilare l'app a partire dal codice"
           },
           {
-            "p": "Ti servono Node.js 22 o versioni successive, Rust 1.95 o versioni successive, CMake, Ninja e le dipendenze di sistema di Tauri. La prima compilazione scarica Chromium, circa 1 GB. I programmi di installazione sono poi in `desktop/src-tauri/target/release/bundle/`."
+            "p": "Ti servono Node.js 22 o versioni successive, Rust 1.95 o versioni successive e le dipendenze di sistema di Tauri. I programmi di installazione sono poi in `desktop/src-tauri/target/release/bundle/`."
           },
           {
             "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build"
@@ -422,7 +422,7 @@
               "Il deck salva i token e le chiavi in chiaro, in un file leggibile solo da te, nella sua cartella dei dati.",
               "Non usare la modalità “Consenti tutto”, tranne su un progetto senza rischi.",
               "Il deck risponde solo agli indirizzi `localhost`, `127.0.0.1` e `[::1]`.",
-              "Il browser integrato apre solo indirizzi `http` e `https`. Claude chiede prima di aprire una pagina, di cliccarci o di scriverci."
+              "Il deck apre in un browser solo gli indirizzi `http` e `https`. Claude chiede prima di aprire una pagina, cliccare o digitare."
             ]
           }
         ]
@@ -609,27 +609,24 @@
       },
       {
         "id": "browser",
-        "title": "Browser integrato",
+        "title": "Browser",
         "blocks": [
           {
-            "p": "Il browser integrato mostra vere pagine Chromium dentro la finestra dell'app. Per ora è solo nell'app per macOS: su Windows e Linux, i suoi pulsanti e le sue voci di menu sono nascosti."
+            "p": "I link si aprono nel tuo browser. Sceglilo nelle impostazioni dell'organizzazione, scheda Generale, elenco «Browser». Uno spazio può sceglierne un altro nelle sue impostazioni. Senza scelta, li apre il browser predefinito del sistema."
           },
           {
-            "p": "Ogni sessione ha il suo browser: premi [[alt+B]] oppure scegli “Apri il browser integrato” nel menu della sessione. Il pulsante del browser nella barra in alto apre il browser dell'organizzazione."
+            "p": "Premi [[alt+B]], oppure scegli «Apri il browser» nel menu della sessione. Il pulsante del browser nella barra in alto apre il browser dello spazio."
           },
           {
             "ul": [
-              "**Schede**: apri tutte le schede che ti servono. Una pagina che apre una nuova finestra apre una scheda.",
-              "**Barra degli indirizzi**: scrivi un indirizzo oppure chiedi a Claude di aprire una pagina.",
-              "**Console di sviluppo**: agganciala in basso, a sinistra, in alto o a destra, poi trascina la sua maniglia per cambiarne la dimensione.",
-              "**Tema**: la barra degli strumenti usa un tema Chrome creato con i colori e l'accento dell'organizzazione.",
-              "**Estensioni**: metti le estensioni decompresse nella cartella `extensions` della cartella dei dati, `~/.marcel-deck/extensions`. L'app le carica all'avvio.",
-              "**Accessi**: ogni organizzazione ha un proprio profilo Chromium, separato dal tuo browser: i suoi accessi ai siti, cookie, cronologia, password salvate ed estensioni. Le sessioni di un'organizzazione usano il suo profilo. Eliminare un'organizzazione elimina il suo profilo.",
-              "**Menu**: cronologia, download, preferiti, impostazioni, password ed estensioni si aprono in schede del deck. L'accesso a Chromium stesso e la sua sincronizzazione non sono disponibili. Google rifiuta l'accesso ai propri siti nei browser integrati nelle app."
+              "**Famiglia Chromium**: con Chrome, Edge, Brave, Vivaldi, Opera o Chromium, Claude può anche aprire pagine, leggerle e cliccarci.",
+              "**Altri browser**: Firefox, Zen, Safari e Arc aprono i link. Claude non li controlla.",
+              "**Accessi**: Claude usa un profilo proprio per ogni organizzazione, in `~/.marcel-deck/browser-profiles`, separato dal tuo profilo di tutti i giorni. I tuoi accessi restano lì da una sessione all'altra. Eliminare un'organizzazione elimina i suoi profili.",
+              "**Nuova finestra**: l'opzione «Apri i link in una nuova finestra» delle impostazioni dell'organizzazione apre ogni link in una finestra, non in una scheda."
             ]
           },
           {
-            "note": "Claude può aprire pagine, leggerle e cliccarci, con la tua approvazione. Scrivi tu le tue password nel browser."
+            "note": "Claude legge una pagina senza chiedere. Chiede prima di aprire una pagina, cliccare o digitare. Digita tu le tue password."
           }
         ]
       },
@@ -714,7 +711,7 @@
                 ],
                 [
                   "[[alt+B]]",
-                  "Apri o chiudi il browser integrato della sessione attiva (macOS)"
+                  "Apri il browser della sessione attiva"
                 ],
                 [
                   "[[mod+S]]",
@@ -745,7 +742,7 @@
             "ul": [
               "Il deck non invia ancora immagini né file nei messaggi.",
               "Gli strumenti specifici dell'applicazione desktop di Claude non sono disponibili: controllo del computer, artifact.",
-              "Per ora il browser integrato è solo nell'app per macOS.",
+              "Claude controlla solo i browser della famiglia Chromium, tranne Arc.",
               "Il programma di installazione per Windows non è ancora firmato."
             ]
           }

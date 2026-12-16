@@ -86,7 +86,7 @@
     ],
     "download": {
       "title": "Lade die Desktop-App herunter",
-      "text": "Die App enthält alles: das Deck, Chromium, Node.js und Claude Code. Du installierst sie wie jede andere Anwendung. Sie läuft auf deinem Rechner und nichts geht an einen fremden Server.",
+      "text": "Die App enthält alles: das Deck, Node.js und Claude Code. Du installierst sie wie jede andere Anwendung. Sie läuft auf deinem Rechner und nichts geht an einen fremden Server.",
       "guide": "Installationsanleitung lesen"
     },
     "open": {
@@ -106,7 +106,7 @@
         "id": "desktop",
         "title": "Desktop-App installieren",
         "blocks": [
-          { "p": "Die Desktop-App gibt es für macOS, Windows und Linux. Sie enthält das Deck, Chromium, Node.js und Claude Code: Für den Anfang installierst du nichts weiter, nicht einmal Chrome, Edge oder WebView2." },
+          { "p": "Die Desktop-App gibt es für macOS, Windows und Linux. Sie enthält das Deck, Node.js und Claude Code: Für den Anfang installierst du nichts weiter. Sie zeigt die Oberfläche mit der Web-Engine des Systems." },
           { "h": "1. Lade das Installationsprogramm herunter" },
           { "downloads": true },
           { "note": "Die macOS-App ist von Apple signiert und notarisiert. Das Windows-Installationsprogramm ist noch nicht signiert: SmartScreen zeigt beim ersten Start eine Warnung. Die folgenden Schritte erklären, wie du sie bestätigst." },
@@ -153,7 +153,7 @@
             "**Chrome**: Mit der Erweiterung Claude in Chrome kann Claude aus einer Sitzung heraus deinen Browser nutzen."
           ] },
           { "h": "App aus dem Quellcode bauen" },
-          { "p": "Du brauchst Node.js 22 oder neuer, Rust 1.95 oder neuer, CMake, Ninja und die Systemabhängigkeiten von Tauri. Der erste Build lädt Chromium herunter, etwa 1 GB. Die Installationsprogramme liegen danach in `desktop/src-tauri/target/release/bundle/`." },
+          { "p": "Du brauchst Node.js 22 oder neuer, Rust 1.95 oder neuer und die Systemabhängigkeiten von Tauri. Die Installationsprogramme liegen danach in `desktop/src-tauri/target/release/bundle/`." },
           { "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build" }
         ]
       },
@@ -247,7 +247,7 @@
             "Das Deck speichert Tokens und Schlüssel im Klartext in einer Datei in seinem Datenordner, die nur du lesen kannst.",
             "Nutze den Modus „Alles erlauben“ nur bei einem unkritischen Projekt.",
             "Das Deck antwortet nur auf die Adressen `localhost`, `127.0.0.1` und `[::1]`.",
-            "Der integrierte Browser öffnet nur `http`- und `https`-Adressen. Claude fragt nach, bevor es eine Seite öffnet, darin klickt oder tippt."
+            "Das Deck öffnet nur `http`- und `https`-Adressen in einem Browser. Claude fragt, bevor es eine Seite öffnet, klickt oder tippt."
           ] }
         ]
       }
@@ -359,20 +359,17 @@
       },
       {
         "id": "browser",
-        "title": "Integrierter Browser",
+        "title": "Browser",
         "blocks": [
-          { "p": "Der integrierte Browser zeigt echte Chromium-Seiten im Fenster der App. Vorerst gibt es ihn nur in der macOS-App: Unter Windows und Linux sind seine Schaltflächen und Menüeinträge ausgeblendet." },
-          { "p": "Jede Sitzung hat ihren eigenen Browser: Drücke [[alt+B]] oder wähle „Integrierten Browser öffnen“ im Menü der Sitzung. Die Browser-Schaltfläche in der oberen Leiste öffnet den Browser der Organisation." },
+          { "p": "Links öffnen sich in deinem eigenen Browser. Wähle ihn in den Organisationseinstellungen, Reiter Allgemein, Liste „Browser“. Ein Arbeitsbereich kann in seinen Einstellungen einen anderen wählen. Ohne Wahl öffnet sie der Standardbrowser des Systems." },
+          { "p": "Drücke [[alt+B]] oder wähle „Browser öffnen“ im Menü der Sitzung. Die Browser-Schaltfläche in der oberen Leiste öffnet den Browser des Arbeitsbereichs." },
           { "ul": [
-            "**Tabs**: Öffne so viele Tabs, wie du brauchst. Eine Seite, die ein neues Fenster öffnet, öffnet einen Tab.",
-            "**Adressleiste**: Gib eine Adresse ein oder bitte Claude, eine Seite zu öffnen.",
-            "**Entwicklerkonsole**: Docke sie unten, links, oben oder rechts an und ziehe dann an ihrem Griff, um ihre Größe zu ändern.",
-            "**Design**: Die Symbolleiste übernimmt ein Chrome-Design aus den Farben und der Akzentfarbe der Organisation.",
-            "**Erweiterungen**: Lege entpackte Erweiterungen in den Ordner `extensions` des Datenordners, `~/.marcel-deck/extensions`. Die App lädt sie beim Start.",
-            "**Anmeldungen**: Jede Organisation hat ein eigenes Chromium-Profil, getrennt von deinem eigenen Browser: ihre Anmeldungen bei Websites, Cookies, Verlauf, gespeicherte Passwörter und Erweiterungen. Die Sitzungen einer Organisation nutzen ihr Profil. Wenn du eine Organisation löschst, wird ihr Profil gelöscht.",
-            "**Menüs**: Verlauf, Downloads, Lesezeichen, Einstellungen, Passwörter und Erweiterungen öffnen sich als Tabs im Deck. Die Anmeldung bei Chromium selbst und die Synchronisierung sind nicht verfügbar. Google lässt keine Anmeldung bei seinen eigenen Websites in Browsern zu, die in Apps eingebaut sind."
+            "**Chromium-Familie**: Mit Chrome, Edge, Brave, Vivaldi, Opera oder Chromium kann Claude auch Seiten öffnen, lesen und darin klicken.",
+            "**Andere Browser**: Firefox, Zen, Safari und Arc öffnen Links. Claude steuert sie nicht.",
+            "**Anmeldungen**: Claude nutzt für jede Organisation ein eigenes Profil in `~/.marcel-deck/browser-profiles`, getrennt von deinem Alltagsprofil. Deine Anmeldungen bleiben dort von einer Sitzung zur nächsten. Wenn du eine Organisation löschst, werden ihre Profile gelöscht.",
+            "**Neues Fenster**: Die Option „Links in einem neuen Fenster öffnen“ in den Organisationseinstellungen öffnet jeden Link in einem Fenster statt in einem Tab."
           ] },
-          { "note": "Claude kann Seiten öffnen, lesen und darin klicken, mit deiner Zustimmung. Gib deine Passwörter im Browser selbst ein." }
+          { "note": "Claude liest eine Seite, ohne zu fragen. Es fragt, bevor es eine Seite öffnet, klickt oder tippt. Gib deine Passwörter selbst ein." }
         ]
       },
       {
@@ -409,7 +406,7 @@
               ["[[alt+G]]", "Git-Änderungen der aktiven Sitzung ansehen"],
               ["[[alt+E]]", "Datei-Editor der aktiven Sitzung öffnen oder schließen"],
               ["[[alt+T]]", "Terminal der aktiven Sitzung öffnen oder ausblenden"],
-              ["[[alt+B]]", "Integrierten Browser der aktiven Sitzung öffnen oder schließen (macOS)"],
+              ["[[alt+B]]", "Browser der aktiven Sitzung öffnen"],
               ["[[mod+S]]", "Im Editor geöffnete Datei speichern"],
               ["[[enter]]", "Nachricht senden"],
               ["[[shift+enter]]", "Neue Zeile in der Nachricht"],
@@ -425,7 +422,7 @@
           { "ul": [
             "Das Deck kann noch keine Bilder oder Dateien in Nachrichten senden.",
             "Tools, die es nur in der Desktop-App von Claude gibt, sind nicht verfügbar: Computersteuerung, Artifacts.",
-            "Den integrierten Browser gibt es vorerst nur in der macOS-App.",
+            "Claude steuert nur Browser der Chromium-Familie, außer Arc.",
             "Das Windows-Installationsprogramm ist noch nicht signiert."
           ] }
         ]

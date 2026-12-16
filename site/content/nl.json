@@ -86,7 +86,7 @@
     ],
     "download": {
       "title": "Download de desktop-app",
-      "text": "De app bevat alles: het deck, Chromium, Node.js en Claude Code. Je installeert hem zoals elke andere app. Hij draait op je eigen machine en er gaat niets naar een server van derden.",
+      "text": "De app bevat alles: het deck, Node.js en Claude Code. Je installeert hem zoals elke andere app. Hij draait op je eigen machine en er gaat niets naar een server van derden.",
       "guide": "Installatiegids lezen"
     },
     "open": {
@@ -106,7 +106,7 @@
         "id": "desktop",
         "title": "De desktop-app installeren",
         "blocks": [
-          { "p": "De desktop-app is er voor macOS, Windows en Linux. De app bevat het deck, Chromium, Node.js en Claude Code: je hoeft niets anders te installeren om te beginnen, zelfs geen Chrome, Edge of WebView2." },
+          { "p": "De desktop-app is er voor macOS, Windows en Linux. De app bevat het deck, Node.js en Claude Code: je hoeft niets anders te installeren om te beginnen. Hij toont de interface met de web-engine van het systeem." },
           { "h": "1. Download het installatieprogramma" },
           { "downloads": true },
           { "note": "De macOS-app is ondertekend en genotariseerd door Apple. Het Windows-installatieprogramma is nog niet ondertekend: SmartScreen toont een waarschuwing bij de eerste start. De stappen hieronder leggen uit hoe je die accepteert." },
@@ -153,7 +153,7 @@
             "**Chrome**: met de extensie Claude in Chrome kan Claude je browser gebruiken vanuit een sessie."
           ] },
           { "h": "De app bouwen vanuit de code" },
-          { "p": "Je hebt Node.js 22 of nieuwer, Rust 1.95 of nieuwer, CMake, Ninja en de systeemafhankelijkheden van Tauri nodig. De eerste build downloadt Chromium, ongeveer 1 GB. De installatieprogramma's staan daarna in `desktop/src-tauri/target/release/bundle/`." },
+          { "p": "Je hebt Node.js 22 of nieuwer, Rust 1.95 of nieuwer en de systeemafhankelijkheden van Tauri nodig. De installatieprogramma's staan daarna in `desktop/src-tauri/target/release/bundle/`." },
           { "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build" }
         ]
       },
@@ -247,7 +247,7 @@
             "Het deck slaat tokens en sleutels onversleuteld op, in een bestand in zijn gegevensmap dat alleen jij kunt lezen.",
             "Gebruik de modus “Alles toestaan” alleen voor een project zonder risico.",
             "Het deck reageert alleen op de adressen `localhost`, `127.0.0.1` en `[::1]`.",
-            "De ingebouwde browser opent alleen `http`- en `https`-adressen. Claude vraagt het eerst voordat hij een pagina opent, erin klikt of erin typt."
+            "Het deck opent alleen `http`- en `https`-adressen in een browser. Claude vraagt eerst voordat het een pagina opent, klikt of typt."
           ] }
         ]
       }
@@ -359,20 +359,17 @@
       },
       {
         "id": "browser",
-        "title": "Ingebouwde browser",
+        "title": "Browser",
         "blocks": [
-          { "p": "De ingebouwde browser toont echte Chromium-pagina's in het venster van de app. Hij zit voorlopig alleen in de macOS-app: op Windows en Linux zijn de knoppen en menu-items ervan verborgen." },
-          { "p": "Elke sessie heeft een eigen browser: druk op [[alt+B]] of kies “Ingebouwde browser openen” in het menu van de sessie. De browserknop in de bovenbalk opent de browser van de organisatie." },
+          { "p": "Links openen in je eigen browser. Kies hem in de organisatie-instellingen, tabblad Algemeen, lijst ‘Browser’. Een werkruimte kan in zijn instellingen een andere kiezen. Zonder keuze opent de standaardbrowser van het systeem ze." },
+          { "p": "Druk op [[alt+B]], of kies ‘Browser openen’ in het menu van de sessie. De browserknop in de bovenbalk opent de browser van de werkruimte." },
           { "ul": [
-            "**Tabbladen**: open zoveel tabbladen als je nodig hebt. Een pagina die een nieuw venster opent, opent een tabblad.",
-            "**Adresbalk**: typ een adres of vraag Claude een pagina te openen.",
-            "**Ontwikkelaarsconsole**: zet hem onder, links, boven of rechts, en sleep daarna de greep om de grootte te wijzigen.",
-            "**Thema**: de werkbalk krijgt een Chrome-thema dat gemaakt is van de kleuren en het accent van de organisatie.",
-            "**Extensies**: zet uitgepakte extensies in de map `extensions` van de gegevensmap, `~/.marcel-deck/extensions`. De app laadt ze bij het starten.",
-            "**Aanmeldingen**: elke organisatie heeft een eigen Chromium-profiel, los van je eigen browser: haar aanmeldingen bij sites, cookies, geschiedenis, opgeslagen wachtwoorden en extensies. De sessies van een organisatie gebruiken haar profiel. Als je een organisatie verwijdert, wordt haar profiel verwijderd.",
-            "**Menu's**: geschiedenis, downloads, bladwijzers, instellingen, wachtwoorden en extensies openen als tabbladen van het deck. Aanmelden bij Chromium zelf en synchroniseren zijn niet beschikbaar. Google weigert aanmelden bij zijn eigen sites in browsers die in apps zijn ingebouwd."
+            "**Chromium-familie**: met Chrome, Edge, Brave, Vivaldi, Opera of Chromium kan Claude ook pagina's openen, lezen en erin klikken.",
+            "**Andere browsers**: Firefox, Zen, Safari en Arc openen links. Claude bestuurt ze niet.",
+            "**Aanmeldingen**: Claude gebruikt een eigen profiel per organisatie, in `~/.marcel-deck/browser-profiles`, los van je gewone profiel. Je aanmeldingen blijven daar van de ene sessie naar de andere. Als je een organisatie verwijdert, worden haar profielen verwijderd.",
+            "**Nieuw venster**: de optie ‘Links openen in een nieuw venster’ in de organisatie-instellingen opent elke link in een venster, niet in een tabblad."
           ] },
-          { "note": "Claude kan pagina's openen, lezen en erin klikken, met jouw toestemming. Typ je wachtwoorden zelf in de browser." }
+          { "note": "Claude leest een pagina zonder te vragen. Het vraagt eerst voordat het een pagina opent, klikt of typt. Typ je wachtwoorden zelf." }
         ]
       },
       {
@@ -409,7 +406,7 @@
               ["[[alt+G]]", "De git-wijzigingen van de actieve sessie bekijken"],
               ["[[alt+E]]", "De bestandseditor van de actieve sessie openen of sluiten"],
               ["[[alt+T]]", "De terminal van de actieve sessie openen of verbergen"],
-              ["[[alt+B]]", "De ingebouwde browser van de actieve sessie openen of sluiten (macOS)"],
+              ["[[alt+B]]", "De browser van de actieve sessie openen"],
               ["[[mod+S]]", "Het geopende bestand in de editor opslaan"],
               ["[[enter]]", "Het bericht verzenden"],
               ["[[shift+enter]]", "Nieuwe regel in het bericht"],
@@ -425,7 +422,7 @@
           { "ul": [
             "Het deck kan nog geen afbeeldingen of bestanden meesturen in berichten.",
             "Tools die alleen in de desktopapp van Claude zitten, zijn niet beschikbaar: computerbesturing, artifacts.",
-            "De ingebouwde browser zit voorlopig alleen in de macOS-app.",
+            "Claude bestuurt alleen browsers van de Chromium-familie, behalve Arc.",
             "Het Windows-installatieprogramma is nog niet ondertekend."
           ] }
         ]
