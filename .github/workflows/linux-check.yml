@@ -27,12 +27,13 @@ jobs:
           Xvfb :99 -screen 0 1600x1000x24 & sleep 2
           openbox & sleep 1
           dbus-run-session -- bash -c 'MARCEL_DECK_DATA_DIR=$PWD/data timeout -k 5 45 marcel-deck > out/app.stdout.log 2> out/app.stderr.log; echo "exit $?" > out/exit.txt' &
+          app=$!
           for t in 10 20 30; do sleep 10; import -window root out/screen-$t.png || true; done
           xwininfo -root -tree > out/tree.txt || true
           # A click in the window, then text: does a field take the keys?
           xdotool mousemove 800 500 click 1 sleep 1 type 'hello' || true
           sleep 2; import -window root out/screen-typed.png || true
-          wait || true
+          wait $app || true
           cat out/exit.txt; echo '--- stderr'; tail -80 out/app.stderr.log; echo '--- stdout'; tail -40 out/app.stdout.log
           ls -R data | head -40; cp -r data/*.log out/ 2>/dev/null || true; find data -name '*.log' -exec cp {} out/ \; || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
