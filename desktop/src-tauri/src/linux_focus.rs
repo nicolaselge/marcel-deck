@@ -40,6 +40,8 @@ unsafe extern "C" fn ignore(_: *mut xlib::Display, _: *mut xlib::XErrorEvent) ->
 pub fn focus_page(webview: &tauri::Webview) {
     let _ = webview.set_focus();
     let _ = webview.with_webview(|w| {
+        // The app uses the type-erased runtime: the webview is the CEF runtime's own, behind `Any`.
+        let Some(w) = w.downcast_ref::<tauri_runtime_cef::Webview>() else { return };
         let Some(host) = w.browser().host() else { return };
         let xid = host.window_handle() as c_ulong;
         if xid != 0 {
