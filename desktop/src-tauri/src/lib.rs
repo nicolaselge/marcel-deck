@@ -380,6 +380,17 @@ fn desktop_hello(app: AppHandle, deck: State<Deck>) -> serde_json::Value {
     serde_json::json!({ "version": app.package_info().version.to_string(), "os": std::env::consts::OS, "schemes": schemes, "browser": cfg!(target_os = "macos"), "lang": lang })
 }
 
+/// Linux: gives the keyboard to the page. GTK keeps it on its own hidden focus window, so a click in a
+/// field shows the caret but typing goes nowhere; web/desktop.js
+/// asks for it on each click. Does nothing elsewhere.
+#[tauri::command]
+fn desktop_focus_page(webview: tauri::Webview) {
+    #[cfg(target_os = "linux")]
+    let _ = webview.set_focus();
+    #[cfg(not(target_os = "linux"))]
+    let _ = webview;
+}
+
 /// Shows a system notification, but only when the user does not look at the deck: the window is
 /// closed (the app is behind its tray icon), minimized, or not the front window. The native side
 /// decides, because the web engines do not report a hidden window in the same way.
@@ -470,7 +481,7 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
         .on_page_load(|_webview, _payload| {
             #[cfg(target_os = "linux")]
             if matches!(_payload.event(), tauri::webview::PageLoadEvent::Finished) {
-                let r = AsRef::<tauri::Webview<_>>::as_ref(&_webview).set_focus(); eprintln!("FOCUSDBG page-load set_focus {r:?}");
+                let _ = AsRef::<tauri::Webview<_>>::as_ref(&_webview).set_focus();
             }
         })
         .build()?;
@@ -501,7 +512,7 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
         // so fields could be clicked but not typed into. Hand it to the page each time.
         #[cfg(target_os = "linux")]
         if let WindowEvent::Focused(true) = event {
-            let r = AsRef::<tauri::Webview<_>>::as_ref(&w).set_focus(); eprintln!("FOCUSDBG focused set_focus {r:?}");
+            let _ = AsRef::<tauri::Webview<_>>::as_ref(&w).set_focus();
         }
         if let WindowEvent::CloseRequested { api, .. } = event {
             if handle.state::<Deck>().has_tray.load(Ordering::SeqCst) {
@@ -863,6 +874,7 @@ pub fn run() {
             app_quit,
             desktop_hello,
             desktop_lang,
+            desktop_focus_page,
             desktop_notify,
             desktop_open,
             desktop_pick_folder,

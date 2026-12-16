@@ -12,6 +12,7 @@ fn main() {
             // The deck interface (http://127.0.0.1:<port>), see web/desktop.js.
             "desktop_hello",
             "desktop_lang",
+            "desktop_focus_page",
             "desktop_notify",
             "desktop_open",
             "desktop_pick_folder",

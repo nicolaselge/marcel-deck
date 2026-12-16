@@ -10,6 +10,7 @@
   "permissions": [
     "allow-desktop-hello",
     "allow-desktop-lang",
+    "allow-desktop-focus-page",
     "allow-desktop-notify",
     "allow-desktop-open",
     "allow-desktop-pick-folder",

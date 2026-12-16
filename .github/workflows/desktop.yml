@@ -274,16 +274,13 @@ jobs:
           xwininfo -root -tree | grep -v "has no name" | head -60 || true
           f before
           xdotool mousemove $((X + 95)) $((Y + 69)) click 1; sleep 1; f after-click
-          xdotool type --delay 80 'hello'; sleep 2
+          xdotool type --delay 80 'hello'; sleep 2; f after-type
           import -window root smoke/2-typed.png || true
-          eval $(xdotool getmouselocation --shell); echo "under pointer: $WINDOW"
-          deep=$(xwininfo -root -tree | awk '/0x/ {print $1, $0}' | grep -E '[0-9]+x[0-9]+\+0\+0' | awk '{print $1}' | tail -1); echo "deepest guess $deep"
-          for c in $(xwininfo -id "$win" -tree 2>/dev/null | grep -oE '0x[0-9a-f]+' | sort -u); do echo "child $c: $(xwininfo -id $c | grep -E 'geometry|Map State' | tr '\n' ' ')"; done
-          xdotool mousemove $((X + 95)) $((Y + 69)) click 1; sleep 1
-          for c in $(xwininfo -id "$win" -tree 2>/dev/null | grep -oE '0x[0-9a-f]+' | sort -u | tail -n +2); do
-            xdotool windowfocus "$c" 2>/dev/null; sleep 0.3; f "forced $c"; xdotool type --delay 50 "x"; sleep 0.5
-          done
-          import -window root smoke/2b-forced.png || true
+          # Another window takes the keyboard, then the deck comes back to the front.
+          (xmessage -geometry +300+300 other &) ; sleep 2; f with-other || true
+          xdotool windowactivate --sync "$win" 2>/dev/null || true; sleep 2; f reactivated || true
+          xdotool type --delay 80 ' again'; sleep 2
+          import -window root smoke/2b-reactivated.png || true
           xdotool mousemove $((X + 700)) $((Y + 400)) click 1; sleep 1; xdotool key ctrl+k; sleep 2; f after-ctrl-k
           xdotool type --delay 80 'world'; sleep 2
           import -window root smoke/3-palette.png || true

@@ -14,6 +14,11 @@
   // Saves the language the user picked (web/i18n.js): the page storage is lost at each launch, and the built-in
   // browser shows Chromium's own texts (menus, dialogs, its pages) in this language from the next launch.
   desktop.setLang = lang => invoke('desktop_lang', { lang: String(lang) }).catch(() => {});
+  // Linux: GTK keeps the keyboard on its own window, so a click in a field would show the caret but typing would
+  // go nowhere. Each click asks the app to hand the keyboard to the page (nothing happens if it has it already).
+  if (/Linux/.test(navigator.userAgent)) {
+    addEventListener('pointerdown', () => { invoke('desktop_focus_page').catch(() => {}); }, true);
+  }
 
   // ---------- Links: the system browser, or the code editor ----------
 
