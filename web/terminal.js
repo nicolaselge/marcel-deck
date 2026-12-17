@@ -441,8 +441,7 @@ export function mountTerminal(pane, s) {
   btn.setAttribute('aria-label', t('Terminal'));
   btn.dataset.tip = t('Terminal de la session');
   btn.onclick = () => setTerminal(sid, !prefs(sid).open, { focus: true });
-  const head = $('.pane-head', pane), mode = $('.pane-head > .dd', pane);
-  if (mode) mode.before(btn); else head.append(btn);
+  $('.pane-acts', pane).append(btn);
   markButton(btn, sid);
 
   const dock = x.h(`<section class="term-dock" role="region" hidden>

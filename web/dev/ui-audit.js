@@ -120,5 +120,8 @@ export function audit({ root = document.body, log = true } = {}) {
 // Wait for running animations to finish before measuring.
 export async function settle(ms = 900) {
   await new Promise(r => setTimeout(r, ms));
-  await Promise.all(document.getAnimations().filter(a => a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})));
+  // Ended here rather than waited for: a hidden window draws no frame, so its animations never end.
+  for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().iterations !== Infinity) { try { a.finish(); } catch {} }
+  // One frame, so that the resize observers have run.
+  await Promise.race([new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))), new Promise(r => setTimeout(r, 2500))]);
 }

@@ -12,25 +12,32 @@ Marcel Deck is an independent project. It is not affiliated with Anthropic. "Cla
 
 ## What it does
 
-- **Many sessions on one screen.** Grids from 1 to 16 panes, from a phone to a 32:9 screen. Drag a session in the list to put it where you want.
+- **Many sessions on one screen.** Grids of up to 8 columns and 2 rows, from a phone to a 32:9 screen. Drag a session from the list to a pane, or a pane onto another one to swap them. The actions of a session sit together under its message field.
 - **State at a glance.** The outline of each pane shows the state: cyan when Claude works, amber when it waits for your answer, green when it is done.
 - **Organisations.** One per field of work (job, personal, a client). Each one has its projects folder, its sign-in, its theme, its alert sound and its sessions.
-- **Git, read only.** Branch and changed files on each pane, every commit and branch change in the conversation, and a full diff view.
+- **Git, with a graph.** The commit graph of the repository, kept up to date, with its branches, tags, stashes and worktrees. Commit file by file (Claude can write the message), push, pull, merge, rebase, cherry-pick, revert, reset, stash, and open a pull request on GitHub with the `gh` tool. Drag a branch onto another one to merge or rebase. Each commit and branch change also shows in the conversation, and a diff view compares the work, the branch or the session.
+- **One worktree per session, if you want.** A new session can get its own folder and its own branch. The folder and the name follow a format that you set for the organisation, the workspace or the session (`{repo}`, `{session}`, `{org}`, `{space}`, `{branch}`, `{date}`, `{time}`). Files that git ignores, such as `.env`, are copied when a `.worktreeinclude` file names them.
+- **Your turn.** One list of everything that waits for an answer, in every session. Answer there, without changing panes.
+- **Go back.** Put back the files that Claude changed since a message, or duplicate a session up to an answer to try something else.
+- **Background tasks.** What Claude runs in the background shows on its pane, with a button to stop it.
+- **Prompts and MCP servers.** Save prompts for an organisation or a workspace and insert them with "/". Turn off the MCP servers that an organisation does not need.
 - **Files and terminals.** A light editor and terminals with tabs, in each session and on the folder of an organisation or a workspace. Buttons in the top bar open the terminal and the file editor of the active space, and the browser of the organisation. A button opens the file in VS Code, Cursor or another editor.
 - **Your own browser.** Links open in the browser you choose for each organisation, or for each workspace: Chrome, Edge, Brave, Vivaldi, Opera, Chromium, Arc, Firefox, Zen or Safari, found on macOS, Windows and Linux. Without a choice, the browser of the system opens them. In a browser of the Chromium family (Arc aside), Claude can also open pages, read them and click in them, in a profile of its own for each organisation (`browser-profiles/` in the data folder), where your sign-ins stay from one session to the next.
-- **Claude and your terminals.** Claude can read the terminals of its session and type a command in them, with your approval. You see the command and can answer in the same shell.
+- **Claude and your terminals.** Claude runs servers, watchers and long commands in the terminals of its session, with your approval: you can follow its work and answer in the same shell.
 - **Messages that wait.** Send a message while Claude works: it waits in a queue. Copy a message or a code block with one click.
-- **Context.** A text for an organisation, a workspace or a session, that Claude receives in its sessions.
+- **Messages only.** Hide the steps of Claude and keep your requests, its answers and its questions, for the organisation or for one session. Long conversations load their older messages as you scroll up.
+- **Slow machines.** The deck measures how fast the screen draws and switches to a light rendering when needed. You can also choose it in the theme settings.
+- **Context.** Claude reads the title of its session. You can also give a text for an organisation, a workspace or a session, that Claude receives in its sessions.
 - **Spend under control.** Cost per session, per turn and per model, as the equivalent of the API price, in the currency of the organisation, and a budget. The limits of the Claude plan (5-hour session, week, per model) show as rings in the top bar, kept up to date.
-- **Running programs.** The deck lists the programs that run in its terminals, with their folder, branch and ports. It warns before a branch switch under a running program, and Claude must ask before a command that changes the files under one, in every permission mode.
+- **Running programs.** The deck lists the programs that run in its terminals, with their folder, branch and ports, and a button opens a port in your browser. It warns before a branch switch under a running program, and Claude must ask before a command that changes the files under one, in every permission mode.
 - **10 interface languages.** The language Claude answers in is a separate setting.
 - **Local.** The deck runs on your machine and listens on `localhost` only. No telemetry.
 
 ## Install
 
-[Download the desktop app](https://github.com/nicolaselge/marcel-deck/releases/latest) for macOS, Windows or Linux and open it. It contains the deck, Chromium, Node.js and Claude Code: there is nothing else to install, not even Chrome, Edge or WebView2.
+[Download the desktop app](https://github.com/nicolaselge/marcel-deck/releases/latest) for macOS, Windows or Linux and open it. It contains the deck, Node.js and Claude Code. It shows its interface in the web view of the system: WKWebView on macOS, WebView2 on Windows, WebKitGTK 4.1 on Linux.
 
-Systems: macOS 13 or later (Apple Silicon or Intel), Windows 10 or 11 (x64), and on Linux a distribution of the Ubuntu 24.04 generation or later (GTK 4.14, glibc 2.39), for example Ubuntu 24.04, Debian 13 or Fedora 40.
+Systems: macOS 13 or later (Apple Silicon or Intel), Windows 10 or 11 (x64), and on Linux a distribution of the Ubuntu 22.04 generation or later, with WebKitGTK 4.1.
 
 1. Download the installer for your system from the [latest release](https://github.com/nicolaselge/marcel-deck/releases/latest): `.dmg` (macOS, Apple Silicon or Intel), `-setup.exe` (Windows), `.deb` or `.rpm` (Linux).
 2. Install it and open it. The macOS app is signed and notarized by Apple. The Windows installer is not signed yet: on the SmartScreen screen, click "More info", then "Run anyway". Then allow the installer to make changes: it installs Marcel Deck for all users, with administrator rights.
@@ -48,16 +55,18 @@ The deck shows each shortcut with the keys of your keyboard: symbols on a Mac, w
 |---|---|---|
 | <kbd>⌘</kbd> <kbd>K</kbd> | <kbd>Ctrl</kbd> <kbd>K</kbd> | Go to a session, an organisation, a workspace or an action |
 | <kbd>⌘</kbd> <kbd>J</kbd> | <kbd>Ctrl</kbd> <kbd>J</kbd> | Go to the next session that is waiting |
+| <kbd>⌘</kbd> <kbd>I</kbd> | <kbd>Ctrl</kbd> <kbd>I</kbd> | Answer what is waiting, in every session |
 | <kbd>⌘</kbd> <kbd>1</kbd> to <kbd>9</kbd> | <kbd>Ctrl</kbd> <kbd>1</kbd> to <kbd>9</kbd> | Go to pane 1 to 9 |
 | <kbd>⌥</kbd> <kbd>1</kbd> to <kbd>9</kbd> | <kbd>Alt</kbd> <kbd>1</kbd> to <kbd>9</kbd> | Switch to organisation 1 to 9 |
 | <kbd>⌘</kbd> <kbd>B</kbd> | <kbd>Ctrl</kbd> <kbd>B</kbd> | Show or hide the list of sessions |
 | <kbd>⌥</kbd> <kbd>N</kbd> | <kbd>Alt</kbd> <kbd>N</kbd> | New session |
 | <kbd>⌥</kbd> <kbd>S</kbd> | <kbd>Alt</kbd> <kbd>S</kbd> | Statistics and spend |
-| <kbd>⌥</kbd> <kbd>G</kbd> | <kbd>Alt</kbd> <kbd>G</kbd> | See the git changes of the active session |
+| <kbd>⌥</kbd> <kbd>G</kbd> | <kbd>Alt</kbd> <kbd>G</kbd> | See the git view of the active session |
 | <kbd>⌥</kbd> <kbd>E</kbd> | <kbd>Alt</kbd> <kbd>E</kbd> | Open or close the file editor of the active session |
 | <kbd>⌥</kbd> <kbd>T</kbd> | <kbd>Alt</kbd> <kbd>T</kbd> | Open or hide the terminal of the active session |
 | <kbd>⌥</kbd> <kbd>B</kbd> | <kbd>Alt</kbd> <kbd>B</kbd> | Open the browser of the active session |
 | <kbd>⌥</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | <kbd>Alt</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | Move the session up or down in the list (focus on the session) |
+| <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>←</kbd> <kbd>→</kbd> | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>←</kbd> <kbd>→</kbd> | Swap the active pane with the previous or the next one |
 | <kbd>⌘</kbd> <kbd>S</kbd> | <kbd>Ctrl</kbd> <kbd>S</kbd> | Save the file that is open in the editor |
 | <kbd>↩</kbd> | <kbd>Enter</kbd> | Send the message |
 | <kbd>⇧</kbd> <kbd>↩</kbd> | <kbd>Shift</kbd> <kbd>Enter</kbd> | New line in the message |

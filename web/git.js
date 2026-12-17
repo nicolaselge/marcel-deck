@@ -4,6 +4,7 @@
 
 import { t, locale } from './i18n.js';
 import { openInEditor } from './external.js';
+import { mountGraph } from './gitgraph.js';
 
 let x;
 let view = null;      // the open diff view: { el, sid, scope, ref, commit, data, collapsed, filter, seq }
@@ -30,21 +31,26 @@ function openOutside(sid, path, line) {
   const s = x.state.sessions.get(sid);
   if (!openInEditor(x.state.orgs.find(o => o.id === s?.orgId)?.editor, path, line)) x.toast(t("Le lien de l'éditeur de code n'est pas valide. Corrigez-le dans les réglages de l'organisation."), 'error');
 }
-const STATE_NAMES = { rebase: 'Rebase en cours', merge: 'Fusion en cours', 'cherry-pick': 'Cherry-pick en cours', bisect: 'Bisect en cours' };
+/** A file of the repository in the editor of the deck. It shows the folder of the session: a file above it goes to the code editor. */
+function openFile(sid, path) {
+  const cwd = (x.state.sessions.get(sid)?.cwd || '').replace(/[\\/]+$/, '');
+  path.startsWith(cwd + '/') ? x.openEditor(sid, { path: path.slice(cwd.length + 1) }) : openOutside(sid, path);
+}
+const STATE_NAMES = { rebase: 'Rebase en cours', merge: 'Fusion en cours', 'cherry-pick': 'Cherry-pick en cours', revert: 'Annulation en cours (revert)', bisect: 'Bisect en cours' };
 
 // ---------- Chip in the pane header ----------
 
 /** Paints (or removes) the git chip of a pane. `s.git` comes with the session list and with live `git` messages. */
 export function paintGit(pane, s) {
-  const head = $('.pane-head', pane);
-  if (!head) return;
-  let chip = $('.git-chip', head);
+  const bar = $('.pane-acts', pane);
+  if (!bar) return;
+  let chip = $('.git-chip', bar);
   const g = s?.git;
   if (!g) { chip?.remove(); return; }
   if (!chip) {
     chip = x.h('<button type="button" class="git-chip"></button>');
     chip.onclick = () => gitPanel(chip, pane.dataset.sid);
-    $('.pane-title', head).after(chip);
+    bar.prepend(chip);
   }
   const key = JSON.stringify(g);
   if (chip.dataset.k === key) return;
@@ -64,7 +70,7 @@ export function onGit(id, git) {
   const s = x.state.sessions.get(id);
   if (s) s.git = git;
   for (const pane of document.querySelectorAll(`.pane[data-sid="${id}"]`)) paintGit(pane, s);
-  if (view?.sid === id) { clearTimeout(reloadTimer); reloadTimer = setTimeout(() => loadView(true), 400); }
+  if (view?.sid === id) { clearTimeout(reloadTimer); reloadTimer = setTimeout(() => view.graph ? view.graph.refresh() : loadView(true), 400); }
 }
 
 // ---------- Line in the transcript when HEAD or the branch moves ----------
@@ -95,7 +101,7 @@ async function gitPanel(anchor, sid) {
   if (!g) { box.innerHTML = `<p class="gp-load">${t('Ce dossier n\'est plus un dépôt git.')}</p>`; return; }
   const rel = [];
   if (g.base && g.base !== g.branch) rel.push(`<span class="gp-rel"><b>↑${num(g.aheadBase)}</b> <b>↓${num(g.behindBase)}</b> ${t('par rapport à {b}', { b: `<i>${x.esc(g.base)}</i>` })}</span>`);
-  if (g.upstream) rel.push(`<span class="gp-rel"><b>↑${num(g.ahead)}</b> <b>↓${num(g.behind)}</b> ${t('par rapport à {b}', { b: `<i>${x.esc(g.upstream)}</i>` })}</span>`);
+  if (g.upstream && g.upstream !== g.base) rel.push(`<span class="gp-rel"><b>↑${num(g.ahead)}</b> <b>↓${num(g.behind)}</b> ${t('par rapport à {b}', { b: `<i>${x.esc(g.upstream)}</i>` })}</span>`);
   const trail = (d.trail || []).slice(-8).reverse();
   box.innerHTML = `
     <div class="gp-repo">${x.ico('git-fork')}<b>${x.esc(g.name)}</b>${g.state ? `<span class="gp-state">${x.ico('warning')}${t(STATE_NAMES[g.state] || g.state)}</span>` : ''}</div>
@@ -108,6 +114,7 @@ async function gitPanel(anchor, sid) {
       ? `<span>${plural(g.changed, '{n} fichier modifié', '{n} fichiers modifiés')}</span><span class="pm"><b class="a">+${num(g.add)}</b><b class="d">−${num(g.del)}</b></span>${g.conflicts ? `<span class="gp-state">${x.ico('warning')}${plural(g.conflicts, '{n} conflit', '{n} conflits')}</span>` : ''}`
       : `${x.ico('check-circle')}<span>${t('Aucune modification en cours')}</span>`}</div>
     <div class="gp-acts">
+      <button type="button" class="btn sm" data-a="graph">${x.ico('graph')}<span>${t('Graphe')}</span></button>
       <button type="button" class="btn sm" data-a="switch">${x.ico('swap')}<span>${t('Changer de branche')}</span></button>
       <button type="button" class="btn sm accent" data-a="diff">${x.ico('git-diff')}<span>${t('Voir les modifications')}</span></button>
     </div>
@@ -116,6 +123,7 @@ async function gitPanel(anchor, sid) {
       ${d.start ? `<li data-a="start">${x.ico('flag')}<span class="gt">${t('Début de la session')}${d.start.branch ? ` : <b>${x.esc(d.start.branch)}</b>` : ''}</span><code>${x.esc((d.start.head || '').slice(0, 7))}</code><time>${new Date(d.start.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</time></li>` : ''}
     </ol></div>` : ''}`;
   $('[data-a=diff]', box).onclick = () => { pop.close(); openGitView(sid, { scope: g.changed ? 'work' : 'branch' }); };
+  $('[data-a=graph]', box).onclick = () => { pop.close(); openGitView(sid, { scope: 'graph' }); };
   $('[data-a=switch]', box).onclick = () => branchPicker(anchor, sid);
 }
 
@@ -184,6 +192,7 @@ export async function branchPicker(anchor, sid) {
 // ---------- Diff view ----------
 
 const SCOPES = () => [
+  { value: 'graph', label: t('Graphe'), icon: 'ph ph-graph' },
   { value: 'work', label: t('En cours'), icon: 'ph ph-pencil-simple-line' },
   { value: 'branch', label: t('Branche'), icon: 'ph ph-git-branch' },
   { value: 'session', label: t('Session'), icon: 'ph ph-chats-circle' },
@@ -214,9 +223,9 @@ export function openGitView(sid, { scope = 'work', ref = '', file = '' } = {}) {
     </section>`);
     view = { el, collapsed: new Set(), filter: '', seq: 0 };
     $('[data-a=close]', el).onclick = closeGitView;
-    $('[data-a=reload]', el).onclick = () => loadView(true);
+    $('[data-a=reload]', el).onclick = () => view.graph ? view.graph.refresh() : loadView(true);
     $('.gv-side input', el).oninput = e => { view.filter = e.target.value.trim().toLowerCase(); paintFiles(); };
-    el.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.scrim, .popover')) { e.stopPropagation(); view.scope === 'commit' ? setScope(view.back || 'branch') : closeGitView(); } });
+    el.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.scrim, .popover')) { e.stopPropagation(); if (view.graph?.escape()) return; view.scope === 'commit' ? setScope(view.back || 'branch') : closeGitView(); } });
     document.getElementById('app').append(el);
     document.getElementById('app').classList.add('git-on');
     document.getElementById('stage').inert = true;
@@ -225,13 +234,14 @@ export function openGitView(sid, { scope = 'work', ref = '', file = '' } = {}) {
   view.collapsed.clear();
   paintHead();
   loadView(false);
-  $('.gv-patches', view.el).focus({ preventScroll: true });
+  (view.graph ? $('.gg-list', view.el) : $('.gv-patches', view.el)).focus({ preventScroll: true });
 }
 
 export function closeGitView() {
   if (!view) return;
   clearTimeout(reloadTimer);
   view.io?.disconnect();
+  view.graph?.destroy();
   view.el.remove(); view = null;
   document.getElementById('stage').inert = false;
   document.getElementById('app').classList.remove('git-on');
@@ -262,8 +272,24 @@ function paintHead() {
   }
 }
 
+/** The graph takes the place of the file list and the patches; the other scopes give it back. */
+function paintMode() {
+  const on = view.scope === 'graph';
+  if (view.graph && (!on || view.graphSid !== view.sid)) { view.graph.destroy(); view.graph = null; }
+  $('.gv-body', view.el).hidden = on; $('.gv-sum', view.el).hidden = on;
+  $('h1', view.el).textContent = on ? t('Dépôt') : t('Modifications');
+  if (!on || view.graph) return;
+  const slot = $('[data-slot=base], .dd.base', view.el); if (slot?.classList.contains('dd')) slot.replaceWith(x.h('<div data-slot="base"></div>'));
+  view.seq++;
+  view.graph = mountGraph({ x, sid: view.sid, renderPatch, STATUS, STATE_NAMES, openFile: p => openFile(view.sid, p) });
+  view.graphSid = view.sid;
+  view.el.append(view.graph.el);
+}
+
 async function loadView(keep) {
   if (!view) return;
+  paintMode();
+  if (view.graph) return;
   const seq = ++view.seq, el = view.el;
   const patches = $('.gv-patches', el);
   const top = keep ? patches.scrollTop : 0;

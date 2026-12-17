@@ -29,16 +29,18 @@ export async function run({ layouts = true, only } = {}) {
   await check('main view', async () => true);
 
   if (layouts && !mobile) {
-    const start = $('#layoutPick button.active')?.dataset.l;
-    for (const id of $$('#layoutPick button').map(b => b.dataset.l)) {
-      await check(`grid ${id}`, () => click($(`#layoutPick button[data-l="${id}"]`), 900));
+    const [cols, rows] = ($('#layoutPick').dataset.k || '2x1').split('x').map(Number);
+    const pick = async (c, r) => { await click($('#layoutPick button'), 300); return click($(`.lg-cells button[data-c="${c}"][data-r="${r}"]`), 900); };
+    await check('layout grid', () => click($('#layoutPick button'), 400)); await esc();
+    for (const [c, r] of [[1, 1], [2, 1], [3, 1], [2, 2], [3, 2], [4, 2], [8, 2]]) {
+      await check(`grid ${c}x${r}`, () => pick(c, r));
       const stage = $('#stage');
       if (stage.scrollHeight > stage.clientHeight || stage.scrollWidth > stage.clientWidth) {
-        await check(`grid ${id} (scrolled to the end)`, async () => { stage.scrollTo(stage.scrollWidth, stage.scrollHeight); await settle(300); });
+        await check(`grid ${c}x${r} (scrolled to the end)`, async () => { stage.scrollTo(stage.scrollWidth, stage.scrollHeight); await settle(300); });
         stage.scrollTo(0, 0);
       }
     }
-    if (start) await click($(`#layoutPick button[data-l="${start}"]`), 900);
+    await pick(cols, rows);
   }
 
   await check('organizations menu', () => click($('#orgSwitch'))); await esc();
@@ -55,7 +57,7 @@ export async function run({ layouts = true, only } = {}) {
     t.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
     await settle(700);
   });
-  await check('notification', () => click($('#radar .chip[data-k=waiting]'), 600));
+  await check('inbox', () => click($('#radar .chip[data-k=waiting]'), 900)); await esc();
 
   await check('palette', () => click($('#openPalette'))); await closeDialogs();
 
@@ -96,12 +98,15 @@ export async function run({ layouts = true, only } = {}) {
   await closeDialogs(); await closeRail();
 
   await click($('#openSettings'), 700);
-  for (const t of ['general', 'context', 'auth', 'theme', 'alerts']) {
+  for (const t of ['general', 'context', 'work', 'prompts', 'mcp', 'auth', 'theme', 'alerts']) {
     await check(`settings: ${t}`, () => click($(`.settings-nav button[data-t=${t}]`), 600));
     if (t === 'general') await check('settings: folder browser', async () => { const ok = await click($('.folder-field .btn'), 900); return ok; });
+    if (t === 'prompts') await check('settings: a new prompt', () => click($('.dialog .prompts [data-a=add]'), 400));
+    if (t === 'theme') await check('settings: end of the theme', async () => { for (let e = $('.dialog .tab-pane'); e; e = e.parentElement) if (e.scrollHeight > e.clientHeight) e.scrollTop = e.scrollHeight; await settle(300); });
     if (t === 'auth') await check('settings: API key login', () => click($$('.seg button').find(b => b.dataset.v === 'api')));
   }
-  await check('settings: delete confirmation', () => click($('.dialog [data-a=delete]'), 700));
+  // Only offered when another organization remains.
+  if ($('.dialog [data-a=delete]')) await check('settings: delete confirmation', () => click($('.dialog [data-a=delete]'), 700));
   await closeDialogs();
 
   await check('session delete confirmation', async () => {
@@ -154,6 +159,20 @@ export async function run({ layouts = true, only } = {}) {
     await esc();
     await check('git: one commit', () => click($('#gitView .gcm'), 1500));
     await check('git: session', async () => { await click($('#gitView .gv-back'), 900); return click($$('#gitView .gv-tools .seg button').find(b => b.dataset.v === 'session'), 1500); });
+    // The graph: the commit panel, a commit, its diff, the menus, the forms.
+    await check('graph', async () => { await click($$('#gitView .gv-tools .seg button').find(b => b.dataset.v === 'graph'), 1800); return !!$('#gitView .gr'); });
+    await check('graph: work in progress', () => click($('#gitView .gr.wip'), 600));
+    await check('graph: file of the work', () => click($('#gitView .wp-files .fr-m'), 900));
+    await click($('#gitView .gg-diff:not([hidden]) [data-a=back]'), 300);
+    await check('graph: a commit', () => click($('#gitView .gr:not(.wip)'), 1200));
+    await check('graph: file of a commit', () => click($('#gitView .cd-files .fr-m'), 900));
+    await click($('#gitView .gg-diff:not([hidden]) [data-a=back]'), 300);
+    await check('graph: menu of a commit', () => click($('#gitView .cd-id [data-a=menu]'), 400)); await esc();
+    if ($('#gitView .rr-o')?.offsetWidth) { await check('graph: menu of a branch', () => click($('#gitView .rr-o'), 400)); await esc(); }
+    await check('graph: scrolled', async () => { const l = $('#gitView .gg-list'); l.scrollTop = l.scrollHeight; await settle(500); });
+    await check('graph: new branch', () => click($('#gitView [data-act=branch]'), 600)); await closeDialogs();
+    if ($('#gitView [data-act=pr]:not(:disabled)')) { await check('graph: pull request', () => click($('#gitView [data-act=pr]'), 600)); await closeDialogs(); }
+    await check('graph: search', async () => { const i = $('#gitView .gg-find input'); i.value = 'a'; i.dispatchEvent(new Event('input', { bubbles: true })); await settle(600); });
     if ($('#gitView')) await click($('#gitView [data-a=close]'), 400);
   }
 

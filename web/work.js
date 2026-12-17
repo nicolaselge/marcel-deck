@@ -1,0 +1,247 @@
+// Marcel Deck — what a session needs around the conversation: the inbox of everything that waits for the user,
+// the background tasks, undoing a turn, copying a session, its worktree, the prompts the user keeps, the MCP servers.
+// app.js passes its helpers in `x` (no globals shared between modules).
+
+import { t, many, sep } from './i18n.js';
+
+let x;
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+
+export function initWork(helpers) { x = helpers; }
+
+// ---------- Inbox: every question and approval, of every session ----------
+
+let inbox = null;   // the open list: { fill }
+/** Sessions that wait for the user, in every organization. */
+export const waitingSessions = () => [...x.state.sessions.values()].filter(s => s.pending?.length);
+
+export function openInbox(anchor) {
+  if (inbox) return x.closePopover();
+  const box = x.h(`<div class="inbox" role="dialog"><h3>${x.ico('bell-ringing')}<span>${t('À vous de jouer')}</span></h3><div class="inbox-list"></div></div>`);
+  box.setAttribute('aria-label', t('À vous de jouer'));
+  const list = $('.inbox-list', box), cards = new Map();   // request id -> card: an answer half written stays when the list is read again
+  const fill = async () => {
+    const items = await x.api('GET', '/api/pending').catch(() => null);
+    if (!items || !box.isConnected) return;
+    const live = new Set(items.map(i => i.event.id));
+    for (const [id, el] of cards) if (!live.has(id)) { el.remove(); cards.delete(id); }
+    for (const { sessionId, event } of items) {
+      if (cards.has(event.id)) continue;
+      const s = x.state.sessions.get(sessionId), o = s && x.org(s.orgId);
+      if (!s) continue;
+      const el = x.h(`<section class="inbox-item"><button type="button" class="inbox-from">${x.miniTile(o, 'width:20px;height:20px;font-size:11px;border-radius:6px')}<b></b><small></small>${x.ico('arrow-right')}</button></section>`);
+      $('b', el).textContent = s.title;
+      $('small', el).textContent = [o?.name, s.project].filter(Boolean).join(sep());
+      $('.inbox-from', el).onclick = () => { x.closePopover(); x.openSession(s.id); };
+      el.append(x.askCard(event));
+      cards.set(event.id, el);
+      list.append(el);
+    }
+    $('.inbox-empty', list)?.remove();
+    if (!cards.size) list.append(x.h(`<p class="inbox-empty">${x.ico('check-circle')} ${t('Rien ne vous attend.')}</p>`));
+  };
+  inbox = { fill };
+  x.popover(anchor, box, { minWidth: 380, onClose: () => { inbox = null; } });
+  fill();
+}
+/** The sessions changed: an open inbox follows. */
+export const refreshInbox = () => inbox?.fill();
+
+// ---------- Background tasks of a session ----------
+
+const TASKS = { local_bash: ['terminal', 'Commande'], bash: ['terminal', 'Commande'], shell: ['terminal', 'Commande'], monitor: ['binoculars', 'Surveillance'], local_agent: ['robot', 'Sous-agent'], remote_agent: ['cloud', 'Sous-agent'], local_workflow: ['tree-structure', 'Workflow'] };
+/** The count under the composer. Hidden when nothing runs in the background. */
+export function paintTasks(pane, s) {
+  const b = $('.tasks-pill', pane);
+  if (!b) return;
+  const n = s.tasks?.length || 0;
+  b.hidden = !n;
+  b._fill?.();
+  if (!n) return;
+  b.innerHTML = `${x.ico('stack')}<span>${n}</span><i class="live" aria-hidden="true"></i>`;
+  const label = many(n) ? t('{n} tâches de fond', { n }) : t('{n} tâche de fond', { n });
+  b.setAttribute('aria-label', label); b.dataset.tip = label;
+}
+export function openTasks(anchor, sid) {
+  if (anchor._fill) return x.closePopover();
+  const box = x.h('<div class="tasks-panel" role="dialog"></div>');
+  box.setAttribute('aria-label', t('Tâches de fond'));
+  const fill = () => {
+    const list = x.state.sessions.get(sid)?.tasks || [];
+    const key = JSON.stringify(list.map(k => k.id));
+    if (box.dataset.k === key) return;
+    box.dataset.k = key;
+    box.innerHTML = `<h3>${x.ico('stack')}<span>${t('Tâches de fond')}</span></h3>${list.length ? '' : `<p class="pp-empty">${t('Aucune tâche de fond.')}</p>`}`;
+    for (const k of list) {
+      const [icon, name] = TASKS[k.type] || ['gear-six', 'Tâche'];
+      const row = x.h(`<div class="pp-row"><div class="pp-main"><code class="pp-cmd"></code><div class="pp-meta"><span>${x.ico(icon)} ${x.esc(k.agent || t(name))}</span><span>${t('Lancé il y a {time}', { time: x.procDur(k.since) })}</span></div></div>
+        <div class="pp-acts"><button type="button" class="btn sm danger">${x.ico('stop')}<span>${t('Arrêter')}</span></button></div></div>`);
+      $('.pp-cmd', row).textContent = k.desc || k.id;
+      $('button', row).onclick = async e => {
+        const b = e.currentTarget; b.disabled = true;
+        try { await x.api('POST', `/api/sessions/${sid}/tasks/${encodeURIComponent(k.id)}/stop`); x.toast(t('Tâche arrêtée.'), 'info', 'stop-circle'); }
+        catch (err) { b.disabled = false; x.toast(err.message, 'error'); }
+      };
+      box.append(row);
+    }
+    box.append(x.h(`<p class="pp-note">${t('Ce que Claude a lancé en arrière-plan. Vous pouvez lui écrire pendant ce temps.')}</p>`));
+  };
+  fill();
+  anchor._fill = fill;
+  x.popover(anchor, box, { minWidth: 340, onClose: () => { anchor._fill = null; } });
+}
+
+// ---------- Undo a turn, copy a session ----------
+
+const fileList = files => {
+  const el = x.h('<ul class="undo-files"></ul>');
+  for (const f of files.slice(0, 40)) { const li = document.createElement('li'); li.textContent = f; el.append(li); }
+  if (files.length > 40) el.append(x.h(`<li class="more">${t('et {n} autres', { n: files.length - 40 })}</li>`));
+  return el;
+};
+/** Puts the files back as they were at one message of the user, after a look at what would change. */
+export async function undoFrom(sid, uuid, btn) {
+  btn.disabled = true;
+  try {
+    const r = await x.api('POST', `/api/sessions/${sid}/rewind`, { uuid, dryRun: true });
+    if (!r.files.length) return x.toast(t("Claude n'a modifié aucun fichier depuis ce message."), 'info', 'check-circle');
+    const ok = await x.confirmBox({ title: t('Remettre les fichiers en état ?'), icon: 'arrow-counter-clockwise', danger: true, ok: t('Remettre en état'), detail: fileList(r.files),
+      text: t("Ces fichiers reviennent à leur état d'avant ce message. Les modifications faites ensuite sont perdues, dans ce tour et les suivants. Ce que Claude a changé avec une commande (Bash) n'est pas annulé.") });
+    if (!ok) return;
+    await x.api('POST', `/api/sessions/${sid}/rewind`, { uuid });
+    x.toast(many(r.files.length) ? t('{n} fichiers remis en état.', { n: r.files.length }) : t('{n} fichier remis en état.', { n: r.files.length }), 'info', 'arrow-counter-clockwise');
+  } catch (e) { x.toast(e.message, 'error'); } finally { btn.disabled = false; }
+}
+/** A copy of the session: the whole conversation, or up to one answer. */
+export async function forkSession(s, uuid) {
+  try {
+    const r = await x.api('POST', `/api/sessions/${s.id}/fork`, { uuid, title: t('{title} (copie)', { title: s.title }) });
+    x.state.sessions.set(r.id, r);
+    x.openSession(r.id);
+    x.toast(t('Session dupliquée. Les deux travaillent dans le même dossier.'), 'info', 'copy-simple');
+  } catch (e) { x.toast(e.message, 'error'); }
+}
+
+// ---------- Worktrees ----------
+
+export const WORDS = ['session', 'repo', 'org', 'space', 'branch', 'date', 'time'];
+const wordsHelp = () => t('Mots remplacés : {words}.', { words: WORDS.map(w => `<code>{${w}}</code>`).join(' ') });
+export const WT_DEFAULT = { dir: '{repo}.worktrees', name: '{session}' };
+/** The worktree settings that apply: the space's, then the organization's, then the defaults. */
+export const worktreeOf = (o, sp) => ({ on: false, ...WT_DEFAULT, ...o?.worktree, ...sp?.worktree });
+
+/**
+ * Worktree settings of an organization or a space. `value`: { on?, dir?, name? }, changed in place.
+ * `parent`: what applies when a field is empty. A space can also follow its organization.
+ */
+export function worktreeFields(value, parent, { follow = false } = {}) {
+  const el = x.h(`<div class="wt-fields">
+    <div class="field"><span class="field-label">${t('Un worktree par session')}</span><div data-slot="on"></div><span class="help">${t("Chaque nouvelle session reçoit son propre dossier et sa propre branche git. Plusieurs sessions travaillent alors sur le même projet sans se gêner. Vous pouvez changer d'avis à chaque création.")}</span></div>
+    <div class="row2">
+      <div class="field"><span class="field-label">${t('Dossier des worktrees')}</span><input class="field-input mono" data-k="dir" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><span class="field-label">${t('Nom du worktree et de la branche')}</span><input class="field-input mono" data-k="name" autocomplete="off" spellcheck="false"></div>
+    </div>
+    <p class="help">${t('Le dossier part de celui qui contient le dépôt, sauf s\'il commence par <code>/</code> ou <code>~</code>.')} ${wordsHelp()}</p></div>`);
+  const opts = [...(follow ? [{ value: 'same', label: t("Comme l'organisation ({value})", { value: parent.on ? t('oui') : t('non') }) }] : []), { value: 'yes', label: t('Oui, par défaut') }, { value: 'no', label: t('Non') }];
+  $('[data-slot=on]', el).replaceWith(x.segmented({ value: value.on === true ? 'yes' : value.on === false || !follow ? 'no' : 'same', label: t('Un worktree par session'), options: opts, onChange: v => { if (v === 'same') delete value.on; else value.on = v === 'yes'; } }));
+  for (const i of $$('input', el)) {
+    i.value = value[i.dataset.k] || '';
+    i.placeholder = parent[i.dataset.k];
+    i.setAttribute('aria-label', i.previousElementSibling.textContent);
+    i.oninput = () => { value[i.dataset.k] = i.value.trim(); };
+  }
+  return el;
+}
+
+/** The worktree part of the "new session" dialog: a switch, the name, and the folder and branch it gives. `ctx()`: { dir, title }. */
+export function worktreeChoice({ o, sp, ctx }) {
+  const def = worktreeOf(o, sp);
+  const el = x.h(`<div class="field wt-new" hidden><div data-slot="on"></div><div class="wt-more" hidden>
+    <div class="row2"><div class="field"><span class="field-label">${t('Nom')}</span><input class="field-input mono" data-k="name" autocomplete="off" spellcheck="false" aria-label="${t('Nom du worktree')}"></div>
+    <div class="field"><span class="field-label">${t('Dossier')}</span><input class="field-input mono" data-k="dir" autocomplete="off" spellcheck="false" aria-label="${t('Dossier des worktrees')}"></div></div>
+    <p class="wt-plan help" aria-live="polite"></p></div></div>`);
+  let on = def.on, plan = null, seq = 0, timer, typed = false;
+  const name = $('[data-k=name]', el), dir = $('[data-k=dir]', el), more = $('.wt-more', el), note = $('.wt-plan', el);
+  dir.value = def.dir;
+  const paint = () => { more.hidden = !on; };
+  const read = async () => {
+    const my = ++seq, c = ctx();
+    const r = await x.api('POST', `/api/orgs/${o.id}/worktree-plan`, { spaceId: sp?.id || '', dir: c.dir, title: c.title, worktree: { dir: dir.value, ...(typed && name.value.trim() ? { name: name.value } : {}) } }).catch(e => ({ error: e.message }));
+    if (my !== seq || !el.isConnected) return;
+    plan = r.plan || null;
+    el.hidden = !plan && !r.error;   // not a git repository: nothing to offer
+    if (plan && !typed) name.value = plan.name;
+    note.innerHTML = plan ? `${x.ico('folder-simple')} <bdi dir="ltr"></bdi><br>${x.ico('git-branch')} ${t('Branche {to}, depuis {from}', { to: `<b>${x.esc(plan.branch)}</b>`, from: `<b>${x.esc(plan.base)}</b>` })}` : x.esc(r.error || '');
+    if (plan) $('bdi', note).textContent = x.shortPath(plan.path);
+  };
+  const soon = () => { clearTimeout(timer); timer = setTimeout(read, 220); };
+  $('[data-slot=on]', el).replaceWith(x.toggle({ checked: on, label: t('Worktree séparé'), sub: t('Un dossier et une branche git pour cette session seule'), onChange: v => { on = v; paint(); } }));
+  name.oninput = () => { typed = !!name.value.trim(); soon(); };
+  dir.oninput = soon;
+  paint();
+  el.refresh = soon;
+  el.value = () => on && !el.hidden ? { on: true, dir: dir.value, ...(typed && name.value.trim() ? { name: name.value } : {}) } : null;
+  return el;
+}
+
+// ---------- Prompts the user keeps ----------
+
+/** List editor of prompts. `list`: [{ id, name, text }], changed in place. */
+export function promptsEditor(list, { help }) {
+  const el = x.h(`<div class="prompts"><p class="help">${help}</p><div class="prompt-list"></div><button type="button" class="btn sm" data-a="add">${x.ico('plus')} <span>${t('Ajouter un prompt')}</span></button></div>`);
+  const box = $('.prompt-list', el);
+  const row = (p, open) => {
+    const r = x.h(`<details class="prompt-item" ${open ? 'open' : ''}><summary>${x.ico('caret-right')}<b></b><button type="button" class="ibtn sm" aria-label="${t('Supprimer ce prompt')}" data-tip="${t('Supprimer ce prompt')}">${x.ico('trash')}</button></summary>
+      <input class="field-input" placeholder="${t('Nom, par exemple : Relire avant commit')}" aria-label="${t('Nom du prompt')}"><textarea class="field-input" rows="5" placeholder="${t('Le texte que Claude recevra')}" aria-label="${t('Texte du prompt')}"></textarea></details>`);
+    const name = $('input', r), text = $('textarea', r), title = $('summary b', r);
+    const paint = () => { title.textContent = p.name || t('Sans nom'); };
+    name.value = p.name; text.value = p.text; paint();
+    name.oninput = () => { p.name = name.value; paint(); };
+    text.oninput = () => { p.text = text.value; };
+    $('summary .ibtn', r).onclick = e => { e.preventDefault(); list.splice(list.indexOf(p), 1); r.remove(); };
+    return r;
+  };
+  box.append(...list.map(p => row(p, false)));
+  $('[data-a=add]', el).onclick = () => { const p = { id: x.uid(), name: '', text: '' }; list.push(p); const r = row(p, true); box.append(r); $('input', r).focus(); };
+  return el;
+}
+/** The prompts of a session, for its "/" menu: those of its space first, then those of its organization. */
+export const promptsOf = s => { const o = x.org(s.orgId), sp = (o?.spaces || []).find(v => v.id === s.spaceId); return [...(sp?.prompts || []), ...(o?.prompts || [])]; };
+
+// ---------- MCP servers ----------
+
+const MCP = { connected: ['ok', 'Connecté'], failed: ['bad', 'Échec'], 'needs-auth': ['warn', 'Connexion à faire'], pending: ['', 'Démarrage…'], disabled: ['', 'Coupé dans Claude Code'], off: ['', 'Coupé ici'] };
+/** The servers Claude Code starts for an organization. `off`: the names that stay off there, changed in place. */
+export function mcpEditor(o, off) {
+  const el = x.h(`<div class="mcp"><p class="help">${t("Ces serveurs viennent de votre configuration Claude Code. Coupez ici ceux dont cette organisation n'a pas besoin : Claude répond plus vite et consomme moins de contexte.")}</p>
+    <div class="mcp-list"><p class="mcp-load">${x.ico('circle-notch')} ${t('Démarrage des serveurs…')}</p></div>
+    <button type="button" class="btn sm" data-a="again">${x.ico('arrow-clockwise')} <span>${t('Actualiser')}</span></button></div>`);
+  const box = $('.mcp-list', el), again = $('[data-a=again]', el);
+  const load = async () => {
+    again.disabled = true;
+    box.innerHTML = `<p class="mcp-load">${x.ico('circle-notch')} ${t('Démarrage des serveurs…')}</p>`;
+    try {
+      const list = await x.api('GET', `/api/orgs/${o.id}/mcp`);
+      box.innerHTML = list.length ? '' : `<p class="mcp-load">${t('Aucun serveur MCP.')}</p>`;
+      for (const m of list) {
+        const [cls, label] = MCP[m.status] || ['', m.status];
+        const name = m.name.replace(/^plugin:/, '').replace(/:/g, ' / ');
+        const sub = () => off.includes(m.name) ? t('Coupé ici') : [t(m.status === 'off' ? 'Activé à la prochaine réponse' : label), m.tools ? (many(m.tools) ? t('{n} outils', { n: m.tools }) : t('{n} outil', { n: m.tools })) : ''].filter(Boolean).join(sep());
+        const row = x.h(`<div class="mcp-row" data-s="${cls}"><i class="mcp-dot" aria-hidden="true"></i></div>`);
+        const tg = x.toggle({ checked: !off.includes(m.name), label: name, sub: sub(), onChange: v => {
+          if (v) off.splice(off.indexOf(m.name), 1); else off.push(m.name);
+          const small = $('small', row); if (small) small.textContent = sub();
+          row.classList.toggle('off', !v);
+        } });
+        row.classList.toggle('off', off.includes(m.name));
+        if (m.error) row.dataset.tip = m.error;
+        row.append(tg); box.append(row);
+      }
+    } catch (e) { box.innerHTML = `<p class="mcp-load">${x.ico('warning')} ${x.esc(e.message)}</p>`; }
+    again.disabled = false;
+  };
+  again.onclick = load;
+  load();
+  return el;
+}

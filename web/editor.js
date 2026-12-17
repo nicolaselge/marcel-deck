@@ -61,13 +61,11 @@ export function openOutside(sid, path, line) {
   if (!openInEditor(orgOf(sid)?.editor, path, line)) x.toast(t("Le lien de l'éditeur de code n'est pas valide. Corrigez-le dans les réglages de l'organisation."), 'error');
 }
 
-/** Buttons of a pane header: the light editor, and the session folder in the user's code editor. */
-export function editorButtons(sid) {
+/** Button of a pane: the light editor. The folder in the user's code editor is in the session menu. */
+export function editorButton(sid) {
   const ed = x.h(`<button type="button" class="ibtn sm pane-ed" aria-label="${t("Ouvrir l'éditeur de fichiers")}" data-tip="${t("Ouvrir l'éditeur de fichiers")}" data-kbd="alt+E">${x.ico('code')}</button>`);
   ed.onclick = () => openEditor(sid);
-  const ext = x.h(`<button type="button" class="ibtn sm pane-ed ext" aria-label="${t("Ouvrir le dossier dans l'éditeur de code")}" data-tip="${t("Ouvrir le dossier dans l'éditeur de code")}">${x.ico('arrow-square-out')}</button>`);
-  ext.onclick = () => { const s = x.state.sessions.get(sid); if (s) openOutside(sid, s.cwd); };
-  return [ed, ext];
+  return ed;
 }
 
 // ---------- Monaco ----------

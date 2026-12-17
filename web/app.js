@@ -6,7 +6,8 @@ import { initGit, paintGit, onGit, gitEvent, openGitView, closeGitView, gitOpen,
 import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pruneTerminals, setTerminal, toggleTerminal, terminalOpen, termKey, openFolderTerminal, closeFolderTerminal, folderTerminalOpen, showTerminalTab, paintTermProcs } from './terminal.js';
 import { openInEditor } from './external.js';
 import { initUpdate, check as checkUpdate, canUpdate } from './update.js';
-import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButtons, onFs, openOutside } from './editor.js';
+import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButton, onFs, openOutside } from './editor.js';
+import { initWork, openInbox, refreshInbox, waitingSessions, paintTasks, openTasks, undoFrom, forkSession, worktreeOf, worktreeFields, worktreeChoice, promptsEditor, promptsOf, mcpEditor } from './work.js';
 import { initStats, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf, onLimits as statsLimits, limitRows, limitHead, limLevel, pctTxt as limPct, ago } from './stats.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -17,7 +18,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const ico = (name, style) => `<i class="${style ? 'ph-' + style : 'ph'} ph-${name}"></i>`;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const debounce = (fn, ms = 120) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
-const motionOn = () => document.documentElement.dataset.motion !== 'calm' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motionOn = () => document.documentElement.dataset.motion !== 'calm' && document.documentElement.dataset.perf !== 'lite' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sessionsLabel = n => many(n) ? t('{n} sessions', { n }) : t('{n} session', { n });
 const subsLabel = (n, running) => (many(n) ? t('{n} sous-agents', { n }) : t('{n} sous-agent', { n })) + (running ? sep() + t('{n} au travail', { n: running }) : '');
 const pctTxt = pct;
@@ -124,7 +125,13 @@ function orgUi(id = activeOrg().id) {
   return u;
 }
 const board = () => { const u = orgUi(); return u.boards.find(b => b.id === u.active); };
-const layoutOf = id => LAYOUTS.find(l => l.id === id) || LAYOUTS[1];
+const MAX_COLS = 8, MAX_ROWS = 2;   // a third row leaves no room to read and write
+/** A layout by its id: one of LAYOUTS, or any grid picked in the top bar ("5x2"). */
+const layoutOf = id => {
+  const known = LAYOUTS.find(l => l.id === id), m = !known && /^([1-8])x([1-2])$/.exec(id || '');
+  return known || (m ? { id, cols: +m[1], rows: +m[2] } : LAYOUTS[1]);
+};
+const layoutId = (cols, rows) => LAYOUTS.find(l => l.cols === cols && l.rows === rows)?.id || `${cols}x${rows}`;
 
 let uiTimer;
 function saveUi() {
@@ -452,6 +459,7 @@ const bg = (() => {
   function start() {
     cancelAnimationFrame(raf); raf = 0;
     if (STILL_AMBIANCES.includes(mode)) { ctx.clearRect(0, 0, w, h); return; }
+    if (document.documentElement.dataset.perf === 'lite') { ctx.clearRect(0, 0, w, h); return; }
     if (motion === 'calm' || reduce.matches || document.hidden) { draw(0); return; }
     last = performance.now(); raf = requestAnimationFrame(loop);
   }
@@ -464,8 +472,48 @@ const bg = (() => {
   addEventListener('resize', debounce(resize, 150));
   document.addEventListener('visibilitychange', start);
   resize();
-  return { set };
+  return { set, start };
 })();
+
+// ---------- Light rendering on slow machines ----------
+
+// state.ui.perf: 'auto' (default), 'lite' or 'full'. In auto, the first seconds tell: a machine that cannot draw 40 images
+// per second, or that draws without a graphics card, gets no blur, no moving background and no endless animation.
+const perfMode = () => state.ui?.perf || 'auto';
+function applyPerf() {
+  const lite = perfMode() === 'lite' || (perfMode() === 'auto' && !!state.ui?.slow);
+  if ((document.documentElement.dataset.perf === 'lite') === lite) return;
+  if (lite) document.documentElement.dataset.perf = 'lite'; else delete document.documentElement.dataset.perf;
+  bg.start();
+}
+function softwareDrawn() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl'), ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    const name = gl ? String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : '';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return /llvmpipe|softpipe|swiftshader|software/i.test(name);
+  } catch { return false; }
+}
+/** Measures the time between images for three seconds, once the first screen is drawn. Slow three times out of four: light rendering. */
+async function measurePerf() {
+  if (perfMode() !== 'auto' || state.ui.slow || document.hidden) return;
+  let slow = softwareDrawn();
+  if (!slow) {
+    const gaps = [];
+    await new Promise(done => {
+      let last = performance.now();
+      const end = last + 3000;
+      const step = now => { gaps.push(now - last); last = now; now < end && !document.hidden ? requestAnimationFrame(step) : done(); };
+      requestAnimationFrame(step);
+    });
+    if (document.hidden || gaps.length < 8) return;   // the window went to the back: the figures mean nothing
+    gaps.sort((a, b) => a - b);
+    slow = gaps[Math.floor(gaps.length / 4)] > 25;   // also the fast quarter is under 40 images per second
+  }
+  if (!slow || perfMode() !== 'auto') return;
+  state.ui.slow = true; saveUi(); applyPerf();
+  toast(t('Cette machine dessine lentement : le deck passe en affichage léger. Réglage dans Thème.'), 'info', 'feather');
+}
 
 // ---------- Small effects ----------
 
@@ -758,8 +806,9 @@ function popover(anchor, content, { onClose, minWidth } = {}) {
   document.body.append(pop);
   if (minWidth) pop.style.minWidth = `min(${minWidth}px, calc(100vw - 16px))`;   // never wider than a narrow screen
   if (innerWidth <= 760) pop.classList.add('sheet');
-  else {
-    const r = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
+  const place = () => {
+    const r = !(anchor instanceof Element) ? { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y } : anchor.isConnected ? anchor.getBoundingClientRect() : null;
+    if (!r) return;   // the anchor was drawn again: the popover stays where it is
     const pw = pop.offsetWidth, ph = pop.offsetHeight;
     let left = r.left, top = r.bottom + 6, oy = 'top', ox = 'left';
     if (left + pw > innerWidth - 8) { left = Math.max(8, r.right - pw); ox = 'right'; }
@@ -767,17 +816,22 @@ function popover(anchor, content, { onClose, minWidth } = {}) {
     pop.style.left = Math.max(8, Math.min(left, innerWidth - pw - 8)) + 'px';
     pop.style.top = Math.max(8, Math.min(top, innerHeight - ph - 8)) + 'px';
     pop.style.setProperty('--ox', `${oy} ${ox}`);
-  }
+  };
+  // Content that arrives later changes the size: placed again, above the anchor when there is no room below.
+  const sized = new ResizeObserver(place);
+  if (!pop.classList.contains('sheet')) { place(); sized.observe(pop); }
   let closed = false;
   const onDown = e => { if (!pop.contains(e.target) && !(anchor instanceof Element && anchor.contains(e.target))) close(); };
   const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); if (anchor instanceof Element) anchor.focus(); } };
-  const onScroll = e => { if (!pop.contains(e.target)) close(); };
+  // A scroll that moves the anchor closes the popover; a conversation that scrolls by itself elsewhere does not.
+  const onScroll = e => { if (!pop.contains(e.target) && (!(anchor instanceof Element) || e.target.contains(anchor))) close(); };
   setTimeout(() => document.addEventListener('pointerdown', onDown, true));
   document.addEventListener('keydown', onKey, true);
   document.addEventListener('scroll', onScroll, true);
   addEventListener('resize', close, { once: true });
   function close() {
     if (closed) return; closed = true;
+    sized.disconnect();
     document.removeEventListener('pointerdown', onDown, true);
     document.removeEventListener('keydown', onKey, true);
     document.removeEventListener('scroll', onScroll, true);
@@ -882,6 +936,8 @@ function segmented({ value, options, onChange, label = '' }) {
     b.onclick = () => { value = o.value; paint(); onChange?.(value); };
     el.append(b);
   }
+  // Long words side by side do not fit a phone: the choices go one under the other there.
+  if (options.length > 2 && options.reduce((n, o) => n + o.label.length, 0) > 30) el.classList.add('wordy');
   el.setValue = v => { value = v; paint(); };
   requestAnimationFrame(paint);
   new ResizeObserver(paint).observe(el);
@@ -1107,6 +1163,7 @@ function onSessions(list) {
   renderOrgSwitch(); renderTop(); renderRail();
   if (hadNone !== (orgSessions().length === 0) || !$('.grid')) renderStage(true); else syncPanes();
   markVisibleRead();
+  refreshInbox();
   statsSessions();
 }
 
@@ -1129,7 +1186,11 @@ function onEvent(id, ev) {
   const log = state.logs.get(id);
   if (!log) return;
   log.push(ev);
-  for (const pane of $$(`.pane[data-sid="${id}"]`)) appendEvent(pane, ev, true);
+  for (const pane of $$(`.pane[data-sid="${id}"]`)) {
+    if (!pane._ready) continue;   // its conversation is being drawn: it reads the log, this event included
+    appendEvent(pane, ev, true);
+    if (ev.kind === 'result') trimPane(pane);
+  }
 }
 
 function celebrate(id) {
@@ -1204,10 +1265,11 @@ function procRow(p, { where = false, acts = true } = {}) {
       <div class="pp-at"><span class="pp-dir">${ico('folder-simple')}<bdi dir="ltr">${esc(shortPath(p.cwd))}</bdi></span>${branch ? `<span class="pp-br">${ico('git-branch')}<bdi dir="ltr">${esc(branch)}</bdi></span>` : ''}</div>
       ${p.moved ? `<div class="pp-warn">${ico('warning')}<span>${esc(t('La branche est passée de {from} à {to} depuis le lancement.', p.moved))}</span></div>` : ''}
     </div>
-    ${acts ? `<div class="pp-acts"><button type="button" class="btn sm" data-a="show">${ico('eye')}<span>${t('Afficher')}</span></button><button type="button" class="btn sm danger" data-a="stop">${ico('stop')}<span>${t('Arrêter')}</span></button></div>` : ''}
+    ${acts ? `<div class="pp-acts">${(p.ports || []).slice(0, 3).map(n => `<button type="button" class="btn sm accent" data-port="${+n}" data-tip="${esc(t('Ouvrir http://localhost:{port} dans le navigateur', { port: n }))}">${ico('arrow-square-out')}<span>${p.ports.length > 1 ? `${t('Ouvrir')} :${+n}` : t('Ouvrir')}</span></button>`).join('')}<button type="button" class="btn sm" data-a="show">${ico('eye')}<span>${t('Afficher')}</span></button><button type="button" class="btn sm danger" data-a="stop">${ico('stop')}<span>${t('Arrêter')}</span></button></div>` : ''}
   </div>`);
   el.dataset.k = `${p.term}:${p.pgid}:${p.since}`;
   if (acts) {
+    $$('[data-port]', el).forEach(b => { b.onclick = () => openWeb(`http://localhost:${b.dataset.port}`, p.owner?.orgId, p.owner?.spaceId); });
     $('[data-a=show]', el).onclick = () => { el.dispatchEvent(new CustomEvent('proc-show', { bubbles: true })); showProc(p); };
     $('[data-a=stop]', el).onclick = async e => {
       const b = e.currentTarget;
@@ -1389,7 +1451,7 @@ async function copyText(text) {
 const copyBtn = (cls = '') => `<button type="button" class="copy-btn ${cls}" aria-label="${t('Copier')}" data-tip="${t('Copier')}">${ico('copy')}</button>`;
 // One handler for every copy button: a code block copies its code, a message copies its text as written.
 document.addEventListener('click', async e => {
-  const b = e.target.closest?.('.copy-btn');
+  const b = e.target.closest?.('.copy-btn:not(.act)');
   if (!b) return;
   e.preventDefault(); e.stopPropagation();
   const host = b.closest('.msg-wrap');
@@ -1533,12 +1595,12 @@ function renderTop() {
   $('#app').classList.remove('procs-fold', 'quota-fold');
   paintProcChip();
   renderBoards();
-  const c = orgCounts(activeOrg().id);
+  const c = { ...orgCounts(activeOrg().id), waiting: waitingSessions().length };   // what waits is counted in every organization
   const radar = $('#radar');
   radar.innerHTML = '';
-  for (const [k, label, tipText] of [['waiting', t('attendent'), t('Aller à la prochaine session qui attend')], ['running', t('travaillent'), t('Aller à une session au travail')], ['unread', t('à lire'), t('Aller à la prochaine réponse non lue')]]) {
-    const b = h(`<button class="chip ${c[k] ? 'on' : 'zero'}" data-k="${k}" data-tip="${tipText}" ${k === 'waiting' ? 'data-kbd="mod+J"' : ''}><span class="orb" data-s="${c[k] ? k : 'idle'}"></span>${c[k]}<span class="lbl"> ${label}</span></button>`);
-    b.onclick = () => jumpTo(k);
+  for (const [k, label, tipText] of [['waiting', t('attendent'), t('Répondre à ce qui attend, dans toutes les sessions')], ['running', t('travaillent'), t('Aller à une session au travail')], ['unread', t('à lire'), t('Aller à la prochaine réponse non lue')]]) {
+    const b = h(`<button class="chip ${c[k] ? 'on' : 'zero'}" data-k="${k}" data-tip="${tipText}" ${k === 'waiting' ? 'data-kbd="mod+I" aria-haspopup="dialog"' : ''}><span class="orb" data-s="${c[k] ? k : 'idle'}"></span>${c[k]}<span class="lbl"> ${label}</span></button>`);
+    b.onclick = () => k === 'waiting' ? openInbox($('#radar')) : jumpTo(k);
     radar.append(b);
   }
   renderLayoutPick();
@@ -1721,17 +1783,48 @@ function layoutIcon(l) {
 
 function renderLayoutPick() {
   const lp = $('#layoutPick');
-  const cur = board().layout, mc = maxCols();
-  lp.innerHTML = '';
-  let sep = false;
-  for (const l of LAYOUTS) {
-    if (l.cols > mc && l.id !== cur) continue;
-    if (l.wide && !sep) { lp.append(h('<span class="sep"></span>')); sep = true; }
-    const n = l.cols * l.rows;
-    const b = h(`<button class="${cur === l.id ? 'active' : ''}" data-l="${l.id}" data-tip="${many(n) ? t('{n} panneaux', { n }) : t('{n} panneau', { n })} (${l.cols} × ${l.rows})" aria-label="${many(n) ? t('{n} panneaux', { n }) : t('{n} panneau', { n })}">${layoutIcon(l)}</button>`);
-    b.onclick = () => setLayout(l.id);
-    lp.append(b);
+  const cur = board().layout;
+  const l = layoutOf(cur), key = `${l.cols}x${l.rows}`;
+  if (lp.dataset.k === key && lp.firstChild) return;   // an open grid keeps its button
+  lp.dataset.k = key;
+  const b = h(`<button type="button" aria-haspopup="dialog" data-tip="${t('Choisir la disposition des panneaux')}" aria-label="${esc(`${t('Disposition')} : ${gridLabel(l.cols, l.rows)}`)}">${layoutIcon(l)}<span>${l.cols} × ${l.rows}</span></button>`);
+  b.onclick = () => b.classList.contains('open') ? closePopover() : openLayoutGrid(b, l);
+  lp.replaceChildren(b);
+}
+const gridLabel = (c, r) => `${many(c) ? t('{n} colonnes', { n: c }) : t('{n} colonne', { n: c })} × ${many(r) ? t('{n} lignes', { n: r }) : t('{n} ligne', { n: r })}`;
+/** The layout as a grid to point at, like a table in a word processor: columns to the right, rows down. */
+function openLayoutGrid(btn, cur) {
+  const fit = maxCols();
+  const box = h(`<div class="layout-grid"><div class="lg-cells" role="grid" aria-label="${t('Disposition des panneaux')}" style="--c:${MAX_COLS}"></div><p class="lg-say" aria-live="polite"><b></b><span></span></p></div>`);
+  const cells = $('.lg-cells', box), say = $('.lg-say', box);
+  let at = { c: cur.cols, r: cur.rows }, pop;
+  const paint = () => {
+    $$('button', cells).forEach(b => {
+      const c = +b.dataset.c, r = +b.dataset.r, on = c <= at.c && r <= at.r;
+      b.classList.toggle('on', on); b.tabIndex = c === at.c && r === at.r ? 0 : -1;
+    });
+    const n = at.c * at.r;
+    $('b', say).textContent = gridLabel(at.c, at.r);
+    $('span', say).textContent = [many(n) ? t('{n} panneaux', { n }) : t('{n} panneau', { n }), at.c > fit ? t('défilement horizontal') : ''].filter(Boolean).join(sep());
+  };
+  for (let r = 1; r <= MAX_ROWS; r++) for (let c = 1; c <= MAX_COLS; c++) {
+    const b = h(`<button type="button" role="gridcell" data-c="${c}" data-r="${r}" class="${c === cur.cols && r === cur.rows ? 'cur' : ''}${c > fit ? ' over' : ''}" aria-label="${esc(gridLabel(c, r))}"></button>`);
+    b.onpointerenter = () => { at = { c, r }; paint(); };
+    b.onclick = () => { pop.close(); setLayout(layoutId(c, r)); };
+    cells.append(b);
   }
+  cells.onpointerleave = () => { at = { c: cur.cols, r: cur.rows }; paint(); };
+  cells.onkeydown = e => {
+    const d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    at = { c: Math.max(1, Math.min(MAX_COLS, at.c + d[0])), r: Math.max(1, Math.min(MAX_ROWS, at.r + d[1])) };
+    paint(); $(`[data-c="${at.c}"][data-r="${at.r}"]`, cells).focus();
+  };
+  btn.classList.add('open');
+  pop = popover(btn, box, { onClose: () => btn.classList.remove('open') });
+  paint();
+  $('button[tabindex="0"]', cells).focus({ preventScroll: true });
 }
 
 function selectBoard(id) {
@@ -1979,22 +2072,50 @@ function sessionRow(s, isVisible) {
   return el;
 }
 
+/** Only the messages, the questions and the approvals: as the session says, else as its organization says. */
+const lightOf = s => s.lightView ?? !!org(s.orgId)?.lightView;
+function setLight(s, on) {
+  const cur = state.sessions.get(s.id) || s;
+  cur.lightView = on;
+  for (const p of $$(`.pane[data-sid="${s.id}"]`)) paintLight(p, cur);
+  // The same as the organization: nothing to keep on the session.
+  api('PATCH', `/api/sessions/${s.id}`, { lightView: on === !!org(s.orgId)?.lightView ? null : on }).catch(e => toast(e.message, 'error'));
+}
+function paintLight(pane, s) {
+  const on = lightOf(s);
+  if (pane.classList.contains('light') === on) return;
+  const body = $('.pane-body', pane), low = body.scrollHeight - body.scrollTop - body.clientHeight < 160;
+  pane.classList.toggle('light', on);
+  $('.pane-light', pane).hidden = !on;
+  if (low) body.scrollTop = body.scrollHeight;
+  fillPane(pane);
+}
+/** Swaps a session with the pane before or after it. */
+function shiftPane(id, d) {
+  const i = board().panes.indexOf(id), to = i + d;
+  if (i >= 0 && to >= 0 && to < board().panes.length) placeSession(id, to);
+}
+
 function sessionMenu(anchor, s) {
   const visible = visibleIds().has(s.id);
   const mates = projectSessions(s), at = mates.indexOf(s);
   openMenu(anchor, [
     { icon: 'ph ph-arrow-square-out', label: visible ? t('Aller au panneau') : t('Ouvrir dans un panneau'), run: () => openSession(s.id) },
     { icon: 'ph ph-pencil-simple', label: t('Renommer'), run: () => renameSession(s) },
-    { icon: 'ph ph-sliders-horizontal', label: t('Réglages de la session'), sub: t('Titre et contexte'), run: () => sessionDialog(s) },
+    { icon: 'ph ph-sliders-horizontal', label: t('Réglages de la session'), sub: t('Titre, affichage et contexte'), run: () => sessionDialog(s) },
+    { icon: lightOf(s) ? 'ph ph-list' : 'ph ph-funnel', label: lightOf(s) ? t('Afficher toutes les étapes') : t('Afficher seulement les messages'), run: () => setLight(s, !lightOf(s)) },
+    ...(s.sdkSessionId ? [{ icon: 'ph ph-copy-simple', label: t('Dupliquer la session'), run: () => forkSession(s) }] : []),
     ...(orgUi(s.orgId).boards.length > 1 ? [{ icon: 'ph ph-arrows-left-right', label: t("Déplacer vers l'espace…"), run: () => moveSessionMenu(anchor, s) }] : []),
     { icon: 'ph ph-code', label: t("Ouvrir l'éditeur de fichiers"), keys: 'alt+E', run: () => openEditor(s.id) },
     { icon: 'ph ph-arrow-square-out', label: t("Ouvrir le dossier dans l'éditeur de code"), run: () => openOutside(s.id, s.cwd) },
-    ...(s.git ? [{ icon: 'ph ph-git-diff', label: t('Voir les modifications'), keys: 'alt+G', run: () => openGitView(s.id, { scope: s.git.changed ? 'work' : 'branch' }) }, { icon: 'ph ph-swap', label: t('Changer de branche'), run: () => branchPicker(anchor, s.id) }] : []),
+    ...(s.git ? [{ icon: 'ph ph-git-diff', label: t('Voir les modifications'), keys: 'alt+G', run: () => openGitView(s.id, { scope: s.git.changed ? 'work' : 'branch' }) }, { icon: 'ph ph-git-fork', label: t('Graphe des branches'), run: () => openGitView(s.id, { scope: 'graph' }) }, { icon: 'ph ph-swap', label: t('Changer de branche'), run: () => branchPicker(anchor, s.id) }] : []),
     { icon: 'ph ph-globe-hemisphere-west', label: t('Ouvrir le navigateur'), sub: browserName(org(s.orgId) || activeOrg(), s.spaceId), keys: 'alt+B', run: () => openBrowserApp(s.orgId, s.spaceId) },
     { icon: 'ph ph-terminal-window', label: terminalOpen(s.id) ? t('Masquer le terminal') : t('Ouvrir le terminal'), keys: 'alt+T', run: () => { const open = !terminalOpen(s.id); if (open && !visible) openSession(s.id); setTerminal(s.id, open, { focus: true }); } },
     ...(at > 0 ? [{ icon: 'ph ph-arrow-up', label: t('Monter dans la liste'), keys: 'alt+↑', run: () => nudgeSession(s, -1) }] : []),
     ...(at >= 0 && at < mates.length - 1 ? [{ icon: 'ph ph-arrow-down', label: t('Descendre dans la liste'), keys: 'alt+↓', run: () => nudgeSession(s, 1) }] : []),
     { icon: s.pinned ? 'ph ph-push-pin-slash' : 'ph ph-push-pin', label: s.pinned ? t('Désépingler') : t('Épingler'), run: () => api('PATCH', `/api/sessions/${s.id}`, { pinned: !s.pinned }) },
+    ...(visible && board().panes.indexOf(s.id) > 0 ? [{ icon: 'ph ph-arrow-left', label: t('Échanger avec le panneau précédent'), keys: 'alt+shift+←', run: () => shiftPane(s.id, -1) }] : []),
+    ...(visible && board().panes.indexOf(s.id) < board().panes.length - 1 ? [{ icon: 'ph ph-arrow-right', label: t('Échanger avec le panneau suivant'), keys: 'alt+shift+→', run: () => shiftPane(s.id, 1) }] : []),
     ...(visible ? [{ icon: 'ph ph-x', label: t('Libérer le panneau'), run: () => { const b = board(); b.panes = b.panes.map(x => x === s.id ? null : x); saveUi(); syncPanes(); renderRail(); renderTop(); } }] : []),
     { sep: true },
     { icon: 'ph ph-trash', label: t('Supprimer la session'), danger: true, run: () => deleteSession(s) },
@@ -2063,8 +2184,12 @@ async function deleteSession(s) {
   // Its terminals stop with it, and what runs in them: say what before the user accepts.
   const procs = procList(tm => tm.owner.sessionId === s.id);
   const more = !procs.length ? '' : ' ' + (procs.length > 1 ? t('{n} processus tournent dans les terminaux de cette session. Ils sont arrêtés avec elle.', { n: procs.length }) : t('1 processus tourne dans le terminal de cette session. Il est arrêté avec elle.'));
-  if (await confirmBox({ title: t('Supprimer « {name} » ?', { name: s.title }), text: t('La session quitte le deck. Son historique Claude Code reste sur le disque.') + more, ok: t('Supprimer'), danger: true, icon: 'trash', detail: procs.length ? procListEl(procs) : null })) {
-    api('DELETE', `/api/sessions/${s.id}`).then(() => toast(t('Session supprimée.'), 'info', 'trash')).catch(e => toast(e.message, 'error'));
+  let wt = false;
+  const detail = procs.length || s.worktree ? h('<div class="confirm-more"></div>') : null;
+  if (procs.length) detail.append(procListEl(procs));
+  if (s.worktree) detail.append(toggle({ checked: false, label: t('Supprimer aussi le dossier du worktree'), sub: t('{path}. La branche {branch} reste. Un dossier avec du travail non validé est gardé.', { path: shortPath(s.worktree.path), branch: s.worktree.branch }), onChange: v => { wt = v; } }));
+  if (await confirmBox({ title: t('Supprimer « {name} » ?', { name: s.title }), text: t('La session quitte le deck. Son historique Claude Code reste sur le disque.') + more, ok: t('Supprimer'), danger: true, icon: 'trash', detail })) {
+    api('DELETE', `/api/sessions/${s.id}${wt ? '?worktree=1' : ''}`).then(r => r.kept ? toast(r.kept.key ? t(r.kept.key, r.kept.vars) : r.kept.error, 'error') : toast(t('Session supprimée.'), 'info', 'trash')).catch(e => toast(e.message, 'error'));
   }
 }
 
@@ -2205,14 +2330,14 @@ function buildPane(sid, idx) {
   pane.addEventListener('pointerdown', () => focusPane(idx), true);
   const filesIn = e => !!s && e.dataTransfer.types.includes('Files');
   pane.ondragover = e => {
-    if (e.dataTransfer.types.includes('text/deck-session')) { e.preventDefault(); pane.classList.add('drop-target'); }
+    if (e.dataTransfer.types.includes('text/deck-session')) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (!s || s.id !== dragSid) pane.classList.add('drop-target'); }
     else if (filesIn(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; pane.classList.add('drop-files'); }
   };
   pane.ondragleave = e => { if (!pane.contains(e.relatedTarget)) pane.classList.remove('drop-target', 'drop-files'); };
   pane.ondrop = e => {
     e.preventDefault(); pane.classList.remove('drop-target', 'drop-files');
     const id = e.dataTransfer.getData('text/deck-session');
-    if (id) return placeSession(id, idx);
+    if (id) return id === s?.id ? undefined : placeSession(id, idx);
     if (filesIn(e) && !window.__MARCEL_NATIVE_DROP__) attachFiles(pane, droppedFiles(e.dataTransfer));   // the desktop app gives real paths itself
   };
 
@@ -2226,11 +2351,20 @@ function buildPane(sid, idx) {
     return pane;
   }
 
-  const head = h(`<header class="pane-head">
+  const head = h(`<header class="pane-head" draggable="true">
       <span class="orb" data-s="${status(s)}"></span>
       <div class="pane-title"><div class="t" data-tip="${t('Double-clic pour renommer')}">${esc(s.title)}</div><div class="p"></div></div>
+      <button type="button" class="ibtn sm pane-light" hidden aria-label="${t('Afficher toutes les étapes')}" data-tip="${t('Seuls les messages sont affichés. Afficher toutes les étapes')}">${ico('funnel', 'fill')}</button>
     </header>`);
-  head.append(...editorButtons(s.id));   // light editor, and the folder in the user's code editor
+  $('.pane-light', head).onclick = () => setLight(s, false);
+  // The header is the handle of the pane: drop it on another pane and the two sessions swap.
+  head.ondragstart = e => {
+    if (e.target !== head || $('[contenteditable=true]', head)) return e.preventDefault();
+    dragSid = s.id; hideTip(); closePopover();
+    e.dataTransfer.setData('text/deck-session', s.id); e.dataTransfer.effectAllowed = 'move';
+    requestAnimationFrame(() => { pane.classList.add('dragging'); $('.grid')?.classList.add('arranging'); });
+  };
+  head.ondragend = () => { dragSid = null; pane.classList.remove('dragging'); $('.grid')?.classList.remove('arranging'); $$('.pane.drop-target').forEach(p => p.classList.remove('drop-target')); };
   const mode = dropdown({ value: s.permissionMode, options: MODES, label: t('Mode de permission'), className: 'compact', onChange: async v => {
     if (v === 'bypassPermissions' && !(await confirmBox({ title: t('Tout autoriser ?'), text: t('Claude pourra lancer toute commande sur cette machine sans vous demander.'), ok: t('Tout autoriser'), danger: true, icon: 'lightning' }))) {
       mode.setValue(state.sessions.get(s.id).permissionMode); return;
@@ -2242,28 +2376,76 @@ function buildPane(sid, idx) {
   more.onclick = () => sessionMenu(more, state.sessions.get(s.id));
   const close = h(`<button class="ibtn sm" aria-label="${t('Libérer le panneau')}" data-tip="${t('Libérer le panneau')}">${ico('x')}</button>`);
   close.onclick = () => { board().panes[idx] = null; saveUi(); syncPanes(); renderRail(); renderTop(); };
-  head.append(mode, more, close);
+  head.append(more, close);
   pane.append(head);
   pane._mode = mode;
 
   const body = h(`<div class="pane-body" role="log" aria-live="polite"></div>`);
   pane.append(body);
+  // Everything the user presses is at the bottom, beside the message: the header keeps the title and the session menu.
   pane.append(buildComposer(s));
+  $('.composer-meta', pane).prepend(mode);
   mountTerminal(pane, s);
+  $('.pane-acts', pane).append(editorButton(s.id));
 
   $('.pane-title .t', pane).ondblclick = () => editPaneTitle(pane, state.sessions.get(s.id) || s);
 
   updatePane(pane, s);
   loadLog(s.id).then(events => {
     if (!pane.isConnected) return;
-    body.innerHTML = '';
-    pane._tools = new Map();
-    for (const ev of events) appendEvent(pane, ev, false);
+    drawLog(pane, events);
     if (!events.length) body.append(h(`<div class="pane-hint">${t('<b>Prêt.</b> Claude travaillera dans <code>{project}</code>. Écrivez votre premier message, ou tapez <code>/</code> pour voir les commandes et skills.', { project: esc(s.project) })}</div>`));
     updatePane(pane, state.sessions.get(s.id));
     body.scrollTop = body.scrollHeight;
+    fillPane(pane);
   });
   return pane;
+}
+
+// ---------- Long conversations ----------
+
+// A pane draws the end of its conversation, and the older part as the user scrolls up: a session of a thousand steps opens
+// as fast as a new one. `pane._from` is the first event drawn; `pane._late` holds results that came before their older half.
+const LOG_PART = 120;
+/** Where a part can start: at a message of the user when there is one near, so a turn is not cut. */
+function partStart(events, end) {
+  const from = Math.max(0, end - LOG_PART);
+  for (let i = from; i > Math.max(0, from - 40); i--) if (events[i].kind === 'user') return i;
+  return from;
+}
+function drawLog(pane, events) {
+  const body = $('.pane-body', pane);
+  body.innerHTML = '';
+  pane._tools = new Map(); pane._late = new Map();
+  pane._from = partStart(events, events.length);
+  for (const ev of events.slice(pane._from)) appendEvent(pane, ev, false);
+  pane._ready = true;
+  body.onscroll = () => { if (body.scrollTop < 500) drawOlder(pane); };
+}
+function drawOlder(pane) {
+  const events = state.logs.get(pane.dataset.sid), body = $('.pane-body', pane);
+  if (!events || !pane._from || !body.clientHeight) return false;
+  const start = partStart(events, pane._from), box = document.createDocumentFragment();
+  for (const ev of events.slice(start, pane._from)) appendEvent(pane, ev, false, box);
+  pane._from = start;
+  const low = body.scrollHeight - body.scrollTop;
+  body.prepend(box);
+  body.scrollTop = body.scrollHeight - low;   // what the user reads does not move
+  return true;
+}
+/** Draws older parts until the pane can scroll: with the steps hidden, one part can be a few lines only. */
+function fillPane(pane) {
+  const body = $('.pane-body', pane);
+  for (let i = 0; i < 60 && body.scrollHeight < body.clientHeight + 600 && drawOlder(pane); i++);
+}
+/** At the end of a turn, a pane that grew very long goes back to the end of the conversation only. */
+function trimPane(pane) {
+  const body = $('.pane-body', pane), s = state.sessions.get(pane.dataset.sid);
+  if (body.childElementCount < 600 || s?.pending?.length || body.scrollHeight - body.scrollTop - body.clientHeight > 160 || String(getSelection())) return;
+  drawLog(pane, state.logs.get(s.id));
+  updatePane(pane, s);
+  body.scrollTop = body.scrollHeight;
+  fillPane(pane);
 }
 
 function updatePane(pane, s) {
@@ -2283,7 +2465,9 @@ function updatePane(pane, s) {
   if (sendB.dataset.tip !== qLabel) { sendB.dataset.tip = qLabel; sendB.setAttribute('aria-label', qLabel); }
   paintQueue(pane, s);
   paintUsage(pane, s);
+  paintTasks(pane, s);
   paintGit(pane, s);
+  paintLight(pane, s);
   const lv = Math.max(0, EFFORTS.findIndex(o => o.value === (s.effort || '')));
   $('.composer-meta .agent-pill', pane).innerHTML = `${ico('cpu')}<span class="m">${esc(modelName(s.orgId, s.model || ''))}</span><span class="lv" role="img" aria-label="${esc(t('Effort {level}', { level: EFFORTS[lv].label }))}" style="--at:${lv}"><i></i></span>${s.ultracode ? `<span class="u">${ico('tree-structure')}Ultracode</span>` : ''}`;
   const body = $('.pane-body', pane);
@@ -2309,7 +2493,7 @@ function paintUsage(pane, s) {
   u.innerHTML = `${ctx ? `<span class="ctx ${ctx.pct >= 85 ? 'hot' : ctx.pct >= 70 ? 'warm' : ''}">${ctxRing(ctx.pct, 14)}${pctTxt(Math.round(ctx.pct))}</span>` : ''}${sm.tokens ? `<span class="tk">${fmtTok(sm.tokens)}</span>` : ''}<span class="cost">${costHtml(sm.cost || 0, s.orgId, sm.estimated)}</span>`;
   u.setAttribute('aria-label', t('Consommation : {cost}{tokens}{ctx}. Ouvrir le détail.', { cost, tokens: sm.tokens ? sep() + t('{n} tokens', { n: fmtTok(sm.tokens) }) : '', ctx: ctx ? sep() + t('contexte à {pct}', { pct: pctTxt(Math.round(ctx.pct)) }) : '' }));
   u.dataset.tip = planOrg(s.orgId) ? t("Équivalent au tarif de l'API (votre forfait n'est pas facturé au token), tokens et contexte. Ouvre le détail dans les statistiques.") : t('Coût, tokens et contexte. Ouvre le détail dans les statistiques.');
-  const sp = $('.composer-meta .subs-pill', pane);
+  const sp = $('.composer-meta .subs-pill.agents', pane);
   sp.hidden = !sm.subs;
   if (sm.subs) {
     sp.innerHTML = `${ico('users-three')}<span>${sm.subs}</span>${sm.subsRunning ? `<i class="live" aria-hidden="true"></i>` : ''}`;
@@ -2410,37 +2594,45 @@ function toolArg(input) {
 }
 const TOOL_ICONS = { Bash: 'terminal-window', Read: 'file-text', Edit: 'pencil-simple-line', MultiEdit: 'pencil-simple-line', Write: 'file-plus', Grep: 'magnifying-glass', Glob: 'files', WebFetch: 'globe', WebSearch: 'globe-hemisphere-west', Task: 'robot', Agent: 'robot', Skill: 'sparkle', TodoWrite: 'list-checks', AskUserQuestion: 'question' };
 
-function appendEvent(pane, ev, live) {
+/** Draws one event at the end of the conversation, or in `into` (an older part, see drawOlder). */
+function appendEvent(pane, ev, live, into) {
   const body = $('.pane-body', pane);
   if (!body) return;
   pane._tools ||= new Map();
-  $('.pane-hint', body)?.remove();
+  const late = (id, then) => { const old = into && pane._late?.get(id); if (old) then(old); };
+  if (!into) $('.pane-hint', body)?.remove();
   const typing = $('.typing', body);
-  const add = el => { if (live) el.classList.add('live'); typing ? body.insertBefore(el, typing) : body.append(el); stickBottom(body, ev.kind === 'user' || ev.kind === 'approval' || ev.kind === 'question'); };
+  const add = el => { if (into) return into.append(el); if (live) el.classList.add('live'); typing ? body.insertBefore(el, typing) : body.append(el); stickBottom(body, ev.kind === 'user' || ev.kind === 'approval' || ev.kind === 'question'); };
 
   switch (ev.kind) {
-    case 'user': add(msgWrap('user', `<div class="msg user">${esc(ev.text)}</div>`, ev.text)); break;
+    case 'user': add(msgWrap('user', `<div class="msg user">${esc(ev.text)}</div>`, ev.text, ev.uuid && actBtn('arrow-counter-clockwise', t('Annuler les modifications depuis ce message'), b => undoFrom(pane.dataset.sid, ev.uuid, b)))); break;
+    case 'rewind': add(h(`<div class="msg info">${ico('arrow-counter-clockwise')} ${many(ev.files.length) ? t('{n} fichiers remis en état.', { n: ev.files.length }) : t('{n} fichier remis en état.', { n: ev.files.length })}</div>`)); break;
     case 'git': add(gitEvent(ev, pane.dataset.sid)); break;
-    case 'assistant': add(msgWrap(`assistant ${ev.sub ? 'sub' : ''}`, `<div class="msg assistant ${ev.sub ? 'sub' : ''}">${md(ev.text)}</div>`, ev.text)); pane._activity = t('Claude écrit…'); break;
+    case 'assistant': add(msgWrap(`assistant ${ev.sub ? 'sub' : ''}`, `<div class="msg assistant ${ev.sub ? 'sub' : ''}">${md(ev.text)}</div>`, ev.text, ev.uuid && !ev.sub && actBtn('copy-simple', t("Dupliquer la session jusqu'ici"), () => forkSession(state.sessions.get(pane.dataset.sid), ev.uuid)))); pane._activity = t('Claude écrit…'); break;
     case 'thinking': add(h(`<details class="fold-block thinking"><summary>${ico('caret-right')}${ico('brain')}<span>${t('Réflexion')}</span></summary>${copyable(`<pre>${esc(ev.text)}</pre>`)}</details>`)); pane._activity = t('Claude réfléchit…'); break;
     case 'tool': {
       const arg = toolArg(ev.input);
       const el = h(`<details class="fold-block tool ${ev.imported ? '' : 'pending'} ${ev.sub ? 'sub' : ''}"><summary>${ico('caret-right')}<span class="st"></span>${ico(TOOL_ICONS[ev.name] || (ev.name.startsWith('mcp__') ? 'plugs-connected' : 'wrench'))}<span class="name">${esc(ev.name.replace(/^mcp__/, '').replace(/__/g, ' / '))}</span><span class="arg">${esc(arg)}</span></summary>${copyable(`<pre>${esc(ev.input)}</pre>`)}</details>`);
       pane._tools.set(ev.id, el);
-      pane._activity = `${ev.name.replace(/^mcp__/, '')}  ${arg}`;
+      if (!into) pane._activity = `${ev.name.replace(/^mcp__/, '')}  ${arg}`;
       add(el);
+      late(ev.id, r => appendEvent(pane, r, false));
       break;
     }
     case 'tool_result': {
       const el = pane._tools.get(ev.id);
-      if (!el) break;
+      if (!el) { pane._late?.set(ev.id, ev); break; }
       el.classList.remove('pending'); el.classList.add(ev.error ? 'err' : 'ok');
       if (ev.text) el.append(h(copyable(`<pre class="result">${esc(ev.text)}</pre>`, 'result')));
       break;
     }
-    case 'approval': add(approvalCard(pane, ev, live)); break;
-    case 'question': add(questionCard(pane, ev, live)); break;
-    case 'answered': { const card = $(`.ask[data-id="${ev.id}"]`, body); if (card) closeCard(card, ev); break; }
+    case 'approval': case 'question': {
+      const card = (ev.kind === 'question' ? questionCard : approvalCard)(pane, ev, live);
+      add(card);
+      late(ev.id, r => closeCard(card, r));
+      break;
+    }
+    case 'answered': { const card = $(`.ask[data-id="${ev.id}"]`, into || body); if (card) closeCard(card, ev); else pane._late?.set(ev.id, ev); break; }
     case 'result': {
       // A turn the user stopped is not a failure: no red line, no error text.
       const parts = [ev.stopped ? ['stop-circle', t('Arrêté.')] : [ev.ok ? 'check-circle' : 'x-circle', ev.ok ? t('Terminé') : t('Échec : {reason}', { reason: ev.subtype })]];
@@ -2459,9 +2651,15 @@ function appendEvent(pane, ev, live) {
   if (live && pane._activity) { const w = $('.typing .what', body); if (w) w.textContent = pane._activity; }
 }
 
+const actBtn = (icon, label, run) => {
+  const b = h(`<button type="button" class="copy-btn act" aria-label="${esc(label)}" data-tip="${esc(label)}">${ico(icon)}</button>`);
+  b.onclick = () => run(b);
+  return b;
+};
 /** A message of the transcript, with its actions under it (copy the text as written). */
-function msgWrap(kind, inner, raw) {
+function msgWrap(kind, inner, raw, more) {
   const el = h(`<div class="msg-wrap ${kind}">${inner}<div class="msg-actions">${copyBtn('msg-copy')}</div></div>`);
+  if (more) $('.msg-actions', el).append(more);
   el._raw = raw;
   return el;
 }
@@ -2475,7 +2673,7 @@ function approvalCard(pane, ev, live) {
   else if ((ev.toolName === 'Edit' || ev.toolName === 'MultiEdit') && i.file_path) detail = `${i.file_path}\n\n− ${String(i.old_string ?? '').slice(0, 600)}\n+ ${String(i.new_string ?? '').slice(0, 600)}`;
   else if (/^mcp__deck__browser_/.test(ev.toolName || '') && (i.control || i.url || i.key)) detail = [i.url, i.control, i.text != null ? `→ ${String(i.text).slice(0, 600)}` : '', i.option != null ? `→ ${i.option}` : '', i.key].filter(Boolean).join('\n');
   else if (ev.toolName === 'Write' && i.file_path) detail = `${i.file_path}\n\n${String(i.content ?? '').slice(0, 900)}`;
-  const card = h(`<div class="ask${ev.guard ? ' guard' : ''}" data-id="${ev.id}">
+  const card = h(`<div class="ask perm${ev.guard ? ' guard' : ''}" data-id="${ev.id}">
     <h4>${ico('shield-warning', 'duotone')} ${t('Claude veut utiliser {tool}', { tool: esc(toolLabel(ev.toolName)) })}</h4>
     ${copyable(`<pre>${esc(detail)}</pre>`)}
     ${ev.guard ? `<div class="ask-guard"><p>${ico('warning')}<span>${esc(t('Claude veut lancer une commande qui modifie les fichiers alors que des processus tournent dans ce dossier.'))}</span></p><div class="pp-list"></div><p class="pp-note">${esc(t('Marcel Deck pose cette question dans tous les modes de permission, même ceux qui ne demandent rien.'))}</p></div>` : ''}
@@ -2666,12 +2864,13 @@ function buildComposer(s) {
       <button class="send" aria-label="${t('Envoyer')}" data-tip="${t('Envoyer')}" data-kbd="enter" disabled>${ico('paper-plane-tilt', 'fill')}</button>
       <button class="stop" aria-label="${t('Arrêter')}" data-tip="${t('Arrêter Claude')}" data-kbd="esc" hidden>${ico('stop', 'fill')}</button>
     </div>
-    <div class="composer-meta"><button type="button" class="agent-pill" aria-haspopup="dialog" data-tip="${t('Modèle, effort et ultracode de cette session')}"></button><span class="hint">${t('{slash} commandes et skills, {keys} nouvelle ligne', { slash: kbd('/'), keys: kbd('shift+enter') })}</span><span class="grow"></span><span class="upload-pill" hidden></span><button type="button" class="subs-pill" hidden></button><button type="button" class="usage" aria-label="${t('Consommation de la session')}" data-tip="${t('Coût, tokens et contexte. Ouvre le détail dans les statistiques.')}"></button></div>
+    <div class="composer-meta"><button type="button" class="agent-pill" aria-haspopup="dialog" data-tip="${t('Modèle, effort et ultracode de cette session')}"></button><span class="grow"></span><span class="upload-pill" hidden></span><button type="button" class="tasks-pill subs-pill" aria-haspopup="dialog" hidden></button><button type="button" class="subs-pill agents" hidden></button><button type="button" class="usage" aria-label="${t('Consommation de la session')}" data-tip="${t('Coût, tokens et contexte. Ouvre le détail dans les statistiques.')}"></button><span class="pane-acts"></span></div>
   </div>`);
   const ta = $('textarea', c), sendBtn = $('.send', c), stopBtn = $('.stop', c);
   $('.agent-pill', c).onclick = e => agentPanel(e.currentTarget, s.id);
   $('.usage', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(s.id); };
-  $('.subs-pill', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(s.id); };
+  $('.tasks-pill', c).onclick = e => openTasks(e.currentTarget, s.id);
+  $('.subs-pill.agents', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(s.id); };
   let menu = null, sel = 0, matches = [];
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 200) + 'px'; sendBtn.disabled = !ta.value.trim(); };
   const closeMenu = () => { menu?.remove(); menu = null; };
@@ -2683,30 +2882,31 @@ function buildComposer(s) {
     if (!m || !cur) return closeMenu();
     const loading = !cur.commandInfo;
     if (loading) loadCommands(s.id);
-    const all = cur.commandInfo || (cur.commands || []).map(name => ({ name, desc: '' }));
+    const mine = promptsOf(cur).map(p => ({ name: p.name, desc: p.text.replace(/\s+/g, ' ').slice(0, 200), prompt: p.text }));
+    const all = [...mine, ...(cur.commandInfo || (cur.commands || []).map(name => ({ name, desc: '' })))];
     const q = m[1].toLowerCase();
     const rank = c => { const n = c.name.toLowerCase(); return n.startsWith(q) ? 0 : n.includes(q) ? 1 : c.desc.toLowerCase().includes(q) ? 2 : 3; };
     matches = all.map(c => ({ c, r: rank(c) })).filter(x => x.r < 3)
-      .sort((a, b) => a.r - b.r || (a.c.builtin ? 1 : 0) - (b.c.builtin ? 1 : 0) || a.c.name.localeCompare(b.c.name))
+      .sort((a, b) => (b.c.prompt ? 1 : 0) - (a.c.prompt ? 1 : 0) || a.r - b.r || (a.c.builtin ? 1 : 0) - (b.c.builtin ? 1 : 0) || a.c.name.localeCompare(b.c.name))
       .slice(0, 60).map(x => x.c);
-    const skills = all.filter(c => !c.builtin).length;
+    const skills = all.filter(c => !c.builtin && !c.prompt).length;
     const head = loading && !all.length ? t('Chargement des commandes et skills…')
       : !cur.commandInfo ? t('Liste du dernier tour, mise à jour en cours…')
       : !matches.length ? t('Aucune commande ni skill pour « {q} »', { q: esc(m[1]) })
-      : t('{skills} skills et {commands} commandes chargées', { skills, commands: all.length - skills });
+      : t('{skills} skills et {commands} commandes chargées', { skills, commands: all.length - skills - mine.length });
     sel = Math.min(sel, Math.max(matches.length - 1, 0));
     if (!menu) { menu = h('<div class="slash-menu" role="listbox"></div>'); c.prepend(menu); }
     menu.setAttribute('aria-label', t('Commandes et skills'));
     menu.innerHTML = `<p class="slash-head">${loading && !all.length ? ico('circle-notch') : ''}${head}</p>` + matches.map((x, i) => `
       <div role="option" class="slash-opt${i === sel ? ' sel' : ''}" aria-selected="${i === sel}" data-i="${i}">
-        <span class="slash-name">/${esc(x.name)}${x.hint ? ` <i>${esc(x.hint)}</i>` : ''}</span>
-        ${x.builtin ? '' : `<span class="slash-tag">${t('Skill')}</span>`}
+        <span class="slash-name">${x.prompt ? '' : '/'}${esc(x.name)}${x.hint ? ` <i>${esc(x.hint)}</i>` : ''}</span>
+        ${x.prompt ? `<span class="slash-tag mine">${t('Prompt')}</span>` : x.builtin ? '' : `<span class="slash-tag">${t('Skill')}</span>`}
         ${x.desc ? `<span class="slash-desc">${esc(x.desc)}</span>` : ''}
       </div>`).join('');
     $$('.slash-opt', menu).forEach(d => d.onmousedown = e => { e.preventDefault(); pick(+d.dataset.i); });
     $('.sel', menu)?.scrollIntoView({ block: 'nearest' });
   };
-  const pick = i => { if (!matches[i]) return; ta.value = `/${matches[i].name} `; closeMenu(); grow(); ta.focus(); };
+  const pick = i => { if (!matches[i]) return; ta.value = matches[i].prompt || `/${matches[i].name} `; closeMenu(); grow(); ta.focus(); };
   const submit = () => {
     const text = ta.value.trim();
     if (!text) return;
@@ -2775,7 +2975,8 @@ async function newSessionDialog(preset, paneIdx) {
     <header><h2>${miniTile(o)} ${t('Nouvelle session')}</h2><p>${t('Un agent Claude Code dans l\'espace « {space} » de {name}.', { space: esc(b.name), name: esc(o.name) })}</p></header>
     <div class="body">
       <div class="field"><span class="field-label">${t('Dossier')}</span><div data-slot="folder"></div></div>
-      <div class="field"><span class="field-label">${t('Titre')}</span><input class="field-input" id="ns-title" placeholder="${t('Par exemple : corriger la connexion')}"></div>
+      <div class="field"><span class="field-label">${t('Titre')}</span><input class="field-input" id="ns-title" placeholder="${t('Par exemple : corriger la connexion')}"><span class="help">${t('Claude lit le titre : mettez-y la tâche, le ticket ou le client.')}</span></div>
+      <div data-slot="worktree"></div>
       <div class="row2">
         <div class="field"><span class="field-label">${t('Permissions')}</span><div data-slot="mode"></div></div>
         <div class="field"><span class="field-label">${t('Modèle')}</span><div data-slot="model"></div></div>
@@ -2818,7 +3019,11 @@ async function newSessionDialog(preset, paneIdx) {
       box.append(b);
     }
   };
-  $('[data-slot=folder]', el).replaceWith(dirPicker({ orgId: o.id, root: base, value: dir, noneLabel: t("Dossier de l'espace"), onChange: v => { dir = v; loadResume(); } }));
+  const wt = worktreeChoice({ o, sp: spaceOf(o, b.id) || { id: b.id }, ctx: () => ({ dir, title: title.value }) });
+  $('[data-slot=worktree]', el).replaceWith(wt);
+  wt.refresh();
+  title.addEventListener('input', wt.refresh);
+  $('[data-slot=folder]', el).replaceWith(dirPicker({ orgId: o.id, root: base, value: dir, noneLabel: t("Dossier de l'espace"), onChange: v => { dir = v; loadResume(); wt.refresh(); } }));
   const modeDd = dropdown({ value: last.mode || 'default', options: MODES, label: t('Permissions'), className: 'full' });
   const modelDd = dropdown({ value: last.model ?? '', options: modelOptions(modelsNow(o.id), last.model), label: t('Modèle'), className: 'full' });
   loadModels(o.id).then(list => modelDd.setOptions(modelOptions(list, modelDd.getValue())));
@@ -2833,7 +3038,7 @@ async function newSessionDialog(preset, paneIdx) {
   const create = async () => {
     try {
       const mode = modeDd.getValue(), model = modelDd.getValue();
-      const s = await api('POST', '/api/sessions', { orgId: o.id, spaceId: b.id, dir: dir || '', title: title.value, context: $('#ns-context', el).value, permissionMode: mode, model, effort, ultracode, resumeId });
+      const s = await api('POST', '/api/sessions', { orgId: o.id, spaceId: b.id, dir: dir || '', title: title.value, context: $('#ns-context', el).value, permissionMode: mode, model, effort, ultracode, resumeId, worktree: resumeId ? null : wt.value() });
       localStorage.setItem('deck.last.' + o.id, JSON.stringify({ mode, model, effort, ultracode }));
       close();
       state.sessions.set(s.id, s);
@@ -2932,10 +3137,15 @@ function spaceDialog(b) {
       <div class="field"><span class="field-label">${t("Dossier de l'espace")}</span><div data-slot="folder"></div><span class="help">${t("Les nouvelles sessions de l'espace choisissent leur dossier à l'intérieur. Sans dossier, l'espace utilise celui de l'organisation.")}</span></div>
       <div class="field"><span class="field-label">${t('Navigateur')}</span><div data-slot="browser"></div><span class="help">${t("Les liens de cet espace s'ouvrent dans ce navigateur, et Claude s'en sert s'il est de la famille Chromium.")}</span></div>
       <div class="field"><span class="field-label">${t("Contexte de l'espace")}</span><textarea class="field-input context-input" id="sp-context" rows="7" placeholder="${t("Par exemple : le client, les règles du projet, les noms à connaître…")}">${esc(sp.context || '')}</textarea><span class="help">${t("Claude le lit au début de chaque message, dans toutes les sessions de l'espace. Il s'ajoute au contexte de l'organisation.")}</span></div>
+      <div data-slot="worktree"></div>
+      <div class="field"><span class="field-label">${t('Prompts')}</span><div data-slot="prompts"></div></div>
     </div>
     <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="save">${ico('floppy-disk')} ${t('Enregistrer')}</button></footer>`, { className: 'mid' });
   $('.dn', el).textContent = t('Réglages de « {name} »', { name: b.name });
   $('[data-slot=folder]', el).replaceWith(dirPicker({ orgId: o.id, root: o.root, value: dir, noneLabel: t("Dossier de l'organisation"), onChange: v => { dir = v; } }));
+  const wtree = { ...sp.worktree }, prompts = (sp.prompts || []).map(p => ({ ...p }));
+  $('[data-slot=worktree]', el).replaceWith(worktreeFields(wtree, worktreeOf(o), { follow: true }));
+  $('[data-slot=prompts]', el).replaceWith(promptsEditor(prompts, { help: t("Ils s'ajoutent à ceux de l'organisation dans le menu « / » des sessions de cet espace.") }));
   // '' = the browser of the organization.
   const browserOptions = () => [{ value: '', label: t("Celui de l'organisation ({name})", { name: browserName(o, '') }) }, ...browsers.map(x => ({ value: x.id, label: x.name })),
     ...(browser && !browsers.some(x => x.id === browser) ? [{ value: browser, label: t('{name} (introuvable sur cette machine)', { name: browser }) }] : [])];
@@ -2946,7 +3156,7 @@ function spaceDialog(b) {
   $('[data-a=save]', el).onclick = async () => {
     const name = $('#sp-name', el).value.trim() || b.name;
     try {
-      const r = await api('PUT', `/api/orgs/${o.id}/spaces/${b.id}`, { name, dir, browser, context: $('#sp-context', el).value });
+      const r = await api('PUT', `/api/orgs/${o.id}/spaces/${b.id}`, { name, dir, browser, context: $('#sp-context', el).value, worktree: wtree, prompts });
       upsertOrg(r);
       b.name = name; saveUi();
       close(); renderTop(); renderRail();
@@ -2964,13 +3174,17 @@ function sessionDialog(s0) {
     <div class="body">
       <div class="field"><span class="field-label">${t('Titre')}</span><input class="field-input" id="ss-title" value="${esc(s.title)}"></div>
       <div class="field"><span class="field-label">${t('Dossier')}</span><div class="folder-field"><div class="path">${ico('folder-simple', 'fill')}<span><bdi dir="ltr">${esc(shortPath(s.cwd))}</bdi></span></div></div><span class="help">${t('Le dossier d\'une session ne change pas : son historique Claude Code y est lié.')}</span></div>
+      ${s.worktree ? `<div class="field"><span class="field-label">${t('Worktree')}</span><span class="help">${t('Branche {to}, depuis {from}', { to: `<b>${esc(s.worktree.branch)}</b>`, from: `<b>${esc(s.worktree.base)}</b>` })}</span></div>` : ''}
+      <div class="field"><span class="field-label">${t('Affichage de la conversation')}</span><div data-slot="light"></div><span class="help">${t("« Messages » cache les étapes de Claude (outils, réflexion, git) : il reste vos demandes, ses réponses et ses questions. Rien n'est effacé.")}</span></div>
       <div class="field"><span class="field-label">${t('Contexte de la session')}</span><textarea class="field-input context-input" id="ss-context" rows="7" placeholder="${t('Ce que Claude doit savoir pendant toute cette session')}">${esc(s.context || '')}</textarea><span class="help">${t("Claude le lit au début de chaque message de cette session, en plus des contextes de l'organisation et de l'espace.")}</span></div>
     </div>
     <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="save">${ico('floppy-disk')} ${t('Enregistrer')}</button></footer>`, { className: 'mid' });
+  let light = s.lightView == null ? '' : s.lightView ? 'light' : 'all';
+  $('[data-slot=light]', el).replaceWith(segmented({ value: light, label: t('Affichage de la conversation'), options: [{ value: '', label: t("Comme l'organisation") }, { value: 'all', label: t('Tout') }, { value: 'light', label: t('Messages') }], onChange: v => { light = v; } }));
   $('[data-a=cancel]', el).onclick = close;
   $('[data-a=save]', el).onclick = async () => {
     try {
-      await api('PATCH', `/api/sessions/${s.id}`, { title: $('#ss-title', el).value.trim() || s.title, context: $('#ss-context', el).value });
+      await api('PATCH', `/api/sessions/${s.id}`, { title: $('#ss-title', el).value.trim() || s.title, context: $('#ss-context', el).value, lightView: light === '' ? null : light === 'light' });
       close();
       toast(t('Session enregistrée.'), 'info', 'check-circle');
     } catch (e) { toast(e.message, 'error'); }
@@ -3027,7 +3241,7 @@ function secretField({ label, placeholder, isSet, onInput, onClear }) {
 
 function settingsDialog({ tab = 'general', isNew = false } = {}) {
   const o = activeOrg();
-  const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', smartAgents: o.smartAgents !== false, claudeLang: o.claudeLang || '', currency: currency(), editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, browser: { id: o.browser?.id || '', newWindow: !!o.browser?.newWindow }, context: o.context || '', theme: { ...(o.theme || { preset: 'nebula' }) } };
+  const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', smartAgents: o.smartAgents !== false, claudeLang: o.claudeLang || '', currency: currency(), editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, browser: { id: o.browser?.id || '', newWindow: !!o.browser?.newWindow }, context: o.context || '', theme: { ...(o.theme || { preset: 'nebula' }) }, lightView: !!o.lightView, worktree: { ...o.worktree }, prompts: (o.prompts || []).map(p => ({ ...p })), mcpOff: [...(o.mcpOff || [])] };
   { const cur = orgSound(o); draft.sound = { ...cur, events: { ...cur.events } }; }
   const secrets = {};
   let saved = false;
@@ -3042,7 +3256,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   $('.dn', shell).textContent = draft.name;
   const { el, close } = dialog(shell, { className: 'wide', onClose: () => { state.draftTheme = null; state.draftSound = null; if (!saved) applyTheme(activeOrg().theme); } });
   const body = $('.settings .body', el), nav = $('.settings-nav', el);
-  const tabs = [['general', t('Général'), 'buildings'], ['context', t('Contexte'), 'note-pencil'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing']];
+  const tabs = [['general', t('Général'), 'buildings'], ['context', t('Contexte'), 'note-pencil'], ['work', t('Sessions'), 'git-branch'], ['prompts', t('Prompts'), 'chat-text'], ['mcp', t('Serveurs MCP'), 'plugs'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing']];
   for (const [id, label, icon] of tabs) {
     const b = h(`<button type="button" data-t="${id}">${ico(icon)}<span>${label}</span></button>`);
     b.onclick = () => show(id);
@@ -3124,6 +3338,22 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
       ta.oninput = () => { draft.context = ta.value; };
       return p;
     },
+    work() {
+      const p = h('<div class="tab-pane"></div>');
+      p.append(h(`<div class="field"><div data-slot="light"></div></div>`), worktreeFields(draft.worktree, worktreeOf(null)));
+      $('[data-slot=light]', p).replaceWith(toggle({ checked: draft.lightView, label: t('Afficher seulement les messages'), sub: t("Cache les étapes de Claude (outils, réflexion, git) : il reste vos demandes, ses réponses et ses questions. Chaque session peut afficher le reste."), onChange: v => { draft.lightView = v; } }));
+      return p;
+    },
+    prompts() {
+      const p = h('<div class="tab-pane"></div>');
+      p.append(promptsEditor(draft.prompts, { help: t('Tapez « / » dans une session pour les insérer. Ceux-ci valent pour toute l\'organisation ; chaque espace peut avoir les siens.') }));
+      return p;
+    },
+    mcp() {
+      const p = h('<div class="tab-pane"></div>');
+      p.append(mcpEditor(o, draft.mcpOff));
+      return p;
+    },
     auth() {
       const p = h(`<div class="tab-pane">
         <div class="field"><span class="field-label">${t('Mode de connexion')}</span><div data-slot="seg"></div></div>
@@ -3169,6 +3399,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
         <div class="field"><div data-slot="hue-toggle"></div><div data-slot="hue"></div></div>
         <div class="field"><span class="field-label">${t('Ambiance du fond')}</span><div data-slot="amb"></div></div>
         <div class="field"><span class="field-label">${t('Animations')}</span><div data-slot="motion"></div></div>
+        <div class="field"><span class="field-label">${t('Rendu')}</span><div data-slot="perf"></div><span class="help">${t("Léger retire les flous, le fond animé et les animations en boucle. Automatique le fait seulement sur une machine lente. S'applique à tout le deck.")}</span></div>
       </div>`);
       const preview = () => applyTheme(draft.theme);
       const grid = $('.theme-grid', p);
@@ -3196,6 +3427,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
       const ambSeg = choiceGrid({ value: resolveTheme(draft.theme).ambiance, label: t('Ambiance'), options: AMBIANCES, onChange: v => { draft.theme.ambiance = v; preview(); } });
       $('[data-slot=amb]', p).replaceWith(ambSeg);
       $('[data-slot=motion]', p).replaceWith(segmented({ value: draft.theme.motion || 'full', label: t('Animations'), options: [{ value: 'full', label: t('Complètes'), icon: 'sparkle' }, { value: 'calm', label: t('Calmes'), icon: 'feather' }], onChange: v => { draft.theme.motion = v; preview(); } }));
+      $('[data-slot=perf]', p).replaceWith(segmented({ value: perfMode(), label: t('Rendu'), options: [{ value: 'auto', label: t('Automatique'), icon: 'gauge' }, { value: 'lite', label: t('Léger'), icon: 'feather' }, { value: 'full', label: t('Complet'), icon: 'sparkle' }], onChange: v => { state.ui.perf = v; saveUi(); applyPerf(); } }));
       return p;
     },
     alerts() {
@@ -3268,7 +3500,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   show(tab);
 
   async function save(closeAfter = true) {
-    const patch = { name: draft.name.trim() || o.name, icon: draft.icon, root: draft.root, auth: draft.auth, configDir: draft.configDir.trim(), smartAgents: draft.smartAgents, claudeLang: draft.claudeLang, currency: draft.currency, context: draft.context, editor: draft.editor.kind === 'custom' ? { kind: 'custom', template: draft.editor.template.trim() } : { kind: draft.editor.kind }, browser: draft.browser.id || draft.browser.newWindow ? { ...draft.browser } : null, theme: draft.theme, sound: draft.sound, ...secrets };
+    const patch = { name: draft.name.trim() || o.name, icon: draft.icon, root: draft.root, auth: draft.auth, configDir: draft.configDir.trim(), smartAgents: draft.smartAgents, claudeLang: draft.claudeLang, currency: draft.currency, context: draft.context, editor: draft.editor.kind === 'custom' ? { kind: 'custom', template: draft.editor.template.trim() } : { kind: draft.editor.kind }, browser: draft.browser.id || draft.browser.newWindow ? { ...draft.browser } : null, theme: draft.theme, sound: draft.sound, lightView: draft.lightView, worktree: draft.worktree, prompts: draft.prompts, mcpOff: draft.mcpOff, ...secrets };
     const r = await api('PATCH', `/api/orgs/${o.id}`, patch);
     modelLists.delete(o.id);
     upsertOrg(r);
@@ -3315,6 +3547,7 @@ function palette() {
     ...folderItems(activeOrg()).map(i => ({ t: `${i.label} (${activeOrg().name})`, ic: `<i class="${i.icon}"></i>`, run: i.run })),
     { t: t('Statistiques et dépenses'), keys: 'alt+S', ic: ico('chart-line-up'), run: () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(); } },
     { t: t('Nouvelle organisation'), ic: ico('plus-circle'), run: createOrg },
+    { t: t('À vous de jouer'), keys: 'mod+I', ic: ico('bell-ringing'), run: () => openInbox($('#radar')) },
     { t: t('Aller à la prochaine session qui attend'), keys: 'mod+J', ic: ico('bell-ringing'), run: () => jumpTo('waiting') },
     { t: t('Réglages de « {name} »', { name: activeOrg().name }), ic: ico('gear-six'), run: () => settingsDialog() },
     { t: t('Changer le thème'), ic: ico('palette'), run: () => settingsDialog({ tab: 'theme' }) },
@@ -3362,7 +3595,9 @@ document.addEventListener('keydown', e => {
   const cmd = mod && !e.shiftKey && !e.altKey, alt = e.altKey && !e.metaKey && !e.ctrlKey;
   if (cmd && k === 'k') { e.preventDefault(); palette(); }
   else if (cmd && k === 'j') { e.preventDefault(); jumpTo([...state.sessions.values()].some(s => status(s) === 'waiting') ? 'waiting' : 'unread'); }
+  else if (cmd && k === 'i') { e.preventDefault(); openInbox($('#radar')); }
   else if (cmd && k === 'b') { e.preventDefault(); toggleRail(); }
+  else if (e.altKey && e.shiftKey && !mod && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest?.('input, textarea, [contenteditable=true]')) { const id = board().panes[orgUi().focus]; if (id) { e.preventDefault(); shiftPane(id, e.key === 'ArrowLeft' ? -1 : 1); } }
   else if (alt && e.code === 'KeyN') { e.preventDefault(); newSessionDialog(); }
   else if (alt && e.code === 'KeyS') { e.preventDefault(); closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(); }
   else if (termKey(e)) { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id) && !statsOpen() && !gitOpen() && !editorOpen() && !folderTerminalOpen()) { e.preventDefault(); toggleTerminal(id); } }
@@ -3404,6 +3639,7 @@ async function boot() {
   state.ui = { sound: true, notify: false, railHidden: false, ...u, orgs: u.orgs || {} };
   if (!org(state.ui.activeOrg)) state.ui.activeOrg = info.orgs[0].id;
   applyTheme(activeOrg().theme);
+  applyPerf();
   setTimeout(() => scramble(sub, activeOrg().name, 450), 450);
 
   $('#app').classList.toggle('rail-collapsed', !!state.ui.railHidden);
@@ -3436,8 +3672,9 @@ async function boot() {
   addEventListener('marcel:drag-leave', () => $$('.pane.drop-files').forEach(p => p.classList.remove('drop-files')));
   // Desktop app: it opens web links and the links of known code editors only.
   addEventListener('marcel:open-refused', e => toast(t("L'app de bureau n'ouvre pas les liens « {scheme} ».", { scheme: String(e.detail?.scheme || '').slice(0, 30) }), 'error'));
+  initWork({ h, esc, ico, uid, api, state, org, toast, popover, closePopover, confirmBox, segmented, toggle, miniTile, shortPath, procDur, openSession, askCard: ev => (ev.kind === 'question' ? questionCard : approvalCard)(null, ev, true) });
   initUpdate({ h, ico, dialog, toast, runningCount: () => [...state.sessions.values()].filter(s => s.status === 'running').length, procCount: () => procList().length });
-  initGit({ h, esc, ico, api, state, status, toast, popover, branchGuard, segmented, dropdown, visibleSessions: () => [...visibleIds()], beforeView: () => { if (statsOpen()) closeStats(); closeEditor(); closeFolderTerminal(); closePopover(); } });
+  initGit({ copyText, openEditor, newSession: cwd => { closeGitView(); newSessionDialog({ cwd }); }, h, esc, ico, api, state, status, toast, popover, branchGuard, segmented, dropdown, toggle, openMenu, confirmBox, dialog, openWeb, shortPath, saveUi, visibleSessions: () => [...visibleIds()], beforeView: () => { if (statsOpen()) closeStats(); closeEditor(); closeFolderTerminal(); closePopover(); } });
   initEditor({ h, esc, ico, api, state, toast, confirmBox, openGitView, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeFolderTerminal(); closePopover(); } });
   initStats({
     h, esc, ico, api, state, org, activeOrg, status, saveUi, toast, dialog, dropdown, segmented, md, shortPath, miniTile, onLimits,
@@ -3462,5 +3699,6 @@ async function boot() {
   setTimeout(() => $('#boot')?.remove(), 700);
   renderStage(true);
   connect();
+  setTimeout(measurePerf, 2500);   // the entrance is over
 }
 boot().catch(e => { $('#bootSub').textContent = t('Impossible de joindre le serveur : {message}', { message: e.message }); });

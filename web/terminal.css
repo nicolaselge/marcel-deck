@@ -102,8 +102,6 @@
 @media (prefers-reduced-motion: reduce) { .term-dock.in { animation: none; } .term-grip > i, .term-card { transition: none; } .term-load .ph { animation: none; } }
 html[data-motion=calm] .term-dock.in { animation: none; }
 
-/* Narrow pane: the terminal stays in the session menu. */
-@container pane (max-width: 400px) { .pane-head .term-btn { display: none; } }
 
 /* Terminal of an organization or a space: a window over the deck. The shell keeps running when it closes. */
 /* The view of the terminals of an organization or a space: the frame of the file editor, with one card for the shells. */

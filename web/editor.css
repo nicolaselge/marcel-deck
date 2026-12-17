@@ -1,10 +1,7 @@
-/* Marcel Deck — light editor: buttons in the pane header, tree of the session folder, Monaco. */
+/* Marcel Deck — light editor: its button in a pane, tree of the session folder, Monaco. */
 
-/* ---------- Buttons in the pane header ---------- */
-.pane-head .pane-ed { flex: none; }
-/* Narrow panes: the session menu still has both actions. */
-@container pane (max-width: 640px) { .pane-head .pane-ed.ext { display: none; } }
-@container pane (max-width: 480px) { .pane-head .pane-ed { display: none; } }
+/* ---------- Button in the action bar of a pane ---------- */
+.pane-acts .pane-ed { flex: none; }
 
 /* ---------- View ---------- */
 .app.editor-on .stage { visibility: hidden; }

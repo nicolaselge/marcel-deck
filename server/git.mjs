@@ -1,5 +1,5 @@
 // Marcel Deck — git view of a session's project.
-// Read-only, except `checkout` (switch or create a branch). Every call runs the user's own git in the session folder.
+// Read-only, except `checkout` (switch or create a branch): the other actions are in gitops.mjs. Every call runs the user's own git in the session folder.
 // `gitRepoOf` and `gitHeadOf` also serve the terminals (which working tree a running process is in).
 
 import { execFile } from 'node:child_process';
@@ -21,7 +21,7 @@ const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 const MAX_PATCH = 600 * 1024;
 
 /** Runs git in `cwd`. Resolves { code, out, err }; never rejects on a non-zero exit. */
-function git(cwd, args, { max = 8 * 1024 * 1024, timeout = 15000 } = {}) {
+export function git(cwd, args, { max = 8 * 1024 * 1024, timeout = 15000 } = {}) {
   return new Promise(resolve => {
     // safe.directory: a repo (on a shared or external disk) can belong to another user. No pager, no prompts, no optional locks.
     execFile('git', ['-c', 'safe.directory=*', '-c', 'core.quotepath=off', '--no-pager', '--no-optional-locks', ...args],
@@ -29,10 +29,10 @@ function git(cwd, args, { max = 8 * 1024 * 1024, timeout = 15000 } = {}) {
       (error, stdout, stderr) => resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, out: stdout || '', err: (stderr || '').trim(), overflow: error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' }));
   });
 }
-const line = async (cwd, args) => { const r = await git(cwd, args); return r.code ? '' : r.out.trim(); };
+export const line = async (cwd, args) => { const r = await git(cwd, args); return r.code ? '' : r.out.trim(); };
 
 /** A ref from the client: a branch, tag or sha. Never an option. */
-async function resolveRef(cwd, ref) {
+export async function resolveRef(cwd, ref) {
   if (typeof ref !== 'string' || !ref || ref.startsWith('-') || /[\s~^:?*\[\\]|\.\./.test(ref)) return '';
   return line(cwd, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`]);
 }
@@ -99,6 +99,7 @@ export async function gitInfo(cwd) {
   if (await has('rebase-merge') || await has('rebase-apply')) info.state = 'rebase';
   else if (await has('MERGE_HEAD')) info.state = 'merge';
   else if (await has('CHERRY_PICK_HEAD')) info.state = 'cherry-pick';
+  else if (await has('REVERT_HEAD')) info.state = 'revert';
   else if (await has('BISECT_LOG')) info.state = 'bisect';
   return info;
 }
@@ -246,7 +247,8 @@ export async function gitDiff(cwd, opts = {}) {
     const lg = await git(root, ['log', '--format=%H%x1f%h%x1f%s%x1f%an%x1f%aI', '-n', '200', `${rg.from}..HEAD`]);
     commits = lg.out.split('\n').filter(Boolean).map(l => { const [sha, short, subject, author, date] = l.split('\x1f'); return { sha, short, subject, author, date }; });
   }
-  return { info: gitBrief(info), root, scope: opts.scope || 'work', from: rg.from === EMPTY_TREE ? '' : rg.from.slice(0, 7), to: rg.to ? rg.to.slice(0, 7) : '', base: rg.baseName || '', noBase: !!rg.noBase,
+  const message = opts.scope === 'commit' && rg.to ? (await git(root, ['show', '-s', '--format=%B', rg.to])).out.trim().slice(0, 20000) : undefined;
+  return { message, info: gitBrief(info), root, scope: opts.scope || 'work', from: rg.from === EMPTY_TREE ? '' : rg.from.slice(0, 7), to: rg.to ? rg.to.slice(0, 7) : '', base: rg.baseName || '', noBase: !!rg.noBase,
     files: list, add: list.reduce((n, f) => n + f.add, 0), del: list.reduce((n, f) => n + f.del, 0), commits };
 }
 
