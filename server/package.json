@@ -1,7 +1,7 @@
 {
   "name": "marcel-deck",
   "license": "AGPL-3.0-only",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Interface multi-sessions pour Claude Code",
   "main": "server.mjs",
   "scripts": {
