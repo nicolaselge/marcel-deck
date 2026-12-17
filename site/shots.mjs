@@ -98,6 +98,27 @@ const api = project('api-service', {
   'src/db.js': 'export const db = { orders: null };\n',
   'src/orders.js': ORDERS_V1, 'src/routes.js': ROUTES_V1,
 });
+// Some history before the session, so that the graph has lanes and merges to show.
+const step = (file, text, subject) => { put(api, file, text); git(api, 'add', '-A'); git(api, 'commit', '-q', '-m', subject); };
+const merge = name => git(api, 'merge', '-q', '--no-ff', '-m', `Merge branch '${name}'`, name);
+git(api, 'checkout', '-q', '-b', 'feature/search');
+step('src/search.js', 'export const search = () => [];\n', 'feat: search orders by customer name');
+git(api, 'checkout', '-q', 'main');
+step('src/health.js', 'export const health = () => "ok";\n', 'feat: add a health route');
+git(api, 'checkout', '-q', 'feature/search');
+step('test/search.test.js', '// search\n', 'test: cover the search');
+git(api, 'checkout', '-q', 'main');
+merge('feature/search');
+git(api, 'tag', 'v2.3');
+git(api, 'checkout', '-q', '-b', 'fix/timeouts');
+step('src/retry.js', 'export const retry = fn => fn();\n', 'fix: retry a query that times out');
+git(api, 'checkout', '-q', 'main');
+step('docs/api.md', '# API\n', 'docs: list the routes');
+merge('fix/timeouts');
+git(api, 'checkout', '-q', '-b', 'feature/webhooks');
+step('src/webhooks.js', 'export const send = () => {};\n', 'feat: send a webhook when an order ships');
+git(api, 'checkout', '-q', 'main');
+step('src/cache.js', 'export const cache = new Map();\n', 'perf: cache the customer lookups');
 const apiStart = git(api, 'rev-parse', 'HEAD');
 git(api, 'checkout', '-q', '-b', 'feature/pagination');
 put(api, 'src/orders.js', ORDERS_V2);
@@ -273,12 +294,12 @@ const LIMITS = { available: true, kind: 'account', plan: 'max', extra: null, at:
 ] };
 const inject = lang => `(() => {
   try { localStorage.clear(); localStorage.setItem('deck.lang', ${JSON.stringify(lang)}); } catch (e) {}
-  // The look of the macOS app: the interface thinks the app holds the built-in browser, so its buttons show.
-  // No page opens: without the app's side (__MARCEL_BROWSER__) the browser view does nothing.
-  window.__MARCEL_DESKTOP__ = { version: '', os: 'macos', schemes: [], browser: true, ready: Promise.resolve() };
+  // The look of the macOS app, with the language of the picture.
+  window.__MARCEL_DESKTOP__ = { version: '', os: 'macos', schemes: [], lang: ${JSON.stringify(lang)}, setLang() {}, ready: Promise.resolve() };
   const LIVE = ${JSON.stringify(LIVE)}, LIMITS = ${JSON.stringify(LIMITS)};
   const fixSessions = list => list.map(s => LIVE[s.id] ? { ...s, ...LIVE[s.id] } : s);
-  const fixMsg = raw => { try { const m = JSON.parse(raw); if (m.type === 'sessions') { m.sessions = fixSessions(m.sessions); return JSON.stringify(m); } } catch (e) {} return raw; };
+  const limitsOf = id => { const k = { perso: 0.25, client: 0.55 }[id] || 1; return { ...LIMITS, plan: k === 1 ? 'max' : 'pro', limits: LIMITS.limits.filter(l => k === 1 || !l.model).map(l => ({ ...l, pct: Math.round(l.pct * k) })) }; };
+  const fixMsg = raw => { try { const m = JSON.parse(raw); if (m.type === 'sessions') { m.sessions = fixSessions(m.sessions); return JSON.stringify(m); } if (m.type === 'limits') return JSON.stringify({ ...m, limits: limitsOf(m.orgId) }); } catch (e) {} return raw; };
   const Real = window.WebSocket;
   window.WebSocket = new Proxy(Real, { construct(T, args) {
     const ws = new T(...args), add = ws.addEventListener.bind(ws);
@@ -292,7 +313,7 @@ const inject = lang => `(() => {
     const u = String(url), get = !o.method || o.method === 'GET';
     if (!get && u.startsWith('/api/ui')) return json({ ok: true });
     const lim = get && u.match(/^\\/api\\/orgs\\/([^/]+)\\/limits/);
-    if (lim) { const k = { perso: 0.25, client: 0.55 }[lim[1]] || 1; return json({ ...LIMITS, plan: k === 1 ? 'max' : 'pro', limits: LIMITS.limits.filter(l => k === 1 || !l.model).map(l => ({ ...l, pct: Math.round(l.pct * k) })) }); }
+    if (lim) return json(limitsOf(lim[1]));
     const r = await real(url, o);
     if (get && u === '/api/sessions') return json(fixSessions(await r.json()));
     return r;
@@ -332,7 +353,7 @@ const click = (sel, ms = 900) => `{ const el = document.querySelector(${JSON.str
 const SHOTS = {
   main: '',
   theme: click('#openSettings') + click('.settings-nav button[data-t=theme]'),
-  git: click('.pane .git-chip') + click('.git-pop [data-a=diff]', 1800),
+  git: click('.pane .git-chip') + click('.git-pop [data-a=graph]', 2200) + click('#gitView .gr:not(.wip)', 1500),
   stats: click('#openStats', 1800),
 };
 

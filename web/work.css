@@ -12,7 +12,7 @@
 .pane-acts .ibtn.sm { color: var(--muted); }
 .pane-acts .ibtn.sm:hover { color: var(--text); }
 @container pane (max-width: 640px) { .composer-meta > .dd.compact .dd-v > span { display: none; } }
-@container pane (max-width: 560px) { .composer-meta .agent-pill .lv { display: none; } }
+@container pane (max-width: 620px) { .composer-meta .agent-pill .lv { display: none; } }
 @container pane (max-width: 480px) { .composer-meta { gap: 3px; } .composer-meta .usage { padding: 0 6px; gap: 6px; } .composer-meta .agent-pill { padding-inline: 5px; } .composer-meta > .dd.compact { padding: 0 6px; } .composer-meta .usage .tk { display: none; } }
 @media (pointer: coarse) {
   .composer-meta { flex-wrap: wrap; row-gap: 8px; gap: 8px; }

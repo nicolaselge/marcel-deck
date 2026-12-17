@@ -2,7 +2,13 @@
   "site": {
     "tagline": "Una sala de control para Claude Code",
     "description": "Marcel Deck es una aplicación local y de código abierto. Muestra varias sesiones de Claude Code una junto a otra, por proyecto y por organización.",
-    "nav": { "home": "Presentación", "install": "Instalación", "config": "Configuración", "usage": "Uso", "github": "Código fuente" },
+    "nav": {
+      "home": "Presentación",
+      "install": "Instalación",
+      "config": "Configuración",
+      "usage": "Uso",
+      "github": "Código fuente"
+    },
     "menu": "Menú",
     "language": "Idioma",
     "skip": "Ir al contenido",
@@ -10,20 +16,39 @@
     "copied": "Copiado",
     "onThisPage": "En esta página",
     "next": "Página siguiente",
-    "keyboard": { "label": "Teclado mostrado", "mac": "Mac", "pc": "Windows y Linux" },
+    "keyboard": {
+      "label": "Teclado mostrado",
+      "mac": "Mac",
+      "pc": "Windows y Linux"
+    },
     "footer": {
       "license": "Software libre, con licencia AGPL-3.0.",
       "independent": "Marcel Deck es un proyecto independiente. No está afiliado a Anthropic. “Claude” y “Claude Code” son marcas de Anthropic.",
       "local": "Este sitio no usa cookies ni mide la audiencia."
     },
-    "keys": { "ctrl": "Ctrl", "alt": "Alt", "shift": "Mayús", "enter": "Intro", "esc": "Esc" },
+    "keys": {
+      "ctrl": "Ctrl",
+      "alt": "Alt",
+      "shift": "Mayús",
+      "enter": "Intro",
+      "esc": "Esc"
+    },
     "download": {
-      "mac": "macOS", "win": "Windows", "linux": "Linux",
+      "mac": "macOS",
+      "win": "Windows",
+      "linux": "Linux",
       "macNeed": "macOS 13 o posterior.",
       "winNeed": "Windows 10 u 11, 64 bits.",
-      "linuxNeed": "Una distribución de 64 bits de la generación de Ubuntu 24.04 o posterior (GTK 4.14, glibc 2.39): por ejemplo, Ubuntu 24.04, Debian 13 o Fedora 40.",
-      "macArm": "Mac con Apple Silicon", "macIntel": "Mac con Intel", "winExe": "Instalador para Windows", "deb": "Paquete .deb", "rpm": "Paquete .rpm",
-      "yours": "Tu sistema", "version": "Versión {v}", "all": "Todas las versiones", "mb": "MB"
+      "linuxNeed": "Una distribución de 64 bits de la generación de Ubuntu 22.04 o posterior (WebKitGTK 4.1, glibc 2.35): por ejemplo, Ubuntu 22.04, Debian 12 o Fedora 40.",
+      "macArm": "Mac con Apple Silicon",
+      "macIntel": "Mac con Intel",
+      "winExe": "Instalador para Windows",
+      "deb": "Paquete .deb",
+      "rpm": "Paquete .rpm",
+      "yours": "Tu sistema",
+      "version": "Versión {v}",
+      "all": "Todas las versiones",
+      "mb": "MB"
     }
   },
   "home": {
@@ -38,9 +63,21 @@
     "states": {
       "title": "El contorno de cada panel indica el estado de la sesión",
       "items": [
-        { "state": "run", "name": "Claude está trabajando", "text": "Un flujo cian gira alrededor del panel. Puedes dedicarte a otra cosa." },
-        { "state": "wait", "name": "Claude te espera", "text": "El contorno late en ámbar. Claude te hace una pregunta o te pide permiso, con botones." },
-        { "state": "done", "name": "Claude ha terminado", "text": "Una onda verde recorre el panel. La sesión sigue marcada como “sin leer” hasta que la abras." }
+        {
+          "state": "run",
+          "name": "Claude está trabajando",
+          "text": "Un flujo cian gira alrededor del panel. Puedes dedicarte a otra cosa."
+        },
+        {
+          "state": "wait",
+          "name": "Claude te espera",
+          "text": "El contorno late en ámbar. Claude te hace una pregunta o te pide permiso, con botones."
+        },
+        {
+          "state": "done",
+          "name": "Claude ha terminado",
+          "text": "Una onda verde recorre el panel. La sesión sigue marcada como “sin leer” hasta que la abras."
+        }
       ],
       "jump": "[[mod+J]] te lleva a la siguiente sesión en espera, incluso en otra organización."
     },
@@ -54,34 +91,64 @@
         "id": "engine",
         "title": "Tu Claude Code, sin perder nada",
         "text": "Marcel Deck usa el motor oficial de Claude Code (Claude Agent SDK). Tus skills, plugins, hooks, servidores MCP y archivos `CLAUDE.md` siguen activos. También puedes reanudar una sesión empezada en el terminal o en la aplicación de Claude.",
-        "points": ["Modos de permisos, modelo y esfuerzo por sesión", "Comandos y skills con la tecla `/`", "Seguimiento en directo de los subagentes en cada panel"]
+        "points": [
+          "Modos de permisos, modelo y esfuerzo por sesión",
+          "Comandos y skills con la tecla `/`",
+          "Seguimiento en directo de los subagentes en cada panel"
+        ]
       },
       {
         "id": "orgs",
         "title": "Una organización por ámbito de trabajo",
         "text": "Separa el trabajo profesional, los proyectos personales y los encargos de clientes. Cada organización tiene su carpeta de proyectos, su conexión, su tema y sus sesiones.",
-        "points": ["Cuenta de Claude, token de otra cuenta o clave de API", "12 temas y un color de énfasis personalizado", "Un sonido de alerta distinto por organización"],
+        "points": [
+          "Cuenta de Claude, token de otra cuenta o clave de API",
+          "12 temas y un color de énfasis personalizado",
+          "Un sonido de alerta distinto por organización"
+        ],
         "shotAlt": "Los ajustes de una organización, pestaña Tema, con doce temas y diez fondos."
       },
       {
+        "id": "parallel",
+        "title": "No pierdas el hilo de varias sesiones",
+        "text": "Una sola lista reúne todo lo que espera tu respuesta, en todas las sesiones. Respondes desde ella, sin cambiar de panel. Una sesión también puede trabajar en su propio worktree, sin molestar a las demás.",
+        "points": [
+          "Tareas en segundo plano a la vista, con un botón para detenerlas",
+          "Vuelta atrás en los archivos que Claude cambió",
+          "Tus prompts guardados, en el menú `/`"
+        ]
+      },
+      {
         "id": "git",
-        "title": "Sigue lo que Claude hace en git",
-        "text": "Cada panel muestra la rama y el número de archivos modificados. Durante un turno, cada cambio de rama y cada commit aparece en la conversación. Una vista completa muestra las diferencias, archivo por archivo.",
-        "points": ["Trabajo pendiente, aportación de la rama o resumen de la sesión", "Cambio y creación de ramas desde el panel", "Solo lectura: el deck no hace commit ni push"],
-        "shotAlt": "La vista de cambios de git: la lista de archivos a la izquierda y las diferencias a la derecha."
+        "title": "Mira tus ramas y actúa sobre ellas",
+        "text": "El gráfico del repositorio muestra las ramas, las fusiones, las etiquetas y los worktrees, y se actualiza en directo. Durante un turno, cada commit y cada cambio de rama aparece también en la conversación.",
+        "points": [
+          "Commit, push, pull, stash y pull request",
+          "Arrastra una rama sobre otra para fusionar o hacer rebase",
+          "Diferencias por commit, por rama o por sesión"
+        ],
+        "shotAlt": "El gráfico git de un repositorio: las ramas a la izquierda, los commits en el centro y el detalle de un commit a la derecha."
       },
       {
         "id": "stats",
         "title": "Mantén el control de los gastos",
         "text": "El deck mide el coste de cada sesión y de cada turno, como equivalente del precio de la API. Unos anillos en la barra superior muestran los límites de tu plan de Claude, siempre al día. Puedes fijar un presupuesto para cada organización.",
-        "points": ["Coste por modelo, por día y por hora", "Límites de 5 horas, semanales y por modelo, en directo en la barra superior", "Consejos cuando una sesión gasta demasiado rápido"],
+        "points": [
+          "Coste por modelo, por día y por hora",
+          "Límites de 5 horas, semanales y por modelo, en directo en la barra superior",
+          "Consejos cuando una sesión gasta demasiado rápido"
+        ],
         "shotAlt": "La página de estadísticas: gastos por día, límites del plan y sesiones más caras."
       },
       {
         "id": "screens",
         "title": "Del teléfono a la pantalla 32:9",
         "text": "La cuadrícula va de 1 a 16 paneles. Las cuadrículas anchas sirven para pantallas 21:9 y 32:9. En un teléfono, el deck muestra un panel a la vez y la lista se abre en un panel lateral.",
-        "points": ["Interfaz en 10 idiomas", "Idioma de Claude configurable por separado", "Atajos mostrados con las teclas de tu teclado"]
+        "points": [
+          "Interfaz en 10 idiomas",
+          "Idioma de Claude configurable por separado",
+          "Atajos mostrados con las teclas de tu teclado"
+        ]
       }
     ],
     "download": {
@@ -92,9 +159,18 @@
     "open": {
       "title": "Libre, local y sin rastreo",
       "items": [
-        { "name": "Código abierto", "text": "El código tiene licencia AGPL-3.0. Léelo, modifícalo, propón cambios." },
-        { "name": "Local", "text": "El deck funciona en tu equipo. Tus proyectos y tus tokens se quedan en él." },
-        { "name": "Sin telemetría", "text": "El deck no envía ningún dato de uso. Solo Claude Code se comunica con Anthropic, como siempre." }
+        {
+          "name": "Código abierto",
+          "text": "El código tiene licencia AGPL-3.0. Léelo, modifícalo, propón cambios."
+        },
+        {
+          "name": "Local",
+          "text": "El deck funciona en tu equipo. Tus proyectos y tus tokens se quedan en él."
+        },
+        {
+          "name": "Sin telemetría",
+          "text": "El deck no envía ningún dato de uso. Solo Claude Code se comunica con Anthropic, como siempre."
+        }
       ]
     }
   },
@@ -106,71 +182,129 @@
         "id": "desktop",
         "title": "Instalar la app de escritorio",
         "blocks": [
-          { "p": "La app de escritorio está disponible para macOS, Windows y Linux. Incluye el deck, Node.js y Claude Code: no instalas nada más para empezar. Muestra la interfaz con el motor web del sistema." },
-          { "h": "1. Descarga el instalador" },
-          { "downloads": true },
-          { "note": "La app para macOS está firmada y certificada por Apple. El instalador de Windows todavía no está firmado: SmartScreen muestra una advertencia en el primer inicio. Los pasos siguientes explican cómo aceptarla." },
-          { "h": "2. Instala la app" },
-          { "p": "**macOS**" },
-          { "ol": [
-            "Abre el archivo `.dmg`.",
-            "Arrastra Marcel Deck a la carpeta Aplicaciones.",
-            "Abre Marcel Deck."
-          ] },
-          { "p": "**Windows**" },
-          { "ol": [
-            "Abre el archivo `.exe`.",
-            "Si SmartScreen muestra una pantalla azul, haz clic en “Más información” y luego en “Ejecutar de todas formas”.",
-            "Windows pregunta si la app puede hacer cambios en el dispositivo: haz clic en “Sí”. El instalador necesita derechos de administrador para instalar Marcel Deck para todos los usuarios.",
-            "Sigue el instalador y luego abre Marcel Deck desde el menú Inicio."
-          ] },
-          { "p": "**Linux**" },
-          { "p": "Con el paquete `.deb` (Debian, Ubuntu):" },
-          { "code": "sudo apt install ./Marcel.Deck_*.deb" },
-          { "p": "Con el paquete `.rpm` (Fedora, RHEL):" },
-          { "code": "sudo dnf install ./Marcel.Deck-*.rpm" },
-          { "h": "3. Conecta tu cuenta de Claude" },
-          { "p": "El deck necesita una suscripción de Claude o una clave de API de Anthropic." },
-          { "ul": [
-            "**Claude Code ya tiene la sesión iniciada en este equipo**: no tienes que hacer nada. El deck usa esa conexión.",
-            "**Tienes una suscripción de Claude**: crea una sesión, abre su terminal con [[alt+T]], escribe `claude` y luego `/login`. Sigue los pasos en el navegador.",
-            "**Tienes una clave de API**: abre los ajustes, elige la organización y pega la clave en “Conexión”."
-          ] },
-          { "h": "4. Inicia tu primera sesión" },
-          { "ol": [
-            "Haz clic en “Nueva”.",
-            "Elige una carpeta de proyecto. De forma predeterminada, el deck busca tus proyectos en `~/Documents`.",
-            "Escribe tu petición a Claude y confirma con la tecla Intro."
-          ] },
-          { "p": "Para usar otra carpeta de proyectos, abre los ajustes de la organización. La página Configuración describe cada ajuste." },
-          { "h": "Conviene saber" },
-          { "ul": [
-            "**Cerrar la ventana**: la app sigue activa detrás de su icono, en la barra de menús o en el área de notificación. Las sesiones continúan.",
-            "**Salir**: la app detiene el servidor y todas las sesiones.",
-            "**Datos**: la app usa la carpeta `~/.marcel-deck`.",
-            "**Registro**: `~/.marcel-deck/logs/desktop.log`.",
-            "**Git**: instala git para ver las ramas y los cambios de tus proyectos.",
-            "**Chrome**: con la extensión Claude in Chrome, Claude puede usar tu navegador desde una sesión."
-          ] },
-          { "h": "Compilar la app a partir del código" },
-          { "p": "Necesitas Node.js 22 o posterior, Rust 1.95 o posterior y las dependencias de sistema de Tauri. Después, los instaladores están en `desktop/src-tauri/target/release/bundle/`." },
-          { "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build" }
+          {
+            "p": "La app de escritorio está disponible para macOS, Windows y Linux. Incluye el deck, Node.js y Claude Code: no instalas nada más para empezar. Muestra la interfaz con el motor web del sistema."
+          },
+          {
+            "h": "1. Descarga el instalador"
+          },
+          {
+            "downloads": true
+          },
+          {
+            "note": "La app para macOS está firmada y certificada por Apple. El instalador de Windows todavía no está firmado: SmartScreen muestra una advertencia en el primer inicio. Los pasos siguientes explican cómo aceptarla."
+          },
+          {
+            "h": "2. Instala la app"
+          },
+          {
+            "p": "**macOS**"
+          },
+          {
+            "ol": [
+              "Abre el archivo `.dmg`.",
+              "Arrastra Marcel Deck a la carpeta Aplicaciones.",
+              "Abre Marcel Deck."
+            ]
+          },
+          {
+            "p": "**Windows**"
+          },
+          {
+            "ol": [
+              "Abre el archivo `.exe`.",
+              "Si SmartScreen muestra una pantalla azul, haz clic en “Más información” y luego en “Ejecutar de todas formas”.",
+              "Windows pregunta si la app puede hacer cambios en el dispositivo: haz clic en “Sí”. El instalador necesita derechos de administrador para instalar Marcel Deck para todos los usuarios.",
+              "Sigue el instalador y luego abre Marcel Deck desde el menú Inicio."
+            ]
+          },
+          {
+            "p": "**Linux**"
+          },
+          {
+            "p": "Con el paquete `.deb` (Debian, Ubuntu):"
+          },
+          {
+            "code": "sudo apt install ./Marcel.Deck_*.deb"
+          },
+          {
+            "p": "Con el paquete `.rpm` (Fedora, RHEL):"
+          },
+          {
+            "code": "sudo dnf install ./Marcel.Deck-*.rpm"
+          },
+          {
+            "h": "3. Conecta tu cuenta de Claude"
+          },
+          {
+            "p": "El deck necesita una suscripción de Claude o una clave de API de Anthropic."
+          },
+          {
+            "ul": [
+              "**Claude Code ya tiene la sesión iniciada en este equipo**: no tienes que hacer nada. El deck usa esa conexión.",
+              "**Tienes una suscripción de Claude**: crea una sesión, abre su terminal con [[alt+T]], escribe `claude` y luego `/login`. Sigue los pasos en el navegador.",
+              "**Tienes una clave de API**: abre los ajustes, elige la organización y pega la clave en “Conexión”."
+            ]
+          },
+          {
+            "h": "4. Inicia tu primera sesión"
+          },
+          {
+            "ol": [
+              "Haz clic en “Nueva”.",
+              "Elige una carpeta de proyecto. De forma predeterminada, el deck busca tus proyectos en `~/Documents`.",
+              "Escribe tu petición a Claude y confirma con la tecla Intro."
+            ]
+          },
+          {
+            "p": "Para usar otra carpeta de proyectos, abre los ajustes de la organización. La página Configuración describe cada ajuste."
+          },
+          {
+            "h": "Conviene saber"
+          },
+          {
+            "ul": [
+              "**Cerrar la ventana**: la app sigue activa detrás de su icono, en la barra de menús o en el área de notificación. Las sesiones continúan.",
+              "**Salir**: la app detiene el servidor y todas las sesiones.",
+              "**Datos**: la app usa la carpeta `~/.marcel-deck`.",
+              "**Registro**: `~/.marcel-deck/logs/desktop.log`.",
+              "**Git**: instala git para ver las ramas y los cambios de tus proyectos.",
+              "**Chrome**: con la extensión Claude in Chrome, Claude puede usar tu navegador desde una sesión."
+            ]
+          },
+          {
+            "h": "Compilar la app a partir del código"
+          },
+          {
+            "p": "Necesitas Node.js 22 o posterior, Rust 1.95 o posterior y las dependencias de sistema de Tauri. Después, los instaladores están en `desktop/src-tauri/target/release/bundle/`."
+          },
+          {
+            "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build"
+          }
         ]
       },
       {
         "id": "update",
         "title": "Actualizar",
         "blocks": [
-          { "p": "Descarga el nuevo instalador en esta página e instálalo sobre la versión anterior." },
-          { "p": "Tus organizaciones, sesiones y ajustes se conservan." }
+          {
+            "p": "Descarga el nuevo instalador en esta página e instálalo sobre la versión anterior."
+          },
+          {
+            "p": "Tus organizaciones, sesiones y ajustes se conservan."
+          }
         ]
       },
       {
         "id": "remove",
         "title": "Desinstalar",
         "blocks": [
-          { "p": "Sal de la app y elimínala como cualquier otra aplicación. Elimina también la carpeta de datos `~/.marcel-deck` si no quieres conservar nada." },
-          { "note": "El deck nunca elimina tus proyectos ni tu carpeta `~/.claude`." }
+          {
+            "p": "Sal de la app y elimínala como cualquier otra aplicación. Elimina también la carpeta de datos `~/.marcel-deck` si no quieres conservar nada."
+          },
+          {
+            "note": "El deck nunca elimina tus proyectos ni tu carpeta `~/.claude`."
+          }
         ]
       }
     ]
@@ -183,72 +317,128 @@
         "id": "orgs",
         "title": "Organizaciones",
         "blocks": [
-          { "p": "Una organización separa un ámbito de trabajo: profesional, personal, un cliente. Haz clic en el nombre de la organización, arriba a la izquierda, para cambiar de organización o crear una." },
-          { "p": "Cada organización tiene:" },
-          { "ul": ["su carpeta de proyectos;", "su conexión con Claude;", "su tema y su sonido de alerta;", "su moneda, para los costes;", "sus espacios, sus cuadrículas y sus sesiones."] },
-          { "p": "Para abrir los ajustes de una organización, haz clic en la rueda dentada, arriba a la derecha." },
-          { "note": "Para una separación completa, asigna a la organización su propia carpeta de configuración de Claude, en la pestaña General. Tendrá así sus propias skills, plugins, ajustes e historial." },
-          { "p": "El ajuste “Editor de código” elige la aplicación que abren los botones “Abrir en el editor de código”: VS Code, Cursor u otro editor. Para otro editor, escribe su enlace, por ejemplo `zed://file/{path}:{line}`." },
-          { "p": "La pestaña Contexto contiene un texto que Claude recibe en cada sesión de la organización. Un espacio y una sesión pueden añadir su propio contexto. También pueden usar su propia carpeta, dentro de la carpeta de su elemento superior." }
+          {
+            "p": "Una organización separa un ámbito de trabajo: profesional, personal, un cliente. Haz clic en el nombre de la organización, arriba a la izquierda, para cambiar de organización o crear una."
+          },
+          {
+            "p": "Cada organización tiene:"
+          },
+          {
+            "ul": [
+              "su carpeta de proyectos;",
+              "su conexión con Claude;",
+              "su tema y su sonido de alerta;",
+              "su moneda, para los costes;",
+              "sus espacios, sus cuadrículas y sus sesiones."
+            ]
+          },
+          {
+            "p": "Para abrir los ajustes de una organización, haz clic en la rueda dentada, arriba a la derecha."
+          },
+          {
+            "note": "Para una separación completa, asigna a la organización su propia carpeta de configuración de Claude, en la pestaña General. Tendrá así sus propias skills, plugins, ajustes e historial."
+          },
+          {
+            "p": "El ajuste “Editor de código” elige la aplicación que abren los botones “Abrir en el editor de código”: VS Code, Cursor u otro editor. Para otro editor, escribe su enlace, por ejemplo `zed://file/{path}:{line}`."
+          },
+          {
+            "p": "La pestaña Contexto contiene un texto que Claude recibe en cada sesión de la organización. Un espacio y una sesión pueden añadir su propio contexto. También pueden usar su propia carpeta, dentro de la carpeta de su elemento superior."
+          },
+          {
+            "p": "Tres pestañas ajustan el trabajo de las sesiones. “Sesiones” contiene los worktrees y la vista de las conversaciones. “Prompts” guarda los textos que insertas con `/`. “Servidores MCP” desactiva los que la organización no necesita."
+          }
         ]
       },
       {
         "id": "auth",
         "title": "Conexión con Claude",
         "blocks": [
-          { "p": "Abre los ajustes de la organización y luego la pestaña Conexión. Hay dos opciones." },
-          { "h": "Cuenta de Claude (suscripción Pro, Max o Ultra)" },
-          { "p": "Sin token, el deck usa la conexión de Claude Code de este equipo. Para otra cuenta de Claude, pega un token creado con `claude setup-token` desde esa cuenta." },
-          { "h": "Clave de API" },
-          { "p": "Pega una clave de `console.anthropic.com`. Cada respuesta se factura y cada panel muestra el coste." },
-          { "p": "Haz clic en “Probar la conexión” para comprobarlo." }
+          {
+            "p": "Abre los ajustes de la organización y luego la pestaña Conexión. Hay dos opciones."
+          },
+          {
+            "h": "Cuenta de Claude (suscripción Pro, Max o Ultra)"
+          },
+          {
+            "p": "Sin token, el deck usa la conexión de Claude Code de este equipo. Para otra cuenta de Claude, pega un token creado con `claude setup-token` desde esa cuenta."
+          },
+          {
+            "h": "Clave de API"
+          },
+          {
+            "p": "Pega una clave de `console.anthropic.com`. Cada respuesta se factura y cada panel muestra el coste."
+          },
+          {
+            "p": "Haz clic en “Probar la conexión” para comprobarlo."
+          }
         ]
       },
       {
         "id": "lang",
         "title": "Idiomas",
         "blocks": [
-          { "p": "Hay dos ajustes separados en la pestaña General." },
-          { "ul": [
-            "**Idioma de la interfaz**: francés, inglés, español, alemán, italiano, portugués, neerlandés, japonés, chino o coreano. Este ajuste se aplica a todo el deck.",
-            "**Idioma de Claude**: el idioma de las respuestas de Claude en esta organización. “Automático” hace que Claude siga tu idioma."
-          ] },
-          { "p": "La primera vez que se inicia, el deck usa el idioma de tu navegador." }
+          {
+            "p": "Hay dos ajustes separados en la pestaña General."
+          },
+          {
+            "ul": [
+              "**Idioma de la interfaz**: francés, inglés, español, alemán, italiano, portugués, neerlandés, japonés, chino o coreano. Este ajuste se aplica a todo el deck.",
+              "**Idioma de Claude**: el idioma de las respuestas de Claude en esta organización. “Automático” hace que Claude siga tu idioma."
+            ]
+          },
+          {
+            "p": "La primera vez que se inicia, el deck usa el idioma de tu navegador."
+          }
         ]
       },
       {
         "id": "theme",
         "title": "Tema y alertas",
         "blocks": [
-          { "p": "En la pestaña Tema, el deck aplica cada elección al instante. “Cancelar” vuelve al tema anterior." },
-          { "ul": [
-            "12 temas: 8 oscuros (Nebulosa, Aurora, Synthwave, Magma, Grafito, Abismo, Bosque, Medianoche) y 4 claros (Porcelana, Arena, Menta, Lavanda).",
-            "Un color de énfasis libre.",
-            "10 fondos: estrellas, constelaciones, auroras, luciérnagas, lluvia, olas, cuadrícula, puntos, relieve o liso. Relieve dibuja curvas de nivel que se mueven despacio, con un brillo que se desplaza.",
-            "Animaciones completas o suaves. El deck también respeta el ajuste “Reducir movimiento” del sistema."
-          ] },
-          { "p": "En la pestaña Alertas, elige el sonido de la organización y las notificaciones del sistema. El deck te avisa cuando una sesión espera, termina o falla." }
+          {
+            "p": "En la pestaña Tema, el deck aplica cada elección al instante. “Cancelar” vuelve al tema anterior."
+          },
+          {
+            "ul": [
+              "12 temas: 8 oscuros (Nebulosa, Aurora, Synthwave, Magma, Grafito, Abismo, Bosque, Medianoche) y 4 claros (Porcelana, Arena, Menta, Lavanda).",
+              "Un color de énfasis libre.",
+              "10 fondos: estrellas, constelaciones, auroras, luciérnagas, lluvia, olas, cuadrícula, puntos, relieve o liso. Relieve dibuja curvas de nivel que se mueven despacio, con un brillo que se desplaza.",
+              "Animaciones completas o suaves. El deck también respeta el ajuste “Reducir movimiento” del sistema.",
+              "Renderizado automático, ligero o completo. En automático, el deck pasa al renderizado ligero en un equipo lento."
+            ]
+          },
+          {
+            "p": "En la pestaña Alertas, elige el sonido de la organización y las notificaciones del sistema. El deck te avisa cuando una sesión espera, termina o falla."
+          }
         ]
       },
       {
         "id": "budget",
         "title": "Presupuesto y agentes optimizados",
         "blocks": [
-          { "p": "Los costes se muestran en la moneda de la organización: elígela en los ajustes de la organización, pestaña General. En la página de estadísticas, fija un presupuesto por organización. El deck te avisa cuando el gasto se acerca al presupuesto." },
-          { "p": "El ajuste “Agentes optimizados”, en la pestaña General, pide a Claude que asigne cada subtarea al modelo más económico que sea suficiente. Gastas menos en las sesiones largas." }
+          {
+            "p": "Los costes se muestran en la moneda de la organización: elígela en los ajustes de la organización, pestaña General. En la página de estadísticas, fija un presupuesto por organización. El deck te avisa cuando el gasto se acerca al presupuesto."
+          },
+          {
+            "p": "El ajuste “Agentes optimizados”, en la pestaña General, pide a Claude que asigne cada subtarea al modelo más económico que sea suficiente. Gastas menos en las sesiones largas."
+          }
         ]
       },
       {
         "id": "security",
         "title": "Seguridad",
         "blocks": [
-          { "note": "No expongas el deck a la red. Ejecuta comandos en tus archivos. De forma predeterminada, solo escucha en `127.0.0.1`." },
-          { "ul": [
-            "El deck guarda los tokens y las claves en texto plano, en un archivo que solo tú puedes leer, dentro de su carpeta de datos.",
-            "No uses el modo “Permitir todo”, salvo en un proyecto sin riesgo.",
-            "El deck solo responde a las direcciones `localhost`, `127.0.0.1` y `[::1]`.",
-            "El deck solo abre direcciones `http` y `https` en un navegador. Claude pregunta antes de abrir una página, hacer clic o escribir."
-          ] }
+          {
+            "note": "No expongas el deck a la red. Ejecuta comandos en tus archivos. De forma predeterminada, solo escucha en `127.0.0.1`."
+          },
+          {
+            "ul": [
+              "El deck guarda los tokens y las claves en texto plano, en un archivo que solo tú puedes leer, dentro de su carpeta de datos.",
+              "No uses el modo “Permitir todo”, salvo en un proyecto sin riesgo.",
+              "El deck solo responde a las direcciones `localhost`, `127.0.0.1` y `[::1]`.",
+              "El deck solo abre direcciones `http` y `https` en un navegador. Claude pregunta antes de abrir una página, hacer clic o escribir."
+            ]
+          }
         ]
       }
     ]
@@ -261,170 +451,343 @@
         "id": "sessions",
         "title": "Sesiones",
         "blocks": [
-          { "p": "Una sesión es una conversación con Claude Code en la carpeta de un proyecto. Haz clic en “Nueva” o pulsa [[alt+N]]." },
-          { "ol": [
-            "Elige un proyecto o crea una carpeta.",
-            "Pon un título a la sesión.",
-            "Elige el modo de permisos y el modelo.",
-            "Inicia la sesión."
-          ] },
-          { "p": "Para reanudar una sesión empezada en el terminal o en la aplicación de Claude, elígela en esa misma ventana." },
-          { "p": "Debajo del cuadro de texto, una etiqueta permite ajustar el modelo y el esfuerzo de la sesión. Escribe `/` para ver los comandos y las skills. [[enter]] envía el mensaje, [[shift+enter]] añade una línea y [[esc]] detiene a Claude." },
-          { "p": "Puedes enviar un mensaje mientras Claude trabaja: espera en una cola y sale al final del turno. Cada mensaje y cada bloque de código tiene un botón para copiarlo. Para adjuntar un archivo, el deck inserta su ruta después de `@`." }
+          {
+            "p": "Una sesión es una conversación con Claude Code en la carpeta de un proyecto. Haz clic en “Nueva” o pulsa [[alt+N]]."
+          },
+          {
+            "ol": [
+              "Elige un proyecto o crea una carpeta.",
+              "Pon un título a la sesión.",
+              "Elige el modo de permisos y el modelo.",
+              "Inicia la sesión."
+            ]
+          },
+          {
+            "p": "Para reanudar una sesión empezada en el terminal o en la aplicación de Claude, elígela en esa misma ventana."
+          },
+          {
+            "p": "Debajo del cuadro de texto, una etiqueta permite ajustar el modelo y el esfuerzo de la sesión. Escribe `/` para ver los comandos y las skills. [[enter]] envía el mensaje, [[shift+enter]] añade una línea y [[esc]] detiene a Claude."
+          },
+          {
+            "p": "Puedes enviar un mensaje mientras Claude trabaja: lo lee en su próximo paso. Cada mensaje y cada bloque de código tiene un botón para copiarlo. Para adjuntar un archivo, el deck inserta su ruta después de `@`."
+          },
+          {
+            "ul": [
+              "**Título**: Claude lee el título de la sesión. Escribe en él un número de ticket o el nombre de un cliente y no te lo volverá a preguntar.",
+              "**Worktree**: una sesión nueva puede tener su propia carpeta y su propia rama. La carpeta y el formato del nombre se ajustan para la organización, el espacio o la sesión.",
+              "**Volver atrás**: restaura los archivos como estaban antes de un mensaje, o duplica la sesión hasta una respuesta para probar otra cosa.",
+              "**Solo mensajes**: un filtro oculta los pasos de Claude y deja tus peticiones, sus respuestas y sus preguntas. Se ajusta para la organización o para una sesión."
+            ]
+          }
         ]
       },
       {
         "id": "modes",
         "title": "Modos de permisos",
         "blocks": [
-          { "table": {
-            "head": ["Modo", "Lo que hace Claude"],
-            "rows": [
-              ["Preguntar", "Claude pregunta antes de actuar."],
-              ["Auto", "Claude evalúa cada acción y pregunta si tiene dudas."],
-              ["Aceptar ediciones", "Claude edita los archivos sin preguntar. Para lo demás, pregunta."],
-              ["Plan", "Claude prepara un plan y no modifica nada."],
-              ["Permitir todo", "Claude actúa sin preguntar nunca."]
-            ]
-          } },
-          { "p": "Cuando Claude hace una pregunta o pide permiso, aparecen botones en el panel. El contorno del panel late en ámbar." }
+          {
+            "table": {
+              "head": [
+                "Modo",
+                "Lo que hace Claude"
+              ],
+              "rows": [
+                [
+                  "Preguntar",
+                  "Claude pregunta antes de actuar."
+                ],
+                [
+                  "Auto",
+                  "Claude evalúa cada acción y pregunta si tiene dudas."
+                ],
+                [
+                  "Aceptar ediciones",
+                  "Claude edita los archivos sin preguntar. Para lo demás, pregunta."
+                ],
+                [
+                  "Plan",
+                  "Claude prepara un plan y no modifica nada."
+                ],
+                [
+                  "Permitir todo",
+                  "Claude actúa sin preguntar nunca."
+                ]
+              ]
+            }
+          },
+          {
+            "p": "Cuando Claude hace una pregunta o pide permiso, aparecen botones en el panel. El contorno del panel late en ámbar."
+          },
+          {
+            "p": "Para responder a todo en un solo lugar, pulsa [[mod+I]]: la lista “Te toca a ti” reúne lo que espera en todas las sesiones."
+          }
         ]
       },
       {
         "id": "panes",
         "title": "Paneles, cuadrículas y espacios",
         "blocks": [
-          { "ul": [
-            "**Paneles**: arrastra una sesión de la lista a un panel.",
-            "**Cuadrículas**: de 1 a 16 paneles. El selector solo muestra las cuadrículas que caben en tu pantalla.",
-            "**Espacios**: las pestañas de arriba. Cada espacio conserva su cuadrícula y sus sesiones. Haz doble clic en una pestaña para renombrarla.",
-            "**Teléfono**: un panel a la vez. La barra inferior permite pasar de un panel a otro."
-          ] },
-          { "shot": "main", "alt": "Una cuadrícula de cuatro paneles, con la lista de sesiones a la izquierda." }
+          {
+            "ul": [
+              "**Paneles**: arrastra una sesión de la lista a un panel, o un panel sobre otro para intercambiarlos.",
+              "**Cuadrículas**: el botón de disposición, arriba, abre una cuadrícula. Señala el número de columnas (1 a 8) y de filas (1 o 2).",
+              "**Espacios**: las pestañas de arriba. Cada espacio conserva su cuadrícula y sus sesiones. Haz doble clic en una pestaña para renombrarla.",
+              "**Teléfono**: un panel a la vez. La barra inferior permite pasar de un panel a otro."
+            ]
+          },
+          {
+            "shot": "main",
+            "alt": "Una cuadrícula de cuatro paneles, con la lista de sesiones a la izquierda."
+          }
         ]
       },
       {
         "id": "git",
         "title": "Git",
         "blocks": [
-          { "p": "Cuando la carpeta de una sesión es un repositorio git, la cabecera del panel muestra la rama y el número de archivos modificados." },
-          { "ul": [
-            "**Seguimiento en directo**: durante un turno, cada cambio de rama, commit, reset o fusión aparece en la conversación.",
-            "**Cambiar de rama**: haz clic en la etiqueta de la rama y luego en “Cambiar de rama”. Escribe un nombre nuevo para crear una rama.",
-            "**Ver los cambios**: pulsa [[alt+G]]."
-          ] },
-          { "p": "La vista de cambios tiene tres modos:" },
-          { "table": {
-            "head": ["Modo", "Lo que muestra"],
-            "rows": [
-              ["Pendiente", "El trabajo que aún no se ha confirmado con un commit."],
-              ["Rama", "Todo lo que aporta la rama respecto a una rama base."],
-              ["Sesión", "Todo lo que ha cambiado desde el inicio de la sesión."]
+          {
+            "p": "Cuando la carpeta de una sesión es un repositorio git, la barra bajo el campo de mensaje muestra la rama y el número de archivos modificados. Haz clic en ella y luego en “Gráfico” para abrir el gráfico del repositorio."
+          },
+          {
+            "ul": [
+              "**Commit**: elige los archivos, escribe el mensaje o deja que Claude lo proponga.",
+              "**Ramas**: arrastra una rama sobre otra para fusionar o hacer rebase. El menú de una rama o de un commit contiene las demás acciones.",
+              "**Pull request**: el botón abre una en GitHub con la herramienta `gh`, instalada y conectada en tu equipo."
             ]
-          } },
-          { "shot": "git", "alt": "La vista de cambios, en modo Rama." },
-          { "note": "El deck lee el repositorio y cambia de rama. No hace commits ni push, ni elimina nada. Se niega a cambiar de rama mientras Claude trabaja en la carpeta. También te avisa antes de cambiar de rama bajo un programa que se ejecuta en un terminal de la carpeta." }
+          },
+          {
+            "ul": [
+              "**Seguimiento en directo**: durante un turno, cada cambio de rama, commit, reset o fusión aparece en la conversación.",
+              "**Cambiar de rama**: haz clic en la etiqueta de la rama y luego en “Cambiar de rama”. Escribe un nombre nuevo para crear una rama.",
+              "**Ver los cambios**: pulsa [[alt+G]]."
+            ]
+          },
+          {
+            "p": "La vista de cambios tiene tres modos:"
+          },
+          {
+            "table": {
+              "head": [
+                "Modo",
+                "Lo que muestra"
+              ],
+              "rows": [
+                [
+                  "Pendiente",
+                  "El trabajo que aún no se ha confirmado con un commit."
+                ],
+                [
+                  "Rama",
+                  "Todo lo que aporta la rama respecto a una rama base."
+                ],
+                [
+                  "Sesión",
+                  "Todo lo que ha cambiado desde el inicio de la sesión."
+                ]
+              ]
+            }
+          },
+          {
+            "shot": "git",
+            "alt": "El gráfico git de un repositorio: las ramas a la izquierda, los commits en el centro y el detalle de un commit a la derecha."
+          },
+          {
+            "note": "El deck no cambia de rama mientras Claude trabaja en la carpeta. También te avisa antes de cambiar de rama bajo un programa que se ejecuta en un terminal de la carpeta. Si hay un conflicto, una banda permite abandonar la operación."
+          }
         ]
       },
       {
         "id": "files",
         "title": "Archivos y editor",
         "blocks": [
-          { "p": "Cada sesión tiene un editor de archivos ligero. Pulsa [[alt+E]] o haz clic en el icono de código, en la cabecera del panel." },
-          { "ul": [
-            "**Lista de archivos**: muestra la carpeta de la sesión. Las carpetas `.git` y `node_modules` están ocultas. Una letra marca cada archivo modificado.",
-            "**Guardar**: [[mod+S]] guarda el archivo abierto.",
-            "**Archivo cambiado en el disco**: el editor vuelve a cargar el archivo. Si tienes cambios sin guardar, eliges entre tu versión y la del disco.",
-            "**Límites**: el editor abre archivos de texto de 1 MB como máximo. No abre ningún archivo fuera de la carpeta de la sesión.",
-            "**Organización y espacio**: el botón del editor de archivos, en la barra superior y al final de la lista de sesiones, abre el editor en la carpeta del espacio activo, o en la carpeta de la organización cuando el espacio no tiene. El menú de un espacio hace lo mismo."
-          ] },
-          { "p": "El botón “Abrir en el editor de código” abre la carpeta o el archivo en VS Code, Cursor u otro editor. Está en la cabecera del panel, en el editor del deck, en cada archivo de la vista de cambios y en el menú de la organización." }
+          {
+            "p": "Cada sesión tiene un editor de archivos ligero. Pulsa [[alt+E]] o haz clic en el icono de código, bajo el campo de mensaje."
+          },
+          {
+            "ul": [
+              "**Lista de archivos**: muestra la carpeta de la sesión. Las carpetas `.git` y `node_modules` están ocultas. Una letra marca cada archivo modificado.",
+              "**Guardar**: [[mod+S]] guarda el archivo abierto.",
+              "**Archivo cambiado en el disco**: el editor vuelve a cargar el archivo. Si tienes cambios sin guardar, eliges entre tu versión y la del disco.",
+              "**Límites**: el editor abre archivos de texto de 1 MB como máximo. No abre ningún archivo fuera de la carpeta de la sesión.",
+              "**Organización y espacio**: el botón del editor de archivos, en la barra superior y al final de la lista de sesiones, abre el editor en la carpeta del espacio activo, o en la carpeta de la organización cuando el espacio no tiene. El menú de un espacio hace lo mismo."
+            ]
+          },
+          {
+            "p": "El botón “Abrir en el editor de código” abre la carpeta o el archivo en VS Code, Cursor u otro editor. Está en el menú de la sesión, en el editor del deck, en cada archivo de la vista de cambios y en el menú de la organización."
+          }
         ]
       },
       {
         "id": "terminal",
         "title": "Terminal",
         "blocks": [
-          { "p": "Cada sesión tiene un terminal, abierto en la carpeta de la sesión. Pulsa [[alt+T]] o haz clic en el icono de terminal, en la cabecera del panel." },
-          { "ul": [
-            "**Altura**: arrastra el tirador que está encima del terminal. Un botón amplía el terminal a todo el panel.",
-            "**Duración**: el terminal sigue en marcha cuando lo ocultas o cuando recargas la página. Se detiene con la sesión o con el deck.",
-            "**Colores**: el terminal usa el tema de la organización.",
-            "**Pestañas**: abre hasta 8 terminales con el botón +. El lápiz cambia el nombre de una pestaña, la cruz la cierra y detiene su shell.",
-            "**Organización y espacio**: el botón de terminal, en la barra superior y al final de la lista de sesiones, abre los terminales de la carpeta del espacio activo en una vista completa, o de la carpeta de la organización cuando el espacio no tiene. El menú de un espacio hace lo mismo. La barra muestra la carpeta en la que está el terminal activo.",
-            "**Programas en marcha**: el botón de los terminales muestra cuántos programas se ejecutan en los terminales. Haz clic para ver cada programa, su carpeta, su rama y sus puertos, y mostrarlo o detenerlo. El deck te avisa antes de cambiar de rama bajo un programa en marcha, y Claude debe preguntarte antes de un comando que cambie los archivos bajo él, en todos los modos de permiso."
-          ] },
-          { "note": "Claude puede leer los terminales de su sesión y escribir comandos en ellos, con tu aprobación. Ves el comando y su salida en directo, y puedes responder en el mismo shell." }
+          {
+            "p": "Cada sesión tiene un terminal, abierto en la carpeta de la sesión. Pulsa [[alt+T]] o haz clic en el icono de terminal, bajo el campo de mensaje."
+          },
+          {
+            "ul": [
+              "**Altura**: arrastra el tirador que está encima del terminal. Un botón amplía el terminal a todo el panel.",
+              "**Duración**: el terminal sigue en marcha cuando lo ocultas o cuando recargas la página. Se detiene con la sesión o con el deck.",
+              "**Colores**: el terminal usa el tema de la organización.",
+              "**Pestañas**: abre hasta 8 terminales con el botón +. El lápiz cambia el nombre de una pestaña, la cruz la cierra y detiene su shell.",
+              "**Organización y espacio**: el botón de terminal, en la barra superior y al final de la lista de sesiones, abre los terminales de la carpeta del espacio activo en una vista completa, o de la carpeta de la organización cuando el espacio no tiene. El menú de un espacio hace lo mismo. La barra muestra la carpeta en la que está el terminal activo.",
+              "**Programas en marcha**: el botón de los terminales muestra cuántos programas se ejecutan en los terminales. Haz clic para ver cada programa, su carpeta, su rama y sus puertos, y mostrarlo o detenerlo. El deck te avisa antes de cambiar de rama bajo un programa en marcha, y Claude debe preguntarte antes de un comando que cambie los archivos bajo él, en todos los modos de permiso.",
+              "**Puertos**: en la lista de programas, un botón abre el puerto de un servidor local en tu navegador.",
+              "**Tareas en segundo plano**: un indicador bajo el campo de mensaje cuenta lo que Claude lanzó en segundo plano. Haz clic en él para ver cada tarea y detenerla."
+            ]
+          },
+          {
+            "note": "Claude puede leer los terminales de su sesión y escribir comandos en ellos, con tu aprobación. Ves el comando y su salida en directo, y puedes responder en el mismo shell."
+          }
         ]
       },
       {
         "id": "browser",
         "title": "Navegador",
         "blocks": [
-          { "p": "Los enlaces se abren en tu propio navegador. Elígelo en los ajustes de la organización, pestaña General, lista «Navegador». Un espacio puede elegir otro en sus ajustes. Sin elección, los abre el navegador predeterminado del sistema." },
-          { "p": "Pulsa [[alt+B]], o elige «Abrir el navegador» en el menú de la sesión. El botón del navegador de la barra superior abre el navegador del espacio." },
-          { "ul": [
-            "**Familia Chromium**: con Chrome, Edge, Brave, Vivaldi, Opera o Chromium, Claude también puede abrir páginas, leerlas y hacer clic en ellas.",
-            "**Otros navegadores**: Firefox, Zen, Safari y Arc abren los enlaces. Claude no los controla.",
-            "**Sesiones**: Claude usa un perfil propio para cada organización, en `~/.marcel-deck/browser-profiles`, aparte de tu perfil de siempre. Tus sesiones iniciadas se quedan ahí de una sesión a otra. Eliminar una organización elimina sus perfiles.",
-            "**Ventana nueva**: la opción «Abrir los enlaces en una ventana nueva» de los ajustes de la organización abre cada enlace en una ventana, no en una pestaña."
-          ] },
-          { "note": "Claude lee una página sin preguntar. Pregunta antes de abrir una página, hacer clic o escribir. Escribe tú mismo tus contraseñas." }
+          {
+            "p": "Los enlaces se abren en tu propio navegador. Elígelo en los ajustes de la organización, pestaña General, lista «Navegador». Un espacio puede elegir otro en sus ajustes. Sin elección, los abre el navegador predeterminado del sistema."
+          },
+          {
+            "p": "Pulsa [[alt+B]], o elige «Abrir el navegador» en el menú de la sesión. El botón del navegador de la barra superior abre el navegador del espacio."
+          },
+          {
+            "ul": [
+              "**Familia Chromium**: con Chrome, Edge, Brave, Vivaldi, Opera o Chromium, Claude también puede abrir páginas, leerlas y hacer clic en ellas.",
+              "**Otros navegadores**: Firefox, Zen, Safari y Arc abren los enlaces. Claude no los controla.",
+              "**Sesiones**: Claude usa un perfil propio para cada organización, en `~/.marcel-deck/browser-profiles`, aparte de tu perfil de siempre. Tus sesiones iniciadas se quedan ahí de una sesión a otra. Eliminar una organización elimina sus perfiles.",
+              "**Ventana nueva**: la opción «Abrir los enlaces en una ventana nueva» de los ajustes de la organización abre cada enlace en una ventana, no en una pestaña."
+            ]
+          },
+          {
+            "note": "Claude lee una página sin preguntar. Pregunta antes de abrir una página, hacer clic o escribir. Escribe tú mismo tus contraseñas."
+          }
         ]
       },
       {
         "id": "stats",
         "title": "Estadísticas y gastos",
         "blocks": [
-          { "p": "Pulsa [[alt+S]] o haz clic en el icono del gráfico, arriba a la derecha." },
-          { "ul": [
-            "Los gastos por día y por hora, por modelo.",
-            "Los límites de tu plan: 5 horas, semana y por modelo. Los anillos de la barra superior también los muestran.",
-            "Los importes son el equivalente del precio de la API. Con una suscripción a Claude no se factura nada por token: sirven para comparar sesiones.",
-            "El detalle de una sesión: coste de cada turno, archivos modificados, subagentes.",
-            "Un resumen de la sesión, redactado a petición."
-          ] },
-          { "shot": "stats", "alt": "La página de estadísticas de una organización." }
+          {
+            "p": "Pulsa [[alt+S]] o haz clic en el icono del gráfico, arriba a la derecha."
+          },
+          {
+            "ul": [
+              "Los gastos por día y por hora, por modelo.",
+              "Los límites de tu plan: 5 horas, semana y por modelo. Los anillos de la barra superior también los muestran.",
+              "Los importes son el equivalente del precio de la API. Con una suscripción a Claude no se factura nada por token: sirven para comparar sesiones.",
+              "El detalle de una sesión: coste de cada turno, archivos modificados, subagentes.",
+              "Un resumen de la sesión, redactado a petición."
+            ]
+          },
+          {
+            "shot": "stats",
+            "alt": "La página de estadísticas de una organización."
+          }
         ]
       },
       {
         "id": "keys",
         "title": "Atajos de teclado",
         "blocks": [
-          { "p": "El deck y esta página muestran las teclas de tu teclado: símbolos en Mac y palabras en Windows y Linux." },
-          { "oskeys": true },
-          { "table": {
-            "head": ["Atajo", "Acción"],
-            "rows": [
-              ["[[mod+K]]", "Ir a una sesión, una organización, un espacio o una acción"],
-              ["[[mod+J]]", "Ir a la siguiente sesión en espera"],
-              ["[[mod+1]] … [[mod+9]]", "Ir al panel del 1 al 9"],
-              ["[[alt+1]] … [[alt+9]]", "Cambiar a la organización del 1 al 9"],
-              ["[[mod+B]]", "Mostrar u ocultar la lista de sesiones"],
-              ["[[alt+N]]", "Nueva sesión"],
-              ["[[alt+S]]", "Estadísticas y gastos"],
-              ["[[alt+G]]", "Ver los cambios de git de la sesión activa"],
-              ["[[alt+E]]", "Abrir o cerrar el editor de archivos de la sesión activa"],
-              ["[[alt+T]]", "Abrir u ocultar el terminal de la sesión activa"],
-              ["[[alt+B]]", "Abrir el navegador de la sesión activa"],
-              ["[[mod+S]]", "Guardar el archivo abierto en el editor"],
-              ["[[enter]]", "Enviar el mensaje"],
-              ["[[shift+enter]]", "Nueva línea en el mensaje"],
-              ["[[esc]]", "Detener a Claude en el panel activo"]
-            ]
-          } }
+          {
+            "p": "El deck y esta página muestran las teclas de tu teclado: símbolos en Mac y palabras en Windows y Linux."
+          },
+          {
+            "oskeys": true
+          },
+          {
+            "table": {
+              "head": [
+                "Atajo",
+                "Acción"
+              ],
+              "rows": [
+                [
+                  "[[mod+K]]",
+                  "Ir a una sesión, una organización, un espacio o una acción"
+                ],
+                [
+                  "[[mod+J]]",
+                  "Ir a la siguiente sesión en espera"
+                ],
+                [
+                  "[[mod+I]]",
+                  "Responder a lo que espera, en todas las sesiones"
+                ],
+                [
+                  "[[mod+1]] … [[mod+9]]",
+                  "Ir al panel del 1 al 9"
+                ],
+                [
+                  "[[alt+shift+←]] [[alt+shift+→]]",
+                  "Intercambiar el panel activo con el anterior o el siguiente"
+                ],
+                [
+                  "[[alt+1]] … [[alt+9]]",
+                  "Cambiar a la organización del 1 al 9"
+                ],
+                [
+                  "[[mod+B]]",
+                  "Mostrar u ocultar la lista de sesiones"
+                ],
+                [
+                  "[[alt+N]]",
+                  "Nueva sesión"
+                ],
+                [
+                  "[[alt+S]]",
+                  "Estadísticas y gastos"
+                ],
+                [
+                  "[[alt+G]]",
+                  "Ver los cambios de git de la sesión activa"
+                ],
+                [
+                  "[[alt+E]]",
+                  "Abrir o cerrar el editor de archivos de la sesión activa"
+                ],
+                [
+                  "[[alt+T]]",
+                  "Abrir u ocultar el terminal de la sesión activa"
+                ],
+                [
+                  "[[alt+B]]",
+                  "Abrir el navegador de la sesión activa"
+                ],
+                [
+                  "[[mod+S]]",
+                  "Guardar el archivo abierto en el editor"
+                ],
+                [
+                  "[[enter]]",
+                  "Enviar el mensaje"
+                ],
+                [
+                  "[[shift+enter]]",
+                  "Nueva línea en el mensaje"
+                ],
+                [
+                  "[[esc]]",
+                  "Detener a Claude en el panel activo"
+                ]
+              ]
+            }
+          }
         ]
       },
       {
         "id": "limits",
         "title": "Limitaciones actuales",
         "blocks": [
-          { "ul": [
-            "El deck todavía no envía imágenes ni archivos en los mensajes.",
-            "Las herramientas propias de la aplicación de escritorio de Claude no están disponibles: control del equipo, artifacts.",
-            "Claude solo controla navegadores de la familia Chromium, salvo Arc.",
-            "El instalador de Windows todavía no está firmado."
-          ] }
+          {
+            "ul": [
+              "El deck todavía no envía imágenes ni archivos en los mensajes.",
+              "Las herramientas propias de la aplicación de escritorio de Claude no están disponibles: control del equipo, artifacts.",
+              "Claude solo controla navegadores de la familia Chromium, salvo Arc.",
+              "El instalador de Windows todavía no está firmado."
+            ]
+          }
         ]
       }
     ]

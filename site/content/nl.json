@@ -2,7 +2,13 @@
   "site": {
     "tagline": "Een controlekamer voor Claude Code",
     "description": "Marcel Deck is een lokale open-sourceapp. De app toont meerdere Claude Code-sessies naast elkaar, per project en per organisatie.",
-    "nav": { "home": "Overzicht", "install": "Installatie", "config": "Configuratie", "usage": "Gebruik", "github": "Broncode" },
+    "nav": {
+      "home": "Overzicht",
+      "install": "Installatie",
+      "config": "Configuratie",
+      "usage": "Gebruik",
+      "github": "Broncode"
+    },
     "menu": "Menu",
     "language": "Taal",
     "skip": "Naar de inhoud",
@@ -10,20 +16,39 @@
     "copied": "Gekopieerd",
     "onThisPage": "Op deze pagina",
     "next": "Volgende pagina",
-    "keyboard": { "label": "Getoond toetsenbord", "mac": "Mac", "pc": "Windows en Linux" },
+    "keyboard": {
+      "label": "Getoond toetsenbord",
+      "mac": "Mac",
+      "pc": "Windows en Linux"
+    },
     "footer": {
       "license": "Vrije software onder de AGPL-3.0-licentie.",
       "independent": "Marcel Deck is een onafhankelijk project. Het is niet gelieerd aan Anthropic. “Claude” en “Claude Code” zijn merken van Anthropic.",
       "local": "Deze site gebruikt geen cookies en geen bezoekersstatistieken."
     },
-    "keys": { "ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "enter": "Enter", "esc": "Esc" },
+    "keys": {
+      "ctrl": "Ctrl",
+      "alt": "Alt",
+      "shift": "Shift",
+      "enter": "Enter",
+      "esc": "Esc"
+    },
     "download": {
-      "mac": "macOS", "win": "Windows", "linux": "Linux",
+      "mac": "macOS",
+      "win": "Windows",
+      "linux": "Linux",
       "macNeed": "macOS 13 of nieuwer.",
       "winNeed": "Windows 10 of 11, 64-bits.",
-      "linuxNeed": "Een 64-bits distributie van de generatie van Ubuntu 24.04 of nieuwer (GTK 4.14, glibc 2.39): bijvoorbeeld Ubuntu 24.04, Debian 13 of Fedora 40.",
-      "macArm": "Mac met Apple Silicon", "macIntel": "Mac met Intel", "winExe": "Windows-installatieprogramma", "deb": ".deb-pakket", "rpm": ".rpm-pakket",
-      "yours": "Jouw systeem", "version": "Versie {v}", "all": "Alle versies", "mb": "MB"
+      "linuxNeed": "Een 64-bits distributie van de generatie van Ubuntu 22.04 of nieuwer (WebKitGTK 4.1, glibc 2.35): bijvoorbeeld Ubuntu 22.04, Debian 12 of Fedora 40.",
+      "macArm": "Mac met Apple Silicon",
+      "macIntel": "Mac met Intel",
+      "winExe": "Windows-installatieprogramma",
+      "deb": ".deb-pakket",
+      "rpm": ".rpm-pakket",
+      "yours": "Jouw systeem",
+      "version": "Versie {v}",
+      "all": "Alle versies",
+      "mb": "MB"
     }
   },
   "home": {
@@ -38,9 +63,21 @@
     "states": {
       "title": "De rand van elk paneel toont de status van de sessie",
       "items": [
-        { "state": "run", "name": "Claude is bezig", "text": "Een cyaanblauwe stroom draait rond het paneel. Je kunt gerust ergens anders kijken." },
-        { "state": "wait", "name": "Claude wacht op je", "text": "De rand pulseert in amber. Claude stelt een vraag of vraagt toestemming, met knoppen." },
-        { "state": "done", "name": "Claude is klaar", "text": "Een groene golf trekt over het paneel. De sessie blijft gemarkeerd als “ongelezen” tot je haar opent." }
+        {
+          "state": "run",
+          "name": "Claude is bezig",
+          "text": "Een cyaanblauwe stroom draait rond het paneel. Je kunt gerust ergens anders kijken."
+        },
+        {
+          "state": "wait",
+          "name": "Claude wacht op je",
+          "text": "De rand pulseert in amber. Claude stelt een vraag of vraagt toestemming, met knoppen."
+        },
+        {
+          "state": "done",
+          "name": "Claude is klaar",
+          "text": "Een groene golf trekt over het paneel. De sessie blijft gemarkeerd als “ongelezen” tot je haar opent."
+        }
       ],
       "jump": "Met [[mod+J]] ga je naar de volgende wachtende sessie, ook in een andere organisatie."
     },
@@ -54,34 +91,64 @@
         "id": "engine",
         "title": "Je eigen Claude Code, zonder iets te missen",
         "text": "Marcel Deck gebruikt de officiële engine van Claude Code (Claude Agent SDK). Je skills, plugins, hooks, MCP-servers en `CLAUDE.md`-bestanden blijven actief. Je kunt ook een sessie hervatten die je in de terminal of in de Claude-app bent begonnen.",
-        "points": ["Toestemmingsmodus, model en denkniveau per sessie", "Opdrachten en skills met de toets `/`", "Subagents live te volgen in elk paneel"]
+        "points": [
+          "Toestemmingsmodus, model en denkniveau per sessie",
+          "Opdrachten en skills met de toets `/`",
+          "Subagents live te volgen in elk paneel"
+        ]
       },
       {
         "id": "orgs",
         "title": "Eén organisatie per werkterrein",
         "text": "Scheid zakelijk werk, privéprojecten en klantopdrachten. Elke organisatie heeft een eigen projectenmap, verbinding, thema en eigen sessies.",
-        "points": ["Claude-account, token van een ander account of API-sleutel", "12 thema's en een eigen accentkleur", "Een ander meldingsgeluid per organisatie"],
+        "points": [
+          "Claude-account, token van een ander account of API-sleutel",
+          "12 thema's en een eigen accentkleur",
+          "Een ander meldingsgeluid per organisatie"
+        ],
         "shotAlt": "De instellingen van een organisatie, tabblad Thema, met twaalf thema's en tien achtergronden."
       },
       {
+        "id": "parallel",
+        "title": "Houd meerdere sessies in de hand",
+        "text": "Eén lijst verzamelt alles wat op je antwoord wacht, in alle sessies. Je antwoordt vanuit die lijst, zonder van paneel te wisselen. Een sessie kan ook in een eigen worktree werken, zonder de andere te storen.",
+        "points": [
+          "Achtergrondtaken in beeld, met een knop om ze te stoppen",
+          "Bestanden herstellen die Claude heeft gewijzigd",
+          "Je opgeslagen prompts, in het menu `/`"
+        ]
+      },
+      {
         "id": "git",
-        "title": "Volg wat Claude in git doet",
-        "text": "Elk paneel toont de branch en het aantal gewijzigde bestanden. Tijdens een beurt verschijnt elke branchwissel en elke commit in het gesprek. Een volledige weergave toont de verschillen, bestand per bestand.",
-        "points": ["Niet-gecommit werk, wat de branch toevoegt of het overzicht van de sessie", "Van branch wisselen en een branch maken vanuit het paneel", "Alleen lezen: het deck doet geen commit of push"],
-        "shotAlt": "De weergave van git-wijzigingen: links de lijst met bestanden, rechts de verschillen."
+        "title": "Zie je branches en werk er direct mee",
+        "text": "De grafiek van de repository toont branches, merges, tags en worktrees en blijft live bijgewerkt. Tijdens een beurt verschijnt elke commit en elke branchwissel ook in het gesprek.",
+        "points": [
+          "Commit, push, pull, stash en pull request",
+          "Sleep een branch op een andere voor een merge of rebase",
+          "Verschillen per commit, per branch of per sessie"
+        ],
+        "shotAlt": "De git-grafiek van een repository: links de branches, in het midden de commits en rechts de details van een commit."
       },
       {
         "id": "stats",
         "title": "Houd grip op je uitgaven",
         "text": "Het deck meet de kosten van elke sessie en elke beurt, als equivalent van de API-prijs. Ringen in de bovenbalk tonen de limieten van je Claude-abonnement, altijd bijgewerkt. Je kunt voor elke organisatie een budget instellen.",
-        "points": ["Kosten per model, per dag en per uur", "Limieten per 5 uur, per week en per model, live in de bovenbalk", "Tips als een sessie te snel geld uitgeeft"],
+        "points": [
+          "Kosten per model, per dag en per uur",
+          "Limieten per 5 uur, per week en per model, live in de bovenbalk",
+          "Tips als een sessie te snel geld uitgeeft"
+        ],
         "shotAlt": "De statistiekenpagina: uitgaven per dag, abonnementslimieten en de duurste sessies."
       },
       {
         "id": "screens",
         "title": "Van telefoon tot 32:9-scherm",
         "text": "De indeling gaat van 1 tot 16 panelen. De brede indelingen zijn bedoeld voor 21:9- en 32:9-schermen. Op een telefoon toont het deck één paneel tegelijk en opent de lijst als lade.",
-        "points": ["Interface in 10 talen", "Taal van Claude apart in te stellen", "Sneltoetsen met de toetsen van je eigen toetsenbord"]
+        "points": [
+          "Interface in 10 talen",
+          "Taal van Claude apart in te stellen",
+          "Sneltoetsen met de toetsen van je eigen toetsenbord"
+        ]
       }
     ],
     "download": {
@@ -92,9 +159,18 @@
     "open": {
       "title": "Vrij, lokaal en zonder tracking",
       "items": [
-        { "name": "Open source", "text": "De code valt onder de AGPL-3.0-licentie. Lees hem, wijzig hem, stel wijzigingen voor." },
-        { "name": "Lokaal", "text": "Het deck draait op je eigen machine. Je projecten en tokens blijven daar." },
-        { "name": "Geen telemetrie", "text": "Het deck stuurt geen gebruiksgegevens. Alleen Claude Code communiceert met Anthropic, zoals gewoonlijk." }
+        {
+          "name": "Open source",
+          "text": "De code valt onder de AGPL-3.0-licentie. Lees hem, wijzig hem, stel wijzigingen voor."
+        },
+        {
+          "name": "Lokaal",
+          "text": "Het deck draait op je eigen machine. Je projecten en tokens blijven daar."
+        },
+        {
+          "name": "Geen telemetrie",
+          "text": "Het deck stuurt geen gebruiksgegevens. Alleen Claude Code communiceert met Anthropic, zoals gewoonlijk."
+        }
       ]
     }
   },
@@ -106,71 +182,129 @@
         "id": "desktop",
         "title": "De desktop-app installeren",
         "blocks": [
-          { "p": "De desktop-app is er voor macOS, Windows en Linux. De app bevat het deck, Node.js en Claude Code: je hoeft niets anders te installeren om te beginnen. Hij toont de interface met de web-engine van het systeem." },
-          { "h": "1. Download het installatieprogramma" },
-          { "downloads": true },
-          { "note": "De macOS-app is ondertekend en genotariseerd door Apple. Het Windows-installatieprogramma is nog niet ondertekend: SmartScreen toont een waarschuwing bij de eerste start. De stappen hieronder leggen uit hoe je die accepteert." },
-          { "h": "2. Installeer de app" },
-          { "p": "**macOS**" },
-          { "ol": [
-            "Open het `.dmg`-bestand.",
-            "Sleep Marcel Deck naar de map Apps.",
-            "Open Marcel Deck."
-          ] },
-          { "p": "**Windows**" },
-          { "ol": [
-            "Open het `.exe`-bestand.",
-            "Als SmartScreen een blauw scherm toont, klik je op “Meer informatie” en dan op “Toch uitvoeren”.",
-            "Windows vraagt of de app wijzigingen mag aanbrengen op je apparaat: klik op “Ja”. Het installatieprogramma heeft beheerdersrechten nodig om Marcel Deck voor alle gebruikers te installeren.",
-            "Volg het installatieprogramma en open Marcel Deck daarna via het menu Start."
-          ] },
-          { "p": "**Linux**" },
-          { "p": "Met het `.deb`-pakket (Debian, Ubuntu):" },
-          { "code": "sudo apt install ./Marcel.Deck_*.deb" },
-          { "p": "Met het `.rpm`-pakket (Fedora, RHEL):" },
-          { "code": "sudo dnf install ./Marcel.Deck-*.rpm" },
-          { "h": "3. Verbind je Claude-account" },
-          { "p": "Het deck heeft een Claude-abonnement of een API-sleutel van Anthropic nodig." },
-          { "ul": [
-            "**Claude Code is op deze machine al aangemeld**: je hoeft niets te doen. Het deck gebruikt die login.",
-            "**Je hebt een Claude-abonnement**: maak een sessie, open de terminal ervan met [[alt+T]], typ `claude` en daarna `/login`. Volg de stappen in de browser.",
-            "**Je hebt een API-sleutel**: open de instellingen, kies de organisatie en plak de sleutel bij “Verbinding”."
-          ] },
-          { "h": "4. Start je eerste sessie" },
-          { "ol": [
-            "Klik op “Nieuw”.",
-            "Kies een projectmap. Standaard zoekt het deck je projecten in `~/Documents`.",
-            "Schrijf je vraag aan Claude en bevestig met de Enter-toets."
-          ] },
-          { "p": "Open de instellingen van de organisatie om een andere projectenmap te gebruiken. De pagina Configuratie beschrijft elke instelling." },
-          { "h": "Goed om te weten" },
-          { "ul": [
-            "**Het venster sluiten**: de app blijft actief achter zijn pictogram, in de menubalk of in het systeemvak. De sessies lopen door.",
-            "**Afsluiten**: de app stopt de server en alle sessies.",
-            "**Gegevens**: de app gebruikt de map `~/.marcel-deck`.",
-            "**Logboek**: `~/.marcel-deck/logs/desktop.log`.",
-            "**Git**: installeer git om de branches en de wijzigingen van je projecten te zien.",
-            "**Chrome**: met de extensie Claude in Chrome kan Claude je browser gebruiken vanuit een sessie."
-          ] },
-          { "h": "De app bouwen vanuit de code" },
-          { "p": "Je hebt Node.js 22 of nieuwer, Rust 1.95 of nieuwer en de systeemafhankelijkheden van Tauri nodig. De installatieprogramma's staan daarna in `desktop/src-tauri/target/release/bundle/`." },
-          { "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build" }
+          {
+            "p": "De desktop-app is er voor macOS, Windows en Linux. De app bevat het deck, Node.js en Claude Code: je hoeft niets anders te installeren om te beginnen. Hij toont de interface met de web-engine van het systeem."
+          },
+          {
+            "h": "1. Download het installatieprogramma"
+          },
+          {
+            "downloads": true
+          },
+          {
+            "note": "De macOS-app is ondertekend en genotariseerd door Apple. Het Windows-installatieprogramma is nog niet ondertekend: SmartScreen toont een waarschuwing bij de eerste start. De stappen hieronder leggen uit hoe je die accepteert."
+          },
+          {
+            "h": "2. Installeer de app"
+          },
+          {
+            "p": "**macOS**"
+          },
+          {
+            "ol": [
+              "Open het `.dmg`-bestand.",
+              "Sleep Marcel Deck naar de map Apps.",
+              "Open Marcel Deck."
+            ]
+          },
+          {
+            "p": "**Windows**"
+          },
+          {
+            "ol": [
+              "Open het `.exe`-bestand.",
+              "Als SmartScreen een blauw scherm toont, klik je op “Meer informatie” en dan op “Toch uitvoeren”.",
+              "Windows vraagt of de app wijzigingen mag aanbrengen op je apparaat: klik op “Ja”. Het installatieprogramma heeft beheerdersrechten nodig om Marcel Deck voor alle gebruikers te installeren.",
+              "Volg het installatieprogramma en open Marcel Deck daarna via het menu Start."
+            ]
+          },
+          {
+            "p": "**Linux**"
+          },
+          {
+            "p": "Met het `.deb`-pakket (Debian, Ubuntu):"
+          },
+          {
+            "code": "sudo apt install ./Marcel.Deck_*.deb"
+          },
+          {
+            "p": "Met het `.rpm`-pakket (Fedora, RHEL):"
+          },
+          {
+            "code": "sudo dnf install ./Marcel.Deck-*.rpm"
+          },
+          {
+            "h": "3. Verbind je Claude-account"
+          },
+          {
+            "p": "Het deck heeft een Claude-abonnement of een API-sleutel van Anthropic nodig."
+          },
+          {
+            "ul": [
+              "**Claude Code is op deze machine al aangemeld**: je hoeft niets te doen. Het deck gebruikt die login.",
+              "**Je hebt een Claude-abonnement**: maak een sessie, open de terminal ervan met [[alt+T]], typ `claude` en daarna `/login`. Volg de stappen in de browser.",
+              "**Je hebt een API-sleutel**: open de instellingen, kies de organisatie en plak de sleutel bij “Verbinding”."
+            ]
+          },
+          {
+            "h": "4. Start je eerste sessie"
+          },
+          {
+            "ol": [
+              "Klik op “Nieuw”.",
+              "Kies een projectmap. Standaard zoekt het deck je projecten in `~/Documents`.",
+              "Schrijf je vraag aan Claude en bevestig met de Enter-toets."
+            ]
+          },
+          {
+            "p": "Open de instellingen van de organisatie om een andere projectenmap te gebruiken. De pagina Configuratie beschrijft elke instelling."
+          },
+          {
+            "h": "Goed om te weten"
+          },
+          {
+            "ul": [
+              "**Het venster sluiten**: de app blijft actief achter zijn pictogram, in de menubalk of in het systeemvak. De sessies lopen door.",
+              "**Afsluiten**: de app stopt de server en alle sessies.",
+              "**Gegevens**: de app gebruikt de map `~/.marcel-deck`.",
+              "**Logboek**: `~/.marcel-deck/logs/desktop.log`.",
+              "**Git**: installeer git om de branches en de wijzigingen van je projecten te zien.",
+              "**Chrome**: met de extensie Claude in Chrome kan Claude je browser gebruiken vanuit een sessie."
+            ]
+          },
+          {
+            "h": "De app bouwen vanuit de code"
+          },
+          {
+            "p": "Je hebt Node.js 22 of nieuwer, Rust 1.95 of nieuwer en de systeemafhankelijkheden van Tauri nodig. De installatieprogramma's staan daarna in `desktop/src-tauri/target/release/bundle/`."
+          },
+          {
+            "code": "git clone {repo}.git\ncd marcel-deck/desktop\nnpm install\nnpm run build"
+          }
         ]
       },
       {
         "id": "update",
         "title": "Bijwerken",
         "blocks": [
-          { "p": "Download het nieuwe installatieprogramma op deze pagina en installeer het over de oude versie heen." },
-          { "p": "Je organisaties, sessies en instellingen blijven bewaard." }
+          {
+            "p": "Download het nieuwe installatieprogramma op deze pagina en installeer het over de oude versie heen."
+          },
+          {
+            "p": "Je organisaties, sessies en instellingen blijven bewaard."
+          }
         ]
       },
       {
         "id": "remove",
         "title": "Verwijderen",
         "blocks": [
-          { "p": "Sluit de app af en verwijder hem zoals elke andere app. Verwijder ook de gegevensmap `~/.marcel-deck` als je niets wilt bewaren." },
-          { "note": "Het deck verwijdert nooit je projecten of je map `~/.claude`." }
+          {
+            "p": "Sluit de app af en verwijder hem zoals elke andere app. Verwijder ook de gegevensmap `~/.marcel-deck` als je niets wilt bewaren."
+          },
+          {
+            "note": "Het deck verwijdert nooit je projecten of je map `~/.claude`."
+          }
         ]
       }
     ]
@@ -183,72 +317,128 @@
         "id": "orgs",
         "title": "Organisaties",
         "blocks": [
-          { "p": "Een organisatie bakent een werkterrein af: werk, privé, een klant. Klik linksboven op de naam van de organisatie om van organisatie te wisselen of een nieuwe te maken." },
-          { "p": "Elke organisatie heeft:" },
-          { "ul": ["een eigen projectenmap;", "een eigen verbinding met Claude;", "een eigen thema en meldingsgeluid;", "een eigen valuta voor de kosten;", "eigen werkruimtes, indelingen en sessies."] },
-          { "p": "Klik rechtsboven op het tandwiel om de instellingen van een organisatie te openen." },
-          { "note": "Wil je een volledige scheiding, geef de organisatie dan een eigen Claude-configuratiemap, in het tabblad Algemeen. Ze krijgt dan eigen skills, plugins, instellingen en geschiedenis." },
-          { "p": "De instelling “Code-editor” bepaalt welke app de knoppen “Openen in code-editor” openen: VS Code, Cursor of een andere editor. Typ voor een andere editor de link ervan, bijvoorbeeld `zed://file/{path}:{line}`." },
-          { "p": "Het tabblad Context bevat een tekst die Claude in elke sessie van de organisatie krijgt. Een werkruimte en een sessie kunnen hun eigen context toevoegen. Ze kunnen ook een eigen map gebruiken, binnen de map van het bovenliggende element." }
+          {
+            "p": "Een organisatie bakent een werkterrein af: werk, privé, een klant. Klik linksboven op de naam van de organisatie om van organisatie te wisselen of een nieuwe te maken."
+          },
+          {
+            "p": "Elke organisatie heeft:"
+          },
+          {
+            "ul": [
+              "een eigen projectenmap;",
+              "een eigen verbinding met Claude;",
+              "een eigen thema en meldingsgeluid;",
+              "een eigen valuta voor de kosten;",
+              "eigen werkruimtes, indelingen en sessies."
+            ]
+          },
+          {
+            "p": "Klik rechtsboven op het tandwiel om de instellingen van een organisatie te openen."
+          },
+          {
+            "note": "Wil je een volledige scheiding, geef de organisatie dan een eigen Claude-configuratiemap, in het tabblad Algemeen. Ze krijgt dan eigen skills, plugins, instellingen en geschiedenis."
+          },
+          {
+            "p": "De instelling “Code-editor” bepaalt welke app de knoppen “Openen in code-editor” openen: VS Code, Cursor of een andere editor. Typ voor een andere editor de link ervan, bijvoorbeeld `zed://file/{path}:{line}`."
+          },
+          {
+            "p": "Het tabblad Context bevat een tekst die Claude in elke sessie van de organisatie krijgt. Een werkruimte en een sessie kunnen hun eigen context toevoegen. Ze kunnen ook een eigen map gebruiken, binnen de map van het bovenliggende element."
+          },
+          {
+            "p": "Drie tabbladen regelen het werk van de sessies. “Sessies” bevat de worktrees en de weergave van gesprekken. “Prompts” bewaart de teksten die je met `/` invoegt. “MCP-servers” schakelt servers uit die de organisatie niet nodig heeft."
+          }
         ]
       },
       {
         "id": "auth",
         "title": "Verbinding met Claude",
         "blocks": [
-          { "p": "Open de instellingen van de organisatie en dan het tabblad Verbinding. Er zijn twee mogelijkheden." },
-          { "h": "Claude-account (Pro-, Max- of Ultra-abonnement)" },
-          { "p": "Zonder token gebruikt het deck de Claude Code-login van deze machine. Plak voor een ander Claude-account een token dat met `claude setup-token` vanuit dat account is gemaakt." },
-          { "h": "API-sleutel" },
-          { "p": "Plak een sleutel van `console.anthropic.com`. Elk antwoord wordt in rekening gebracht en elk paneel toont de kosten." },
-          { "p": "Klik op “Verbinding testen” om te controleren." }
+          {
+            "p": "Open de instellingen van de organisatie en dan het tabblad Verbinding. Er zijn twee mogelijkheden."
+          },
+          {
+            "h": "Claude-account (Pro-, Max- of Ultra-abonnement)"
+          },
+          {
+            "p": "Zonder token gebruikt het deck de Claude Code-login van deze machine. Plak voor een ander Claude-account een token dat met `claude setup-token` vanuit dat account is gemaakt."
+          },
+          {
+            "h": "API-sleutel"
+          },
+          {
+            "p": "Plak een sleutel van `console.anthropic.com`. Elk antwoord wordt in rekening gebracht en elk paneel toont de kosten."
+          },
+          {
+            "p": "Klik op “Verbinding testen” om te controleren."
+          }
         ]
       },
       {
         "id": "lang",
         "title": "Talen",
         "blocks": [
-          { "p": "In het tabblad Algemeen staan twee aparte instellingen." },
-          { "ul": [
-            "**Interfacetaal**: Frans, Engels, Spaans, Duits, Italiaans, Portugees, Nederlands, Japans, Chinees of Koreaans. Deze instelling geldt voor het hele deck.",
-            "**Taal van Claude**: de taal van de antwoorden van Claude in deze organisatie. Met “Automatisch” volgt Claude je taal."
-          ] },
-          { "p": "Bij de eerste start neemt het deck de taal van je browser over." }
+          {
+            "p": "In het tabblad Algemeen staan twee aparte instellingen."
+          },
+          {
+            "ul": [
+              "**Interfacetaal**: Frans, Engels, Spaans, Duits, Italiaans, Portugees, Nederlands, Japans, Chinees of Koreaans. Deze instelling geldt voor het hele deck.",
+              "**Taal van Claude**: de taal van de antwoorden van Claude in deze organisatie. Met “Automatisch” volgt Claude je taal."
+            ]
+          },
+          {
+            "p": "Bij de eerste start neemt het deck de taal van je browser over."
+          }
         ]
       },
       {
         "id": "theme",
         "title": "Thema en meldingen",
         "blocks": [
-          { "p": "In het tabblad Thema past het deck elke keuze meteen toe. Met “Annuleren” ga je terug naar het vorige thema." },
-          { "ul": [
-            "12 thema's: 8 donkere (Nevel, Aurora, Synthwave, Magma, Grafiet, Diepzee, Bos, Middernacht) en 4 lichte (Porselein, Zand, Munt, Lavendel).",
-            "Een eigen accentkleur.",
-            "10 achtergronden: Sterren, Sterrenbeelden, Noorderlicht, Vuurvliegjes, Regen, Golven, Raster, Stippen, Reliëf of Effen. Reliëf tekent hoogtelijnen die langzaam bewegen, met een bewegende gloed.",
-            "Volledige of rustige animaties. Het deck volgt ook de systeeminstelling “Verminder beweging”."
-          ] },
-          { "p": "Kies in het tabblad Meldingen het geluid van de organisatie en de systeemmeldingen. Het deck waarschuwt je wanneer een sessie wacht, klaar is of mislukt." }
+          {
+            "p": "In het tabblad Thema past het deck elke keuze meteen toe. Met “Annuleren” ga je terug naar het vorige thema."
+          },
+          {
+            "ul": [
+              "12 thema's: 8 donkere (Nevel, Aurora, Synthwave, Magma, Grafiet, Diepzee, Bos, Middernacht) en 4 lichte (Porselein, Zand, Munt, Lavendel).",
+              "Een eigen accentkleur.",
+              "10 achtergronden: Sterren, Sterrenbeelden, Noorderlicht, Vuurvliegjes, Regen, Golven, Raster, Stippen, Reliëf of Effen. Reliëf tekent hoogtelijnen die langzaam bewegen, met een bewegende gloed.",
+              "Volledige of rustige animaties. Het deck volgt ook de systeeminstelling “Verminder beweging”.",
+              "Weergavekwaliteit automatisch, licht of volledig. Bij automatisch schakelt het deck op een trage computer over op licht."
+            ]
+          },
+          {
+            "p": "Kies in het tabblad Meldingen het geluid van de organisatie en de systeemmeldingen. Het deck waarschuwt je wanneer een sessie wacht, klaar is of mislukt."
+          }
         ]
       },
       {
         "id": "budget",
         "title": "Budget en geoptimaliseerde agents",
         "blocks": [
-          { "p": "De kosten staan in de valuta van de organisatie: kies die in de instellingen van de organisatie, tabblad Algemeen. Stel op de statistiekenpagina een budget per organisatie in. Het deck waarschuwt je wanneer de uitgaven het budget naderen." },
-          { "p": "De instelling “Geoptimaliseerde agents” in het tabblad Algemeen vraagt Claude om elke deeltaak toe te wijzen aan het goedkoopste model dat volstaat. Zo geef je minder uit bij lange sessies." }
+          {
+            "p": "De kosten staan in de valuta van de organisatie: kies die in de instellingen van de organisatie, tabblad Algemeen. Stel op de statistiekenpagina een budget per organisatie in. Het deck waarschuwt je wanneer de uitgaven het budget naderen."
+          },
+          {
+            "p": "De instelling “Geoptimaliseerde agents” in het tabblad Algemeen vraagt Claude om elke deeltaak toe te wijzen aan het goedkoopste model dat volstaat. Zo geef je minder uit bij lange sessies."
+          }
         ]
       },
       {
         "id": "security",
         "title": "Beveiliging",
         "blocks": [
-          { "note": "Maak het deck niet bereikbaar via een netwerk. Het voert opdrachten uit op je bestanden. Standaard luistert het alleen op `127.0.0.1`." },
-          { "ul": [
-            "Het deck slaat tokens en sleutels onversleuteld op, in een bestand in zijn gegevensmap dat alleen jij kunt lezen.",
-            "Gebruik de modus “Alles toestaan” alleen voor een project zonder risico.",
-            "Het deck reageert alleen op de adressen `localhost`, `127.0.0.1` en `[::1]`.",
-            "Het deck opent alleen `http`- en `https`-adressen in een browser. Claude vraagt eerst voordat het een pagina opent, klikt of typt."
-          ] }
+          {
+            "note": "Maak het deck niet bereikbaar via een netwerk. Het voert opdrachten uit op je bestanden. Standaard luistert het alleen op `127.0.0.1`."
+          },
+          {
+            "ul": [
+              "Het deck slaat tokens en sleutels onversleuteld op, in een bestand in zijn gegevensmap dat alleen jij kunt lezen.",
+              "Gebruik de modus “Alles toestaan” alleen voor een project zonder risico.",
+              "Het deck reageert alleen op de adressen `localhost`, `127.0.0.1` en `[::1]`.",
+              "Het deck opent alleen `http`- en `https`-adressen in een browser. Claude vraagt eerst voordat het een pagina opent, klikt of typt."
+            ]
+          }
         ]
       }
     ]
@@ -261,170 +451,343 @@
         "id": "sessions",
         "title": "Sessies",
         "blocks": [
-          { "p": "Een sessie is een gesprek met Claude Code in de map van een project. Klik op “Nieuw” of druk op [[alt+N]]." },
-          { "ol": [
-            "Kies een project of maak een map.",
-            "Geef de sessie een titel.",
-            "Kies de toestemmingsmodus en het model.",
-            "Start de sessie."
-          ] },
-          { "p": "Wil je een sessie hervatten die je in de terminal of in de Claude-app bent begonnen? Kies haar dan in hetzelfde venster." },
-          { "p": "Met een knop onder het berichtveld stel je het model en het denkniveau van de sessie in. Typ `/` voor opdrachten en skills. [[enter]] verzendt het bericht, [[shift+enter]] voegt een regel toe en [[esc]] stopt Claude." },
-          { "p": "Je kunt een bericht sturen terwijl Claude werkt: het wacht in een wachtrij en vertrekt aan het einde van de beurt. Elk bericht en elk codeblok heeft een kopieerknop. Om een bestand bij te voegen, voegt het deck het pad in na `@`." }
+          {
+            "p": "Een sessie is een gesprek met Claude Code in de map van een project. Klik op “Nieuw” of druk op [[alt+N]]."
+          },
+          {
+            "ol": [
+              "Kies een project of maak een map.",
+              "Geef de sessie een titel.",
+              "Kies de toestemmingsmodus en het model.",
+              "Start de sessie."
+            ]
+          },
+          {
+            "p": "Wil je een sessie hervatten die je in de terminal of in de Claude-app bent begonnen? Kies haar dan in hetzelfde venster."
+          },
+          {
+            "p": "Met een knop onder het berichtveld stel je het model en het denkniveau van de sessie in. Typ `/` voor opdrachten en skills. [[enter]] verzendt het bericht, [[shift+enter]] voegt een regel toe en [[esc]] stopt Claude."
+          },
+          {
+            "p": "Je kunt een bericht sturen terwijl Claude werkt: Claude leest het bij de volgende stap. Elk bericht en elk codeblok heeft een kopieerknop. Om een bestand bij te voegen, voegt het deck het pad in na `@`."
+          },
+          {
+            "ul": [
+              "**Titel**: Claude leest de titel van de sessie. Zet er een ticketnummer of klantnaam in, dan vraagt het er niet meer naar.",
+              "**Worktree**: een nieuwe sessie kan een eigen map en een eigen branch krijgen. De map en de naamopmaak stel je in voor de organisatie, de werkruimte of de sessie.",
+              "**Teruggaan**: herstel de bestanden zoals ze voor een bericht waren, of dupliceer de sessie tot een antwoord om iets anders te proberen.",
+              "**Alleen berichten**: een filter verbergt de stappen van Claude en houdt je verzoeken, de antwoorden en de vragen over. Je stelt het in voor de organisatie of voor één sessie."
+            ]
+          }
         ]
       },
       {
         "id": "modes",
         "title": "Toestemmingsmodi",
         "blocks": [
-          { "table": {
-            "head": ["Modus", "Wat Claude doet"],
-            "rows": [
-              ["Vragen", "Claude vraagt eerst toestemming."],
-              ["Auto", "Claude beoordeelt elke actie en vraagt bij twijfel."],
-              ["Wijzigingen accepteren", "Claude wijzigt bestanden zonder te vragen. Voor de rest vraagt hij toestemming."],
-              ["Plan", "Claude maakt een plan en wijzigt niets."],
-              ["Alles toestaan", "Claude handelt zonder ooit te vragen."]
-            ]
-          } },
-          { "p": "Als Claude een vraag stelt of toestemming vraagt, verschijnen er knoppen in het paneel. De rand van het paneel pulseert in amber." }
+          {
+            "table": {
+              "head": [
+                "Modus",
+                "Wat Claude doet"
+              ],
+              "rows": [
+                [
+                  "Vragen",
+                  "Claude vraagt eerst toestemming."
+                ],
+                [
+                  "Auto",
+                  "Claude beoordeelt elke actie en vraagt bij twijfel."
+                ],
+                [
+                  "Wijzigingen accepteren",
+                  "Claude wijzigt bestanden zonder te vragen. Voor de rest vraagt hij toestemming."
+                ],
+                [
+                  "Plan",
+                  "Claude maakt een plan en wijzigt niets."
+                ],
+                [
+                  "Alles toestaan",
+                  "Claude handelt zonder ooit te vragen."
+                ]
+              ]
+            }
+          },
+          {
+            "p": "Als Claude een vraag stelt of toestemming vraagt, verschijnen er knoppen in het paneel. De rand van het paneel pulseert in amber."
+          },
+          {
+            "p": "Om alles op één plek te beantwoorden, druk je op [[mod+I]]: de lijst “Jij bent aan zet” verzamelt wat er wacht in alle sessies."
+          }
         ]
       },
       {
         "id": "panes",
         "title": "Panelen, indelingen en werkruimtes",
         "blocks": [
-          { "ul": [
-            "**Panelen**: sleep een sessie uit de lijst naar een paneel.",
-            "**Indelingen**: van 1 tot 16 panelen. De keuzelijst toont alleen de indelingen die op je scherm passen.",
-            "**Werkruimtes**: de tabbladen bovenaan. Elke werkruimte bewaart haar eigen indeling en sessies. Dubbelklik op een tabblad om het te hernoemen.",
-            "**Telefoon**: één paneel tegelijk. Met de balk onderaan wissel je tussen de panelen."
-          ] },
-          { "shot": "main", "alt": "Een indeling met vier panelen. Links staat de lijst met sessies." }
+          {
+            "ul": [
+              "**Panelen**: sleep een sessie uit de lijst naar een paneel, of een paneel op een ander om ze te wisselen.",
+              "**Rasters**: de indelingsknop bovenaan opent een raster. Wijs het aantal kolommen (1 tot 8) en rijen (1 of 2) aan.",
+              "**Werkruimtes**: de tabbladen bovenaan. Elke werkruimte bewaart haar eigen indeling en sessies. Dubbelklik op een tabblad om het te hernoemen.",
+              "**Telefoon**: één paneel tegelijk. Met de balk onderaan wissel je tussen de panelen."
+            ]
+          },
+          {
+            "shot": "main",
+            "alt": "Een indeling met vier panelen. Links staat de lijst met sessies."
+          }
         ]
       },
       {
         "id": "git",
         "title": "Git",
         "blocks": [
-          { "p": "Als de map van een sessie een git-repository is, toont de kop van het paneel de branch en het aantal gewijzigde bestanden." },
-          { "ul": [
-            "**Live volgen**: tijdens een beurt verschijnt elke branchwissel, commit, reset of merge in het gesprek.",
-            "**Van branch wisselen**: klik op de knop met de branchnaam en dan op “Van branch wisselen”. Typ een nieuwe naam om een branch te maken.",
-            "**Wijzigingen bekijken**: druk op [[alt+G]]."
-          ] },
-          { "p": "De weergave van wijzigingen heeft drie modi:" },
-          { "table": {
-            "head": ["Modus", "Wat hij toont"],
-            "rows": [
-              ["Niet gecommit", "Het werk dat nog niet is gecommit."],
-              ["Branch", "Alles wat de branch toevoegt ten opzichte van een basisbranch."],
-              ["Sessie", "Alles wat is gewijzigd sinds het begin van de sessie."]
+          {
+            "p": "Als de map van een sessie een git-repository is, toont de balk onder het berichtveld de branch en het aantal gewijzigde bestanden. Klik erop en dan op “Grafiek” om de grafiek van de repository te openen."
+          },
+          {
+            "ul": [
+              "**Commit**: kies de bestanden, schrijf het bericht of laat Claude het voorstellen.",
+              "**Branches**: sleep een branch op een andere voor een merge of rebase. Het menu van een branch of commit bevat de andere acties.",
+              "**Pull request**: de knop opent er een op GitHub met het hulpmiddel `gh`, geïnstalleerd en aangemeld op je computer."
             ]
-          } },
-          { "shot": "git", "alt": "De weergave van wijzigingen, in de modus Branch." },
-          { "note": "Het deck leest de repository en wisselt van branch. Het doet geen commit, geen push en verwijdert niets. Het weigert van branch te wisselen zolang Claude in de map werkt. Het waarschuwt je ook voordat het van branch wisselt onder een programma dat in een terminal van de map draait." }
+          },
+          {
+            "ul": [
+              "**Live volgen**: tijdens een beurt verschijnt elke branchwissel, commit, reset of merge in het gesprek.",
+              "**Van branch wisselen**: klik op de knop met de branchnaam en dan op “Van branch wisselen”. Typ een nieuwe naam om een branch te maken.",
+              "**Wijzigingen bekijken**: druk op [[alt+G]]."
+            ]
+          },
+          {
+            "p": "De weergave van wijzigingen heeft drie modi:"
+          },
+          {
+            "table": {
+              "head": [
+                "Modus",
+                "Wat hij toont"
+              ],
+              "rows": [
+                [
+                  "Niet gecommit",
+                  "Het werk dat nog niet is gecommit."
+                ],
+                [
+                  "Branch",
+                  "Alles wat de branch toevoegt ten opzichte van een basisbranch."
+                ],
+                [
+                  "Sessie",
+                  "Alles wat is gewijzigd sinds het begin van de sessie."
+                ]
+              ]
+            }
+          },
+          {
+            "shot": "git",
+            "alt": "De git-grafiek van een repository: links de branches, in het midden de commits en rechts de details van een commit."
+          },
+          {
+            "note": "Het deck wisselt niet van branch terwijl Claude in de map werkt. Het waarschuwt je ook voor een branchwissel onder een programma dat in een terminal van de map draait. Bij een conflict kun je de bewerking afbreken via een banner."
+          }
         ]
       },
       {
         "id": "files",
         "title": "Bestanden en editor",
         "blocks": [
-          { "p": "Elke sessie heeft een lichte bestandseditor. Druk op [[alt+E]] of klik op het codepictogram in de kop van het paneel." },
-          { "ul": [
-            "**Bestandenlijst**: de lijst toont de map van de sessie. De mappen `.git` en `node_modules` zijn verborgen. Een letter markeert elk gewijzigd bestand.",
-            "**Opslaan**: [[mod+S]] slaat het geopende bestand op.",
-            "**Bestand gewijzigd op de schijf**: de editor laadt het bestand opnieuw. Heb je niet-opgeslagen wijzigingen, dan kies je tussen jouw versie en de versie op de schijf.",
-            "**Beperkingen**: de editor opent tekstbestanden van hoogstens 1 MB. Hij opent geen bestanden buiten de map van de sessie.",
-            "**Organisatie en werkruimte**: de knop van de bestandseditor, in de bovenbalk en onder aan de sessielijst, opent de editor op de map van de actieve werkruimte, of op de organisatiemap als de werkruimte geen map heeft. Het menu van een werkruimte doet hetzelfde."
-          ] },
-          { "p": "De knop “Openen in code-editor” opent de map of het bestand in VS Code, Cursor of een andere editor. De knop staat in de kop van het paneel, in de editor van het deck, bij elk bestand in de weergave van wijzigingen en in het menu van de organisatie." }
+          {
+            "p": "Elke sessie heeft een lichte bestandseditor. Druk op [[alt+E]] of klik op het codepictogram onder het berichtveld."
+          },
+          {
+            "ul": [
+              "**Bestandenlijst**: de lijst toont de map van de sessie. De mappen `.git` en `node_modules` zijn verborgen. Een letter markeert elk gewijzigd bestand.",
+              "**Opslaan**: [[mod+S]] slaat het geopende bestand op.",
+              "**Bestand gewijzigd op de schijf**: de editor laadt het bestand opnieuw. Heb je niet-opgeslagen wijzigingen, dan kies je tussen jouw versie en de versie op de schijf.",
+              "**Beperkingen**: de editor opent tekstbestanden van hoogstens 1 MB. Hij opent geen bestanden buiten de map van de sessie.",
+              "**Organisatie en werkruimte**: de knop van de bestandseditor, in de bovenbalk en onder aan de sessielijst, opent de editor op de map van de actieve werkruimte, of op de organisatiemap als de werkruimte geen map heeft. Het menu van een werkruimte doet hetzelfde."
+            ]
+          },
+          {
+            "p": "De knop “Openen in code-editor” opent de map of het bestand in VS Code, Cursor of een andere editor. De knop staat in het menu van de sessie, in de editor van het deck, bij elk bestand in de weergave van wijzigingen en in het menu van de organisatie."
+          }
         ]
       },
       {
         "id": "terminal",
         "title": "Terminal",
         "blocks": [
-          { "p": "Elke sessie heeft een terminal, geopend in de map van de sessie. Druk op [[alt+T]] of klik op het terminalpictogram in de kop van het paneel." },
-          { "ul": [
-            "**Hoogte**: sleep de greep boven de terminal. Een knop vergroot de terminal tot het hele paneel.",
-            "**Levensduur**: de terminal blijft draaien als je hem verbergt of de pagina opnieuw laadt. Hij stopt samen met de sessie of het deck.",
-            "**Kleuren**: de terminal neemt het thema van de organisatie over.",
-            "**Tabbladen**: open tot 8 terminals met de knop +. Het potlood hernoemt een tabblad, het kruis sluit het en stopt de shell.",
-            "**Organisatie en werkruimte**: de terminalknop, in de bovenbalk en onder aan de sessielijst, opent de terminals van de map van de actieve werkruimte in een volledige weergave, of van de organisatiemap als de werkruimte geen map heeft. Het menu van een werkruimte doet hetzelfde. De balk toont de map waarin de actieve terminal staat.",
-            "**Draaiende programma's**: de terminalknop toont hoeveel programma's er in de terminals draaien. Klik erop om elk programma te zien, met zijn map, branch en poorten, en het te tonen of te stoppen. Het deck waarschuwt je voor een branchwissel onder een draaiend programma, en Claude moet het je vragen voor een opdracht die de bestanden eronder wijzigt, in elke machtigingsmodus."
-          ] },
-          { "note": "Claude kan de terminals van zijn sessie lezen en er opdrachten in typen, met jouw toestemming. Je ziet de opdracht en de uitvoer live, en je kunt in dezelfde shell antwoorden." }
+          {
+            "p": "Elke sessie heeft een terminal, geopend in de map van de sessie. Druk op [[alt+T]] of klik op het terminalpictogram onder het berichtveld."
+          },
+          {
+            "ul": [
+              "**Hoogte**: sleep de greep boven de terminal. Een knop vergroot de terminal tot het hele paneel.",
+              "**Levensduur**: de terminal blijft draaien als je hem verbergt of de pagina opnieuw laadt. Hij stopt samen met de sessie of het deck.",
+              "**Kleuren**: de terminal neemt het thema van de organisatie over.",
+              "**Tabbladen**: open tot 8 terminals met de knop +. Het potlood hernoemt een tabblad, het kruis sluit het en stopt de shell.",
+              "**Organisatie en werkruimte**: de terminalknop, in de bovenbalk en onder aan de sessielijst, opent de terminals van de map van de actieve werkruimte in een volledige weergave, of van de organisatiemap als de werkruimte geen map heeft. Het menu van een werkruimte doet hetzelfde. De balk toont de map waarin de actieve terminal staat.",
+              "**Draaiende programma's**: de terminalknop toont hoeveel programma's er in de terminals draaien. Klik erop om elk programma te zien, met zijn map, branch en poorten, en het te tonen of te stoppen. Het deck waarschuwt je voor een branchwissel onder een draaiend programma, en Claude moet het je vragen voor een opdracht die de bestanden eronder wijzigt, in elke machtigingsmodus.",
+              "**Poorten**: in de lijst met programma's opent een knop de poort van een lokale server in je browser.",
+              "**Achtergrondtaken**: een teller onder het berichtveld toont hoeveel Claude op de achtergrond heeft gestart. Klik erop om elke taak te zien en te stoppen."
+            ]
+          },
+          {
+            "note": "Claude kan de terminals van zijn sessie lezen en er opdrachten in typen, met jouw toestemming. Je ziet de opdracht en de uitvoer live, en je kunt in dezelfde shell antwoorden."
+          }
         ]
       },
       {
         "id": "browser",
         "title": "Browser",
         "blocks": [
-          { "p": "Links openen in je eigen browser. Kies hem in de organisatie-instellingen, tabblad Algemeen, lijst ‘Browser’. Een werkruimte kan in zijn instellingen een andere kiezen. Zonder keuze opent de standaardbrowser van het systeem ze." },
-          { "p": "Druk op [[alt+B]], of kies ‘Browser openen’ in het menu van de sessie. De browserknop in de bovenbalk opent de browser van de werkruimte." },
-          { "ul": [
-            "**Chromium-familie**: met Chrome, Edge, Brave, Vivaldi, Opera of Chromium kan Claude ook pagina's openen, lezen en erin klikken.",
-            "**Andere browsers**: Firefox, Zen, Safari en Arc openen links. Claude bestuurt ze niet.",
-            "**Aanmeldingen**: Claude gebruikt een eigen profiel per organisatie, in `~/.marcel-deck/browser-profiles`, los van je gewone profiel. Je aanmeldingen blijven daar van de ene sessie naar de andere. Als je een organisatie verwijdert, worden haar profielen verwijderd.",
-            "**Nieuw venster**: de optie ‘Links openen in een nieuw venster’ in de organisatie-instellingen opent elke link in een venster, niet in een tabblad."
-          ] },
-          { "note": "Claude leest een pagina zonder te vragen. Het vraagt eerst voordat het een pagina opent, klikt of typt. Typ je wachtwoorden zelf." }
+          {
+            "p": "Links openen in je eigen browser. Kies hem in de organisatie-instellingen, tabblad Algemeen, lijst ‘Browser’. Een werkruimte kan in zijn instellingen een andere kiezen. Zonder keuze opent de standaardbrowser van het systeem ze."
+          },
+          {
+            "p": "Druk op [[alt+B]], of kies ‘Browser openen’ in het menu van de sessie. De browserknop in de bovenbalk opent de browser van de werkruimte."
+          },
+          {
+            "ul": [
+              "**Chromium-familie**: met Chrome, Edge, Brave, Vivaldi, Opera of Chromium kan Claude ook pagina's openen, lezen en erin klikken.",
+              "**Andere browsers**: Firefox, Zen, Safari en Arc openen links. Claude bestuurt ze niet.",
+              "**Aanmeldingen**: Claude gebruikt een eigen profiel per organisatie, in `~/.marcel-deck/browser-profiles`, los van je gewone profiel. Je aanmeldingen blijven daar van de ene sessie naar de andere. Als je een organisatie verwijdert, worden haar profielen verwijderd.",
+              "**Nieuw venster**: de optie ‘Links openen in een nieuw venster’ in de organisatie-instellingen opent elke link in een venster, niet in een tabblad."
+            ]
+          },
+          {
+            "note": "Claude leest een pagina zonder te vragen. Het vraagt eerst voordat het een pagina opent, klikt of typt. Typ je wachtwoorden zelf."
+          }
         ]
       },
       {
         "id": "stats",
         "title": "Statistieken en uitgaven",
         "blocks": [
-          { "p": "Druk op [[alt+S]] of klik rechtsboven op het grafiekpictogram." },
-          { "ul": [
-            "De uitgaven per dag en per uur, per model.",
-            "De limieten van je abonnement: 5 uur, week en per model. De ringen in de bovenbalk tonen ze ook.",
-            "Bedragen zijn het equivalent van de API-prijs. Met een Claude-abonnement wordt niets per token gefactureerd: ze helpen je sessies te vergelijken.",
-            "De details van een sessie: kosten van elke beurt, gewijzigde bestanden, subagents.",
-            "Een verslag van de sessie, op aanvraag geschreven."
-          ] },
-          { "shot": "stats", "alt": "De statistiekenpagina van een organisatie." }
+          {
+            "p": "Druk op [[alt+S]] of klik rechtsboven op het grafiekpictogram."
+          },
+          {
+            "ul": [
+              "De uitgaven per dag en per uur, per model.",
+              "De limieten van je abonnement: 5 uur, week en per model. De ringen in de bovenbalk tonen ze ook.",
+              "Bedragen zijn het equivalent van de API-prijs. Met een Claude-abonnement wordt niets per token gefactureerd: ze helpen je sessies te vergelijken.",
+              "De details van een sessie: kosten van elke beurt, gewijzigde bestanden, subagents.",
+              "Een verslag van de sessie, op aanvraag geschreven."
+            ]
+          },
+          {
+            "shot": "stats",
+            "alt": "De statistiekenpagina van een organisatie."
+          }
         ]
       },
       {
         "id": "keys",
         "title": "Sneltoetsen",
         "blocks": [
-          { "p": "Het deck en deze pagina tonen de toetsen van je eigen toetsenbord: symbolen op een Mac, woorden op Windows en Linux." },
-          { "oskeys": true },
-          { "table": {
-            "head": ["Sneltoets", "Actie"],
-            "rows": [
-              ["[[mod+K]]", "Naar een sessie, organisatie, werkruimte of actie"],
-              ["[[mod+J]]", "Naar de volgende wachtende sessie"],
-              ["[[mod+1]] … [[mod+9]]", "Naar paneel 1 tot 9"],
-              ["[[alt+1]] … [[alt+9]]", "Naar organisatie 1 tot 9"],
-              ["[[mod+B]]", "De lijst met sessies tonen of verbergen"],
-              ["[[alt+N]]", "Nieuwe sessie"],
-              ["[[alt+S]]", "Statistieken en uitgaven"],
-              ["[[alt+G]]", "De git-wijzigingen van de actieve sessie bekijken"],
-              ["[[alt+E]]", "De bestandseditor van de actieve sessie openen of sluiten"],
-              ["[[alt+T]]", "De terminal van de actieve sessie openen of verbergen"],
-              ["[[alt+B]]", "De browser van de actieve sessie openen"],
-              ["[[mod+S]]", "Het geopende bestand in de editor opslaan"],
-              ["[[enter]]", "Het bericht verzenden"],
-              ["[[shift+enter]]", "Nieuwe regel in het bericht"],
-              ["[[esc]]", "Claude stoppen in het actieve paneel"]
-            ]
-          } }
+          {
+            "p": "Het deck en deze pagina tonen de toetsen van je eigen toetsenbord: symbolen op een Mac, woorden op Windows en Linux."
+          },
+          {
+            "oskeys": true
+          },
+          {
+            "table": {
+              "head": [
+                "Sneltoets",
+                "Actie"
+              ],
+              "rows": [
+                [
+                  "[[mod+K]]",
+                  "Naar een sessie, organisatie, werkruimte of actie"
+                ],
+                [
+                  "[[mod+J]]",
+                  "Naar de volgende wachtende sessie"
+                ],
+                [
+                  "[[mod+I]]",
+                  "Beantwoorden wat er wacht, in alle sessies"
+                ],
+                [
+                  "[[mod+1]] … [[mod+9]]",
+                  "Naar paneel 1 tot 9"
+                ],
+                [
+                  "[[alt+shift+←]] [[alt+shift+→]]",
+                  "Het actieve paneel wisselen met het vorige of volgende"
+                ],
+                [
+                  "[[alt+1]] … [[alt+9]]",
+                  "Naar organisatie 1 tot 9"
+                ],
+                [
+                  "[[mod+B]]",
+                  "De lijst met sessies tonen of verbergen"
+                ],
+                [
+                  "[[alt+N]]",
+                  "Nieuwe sessie"
+                ],
+                [
+                  "[[alt+S]]",
+                  "Statistieken en uitgaven"
+                ],
+                [
+                  "[[alt+G]]",
+                  "De git-wijzigingen van de actieve sessie bekijken"
+                ],
+                [
+                  "[[alt+E]]",
+                  "De bestandseditor van de actieve sessie openen of sluiten"
+                ],
+                [
+                  "[[alt+T]]",
+                  "De terminal van de actieve sessie openen of verbergen"
+                ],
+                [
+                  "[[alt+B]]",
+                  "De browser van de actieve sessie openen"
+                ],
+                [
+                  "[[mod+S]]",
+                  "Het geopende bestand in de editor opslaan"
+                ],
+                [
+                  "[[enter]]",
+                  "Het bericht verzenden"
+                ],
+                [
+                  "[[shift+enter]]",
+                  "Nieuwe regel in het bericht"
+                ],
+                [
+                  "[[esc]]",
+                  "Claude stoppen in het actieve paneel"
+                ]
+              ]
+            }
+          }
         ]
       },
       {
         "id": "limits",
         "title": "Huidige beperkingen",
         "blocks": [
-          { "ul": [
-            "Het deck kan nog geen afbeeldingen of bestanden meesturen in berichten.",
-            "Tools die alleen in de desktopapp van Claude zitten, zijn niet beschikbaar: computerbesturing, artifacts.",
-            "Claude bestuurt alleen browsers van de Chromium-familie, behalve Arc.",
-            "Het Windows-installatieprogramma is nog niet ondertekend."
-          ] }
+          {
+            "ul": [
+              "Het deck kan nog geen afbeeldingen of bestanden meesturen in berichten.",
+              "Tools die alleen in de desktopapp van Claude zitten, zijn niet beschikbaar: computerbesturing, artifacts.",
+              "Claude bestuurt alleen browsers van de Chromium-familie, behalve Arc.",
+              "Het Windows-installatieprogramma is nog niet ondertekend."
+            ]
+          }
         ]
       }
     ]

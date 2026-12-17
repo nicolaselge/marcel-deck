@@ -39,7 +39,7 @@
       "linux": "Linux",
       "macNeed": "macOS 13 ou plus récent.",
       "winNeed": "Windows 10 ou 11, 64 bits.",
-      "linuxNeed": "Distribution 64 bits de la génération d'Ubuntu 24.04 ou plus récente (GTK 4.14, glibc 2.39) : Ubuntu 24.04, Debian 13 ou Fedora 40, par exemple.",
+      "linuxNeed": "Distribution 64 bits de la génération d'Ubuntu 22.04 ou plus récente (WebKitGTK 4.1, glibc 2.35) : Ubuntu 22.04, Debian 12 ou Fedora 40, par exemple.",
       "macArm": "Mac Apple Silicon",
       "macIntel": "Mac Intel",
       "winExe": "Installeur Windows",
@@ -109,15 +109,25 @@
         "shotAlt": "Les réglages d'une organisation, onglet Thème, avec douze thèmes et dix fonds."
       },
       {
-        "id": "git",
-        "title": "Suivez ce que Claude fait dans git",
-        "text": "Chaque panneau montre la branche et le nombre de fichiers modifiés. Pendant un tour, chaque changement de branche et chaque commit apparaît dans la conversation. Une vue complète montre les différences, fichier par fichier.",
+        "id": "parallel",
+        "title": "Gardez le fil de plusieurs sessions",
+        "text": "Une seule liste réunit tout ce qui attend votre réponse, dans toutes les sessions. Vous répondez depuis cette liste, sans changer de panneau. Une session peut aussi travailler dans son propre worktree, sans gêner les autres.",
         "points": [
-          "Travail en cours, apport de la branche ou bilan de la session",
-          "Changement et création de branche depuis le panneau",
-          "Lecture seule : le deck ne fait ni commit ni push"
+          "Tâches de fond visibles, avec un bouton pour les arrêter",
+          "Retour en arrière sur les fichiers changés par Claude",
+          "Vos prompts enregistrés, dans le menu `/`"
+        ]
+      },
+      {
+        "id": "git",
+        "title": "Voyez vos branches et agissez dessus",
+        "text": "Le graphe du dépôt montre les branches, les fusions, les tags et les worktrees, et se met à jour en direct. Pendant un tour, chaque commit et chaque changement de branche apparaît aussi dans la conversation.",
+        "points": [
+          "Commit, push, pull, stash et pull request",
+          "Une branche glissée sur une autre : fusion ou rebase",
+          "Différences par commit, par branche ou par session"
         ],
-        "shotAlt": "La vue des modifications git : la liste des fichiers à gauche et les différences à droite."
+        "shotAlt": "Le graphe git d'un dépôt : les branches à gauche, les commits au centre et le détail d'un commit à droite."
       },
       {
         "id": "stats",
@@ -333,6 +343,9 @@
           },
           {
             "p": "L'onglet Contexte contient un texte que Claude reçoit dans chaque session de l'organisation. Un espace et une session peuvent ajouter leur propre contexte. Ils peuvent aussi utiliser leur propre dossier, à l'intérieur du dossier de leur parent."
+          },
+          {
+            "p": "Trois onglets règlent le travail des sessions. « Sessions » contient les worktrees et l'affichage des conversations. « Prompts » garde les textes que vous insérez avec `/`. « Serveurs MCP » désactive les serveurs inutiles à l'organisation."
           }
         ]
       },
@@ -390,7 +403,8 @@
               "12 thèmes : 8 sombres (Nébuleuse, Aurore, Synthwave, Magma, Graphite, Abysse, Forêt, Minuit) et 4 clairs (Porcelaine, Sable, Menthe, Lavande).",
               "Une couleur d'accent libre.",
               "10 fonds : étoiles, constellations, aurores, lucioles, pluie, vagues, grille, points, relief ou sobre. Relief dessine des courbes de niveau qui bougent lentement, avec une lueur qui se déplace.",
-              "Animations complètes ou calmes. Le deck suit aussi le réglage « Réduire les animations » du système."
+              "Animations complètes ou calmes. Le deck suit aussi le réglage « Réduire les animations » du système.",
+              "Rendu automatique, léger ou complet. En automatique, le deck passe au rendu léger sur une machine lente."
             ]
           },
           {
@@ -455,7 +469,15 @@
             "p": "Sous la zone de message, une pastille règle le modèle et l'effort de la session. Tapez `/` pour les commandes et les skills. [[enter]] envoie le message, [[shift+enter]] ajoute une ligne et [[esc]] arrête Claude."
           },
           {
-            "p": "Vous pouvez envoyer un message pendant que Claude travaille : il attend dans une file et part à la fin du tour. Chaque message et chaque bloc de code a un bouton pour le copier. Pour joindre un fichier, le deck insère son chemin après `@`."
+            "p": "Vous pouvez envoyer un message pendant que Claude travaille : il le lit à sa prochaine étape. Chaque message et chaque bloc de code a un bouton pour le copier. Pour joindre un fichier, le deck insère son chemin après `@`."
+          },
+          {
+            "ul": [
+              "**Titre** : Claude lit le titre de la session. Écrivez-y un numéro de ticket ou un nom de client, il ne vous le redemandera pas.",
+              "**Worktree** : une nouvelle session peut recevoir son propre dossier et sa propre branche. Le dossier et le format du nom se règlent pour l'organisation, l'espace ou la session.",
+              "**Revenir en arrière** : remettez les fichiers dans l'état d'avant un message, ou dupliquez la session jusqu'à une réponse pour essayer autre chose.",
+              "**Messages seuls** : un filtre masque les étapes de Claude et garde vos demandes, ses réponses et ses questions. Il se règle pour l'organisation ou pour une session."
+            ]
           }
         ]
       },
@@ -495,6 +517,9 @@
           },
           {
             "p": "Quand Claude pose une question ou demande une autorisation, des boutons apparaissent dans le panneau. Le contour du panneau pulse en ambre."
+          },
+          {
+            "p": "Pour répondre à tout au même endroit, appuyez sur [[mod+I]] : la liste « À vous de jouer » réunit ce qui attend, dans toutes les sessions."
           }
         ]
       },
@@ -504,8 +529,8 @@
         "blocks": [
           {
             "ul": [
-              "**Panneaux** : glissez une session de la liste vers un panneau.",
-              "**Grilles** : de 1 à 16 panneaux. Le sélecteur montre seulement les grilles qui tiennent sur votre écran.",
+              "**Panneaux** : glissez une session de la liste vers un panneau, ou un panneau sur un autre pour les échanger.",
+              "**Grilles** : le bouton de disposition, en haut, ouvre une grille. Pointez le nombre de colonnes (1 à 8) et de lignes (1 ou 2).",
               "**Espaces** : les onglets du haut. Chaque espace garde sa grille et ses sessions. Double-cliquez sur un onglet pour le renommer.",
               "**Téléphone** : un panneau à la fois. La barre du bas passe d'un panneau à l'autre."
             ]
@@ -521,7 +546,14 @@
         "title": "Git",
         "blocks": [
           {
-            "p": "Quand le dossier d'une session est un dépôt git, l'en-tête du panneau montre la branche et le nombre de fichiers modifiés."
+            "p": "Quand le dossier d'une session est un dépôt git, la barre sous la zone de message montre la branche et le nombre de fichiers modifiés. Cliquez dessus, puis sur « Graphe », pour ouvrir le graphe du dépôt."
+          },
+          {
+            "ul": [
+              "**Commit** : choisissez les fichiers, écrivez le message ou laissez Claude le proposer.",
+              "**Branches** : glissez une branche sur une autre pour fusionner ou faire un rebase. Le menu d'une branche ou d'un commit contient les autres actions.",
+              "**Pull request** : le bouton en ouvre une sur GitHub avec l'outil `gh`, installé et connecté sur votre machine."
+            ]
           },
           {
             "ul": [
@@ -557,10 +589,10 @@
           },
           {
             "shot": "git",
-            "alt": "La vue des modifications, en mode Branche."
+            "alt": "Le graphe git d'un dépôt : les branches à gauche, les commits au centre et le détail d'un commit à droite."
           },
           {
-            "note": "Le deck lit le dépôt et change de branche. Il ne fait ni commit, ni push, ni suppression. Il refuse de changer de branche pendant que Claude travaille dans le dossier. Il vous prévient aussi avant de changer de branche sous un programme qui tourne dans un terminal du dossier."
+            "note": "Le deck refuse de changer de branche pendant que Claude travaille dans le dossier. Il vous prévient aussi avant de changer de branche sous un programme qui tourne dans un terminal du dossier. En cas de conflit, un bandeau permet d'abandonner l'opération."
           }
         ]
       },
@@ -569,7 +601,7 @@
         "title": "Fichiers et éditeur",
         "blocks": [
           {
-            "p": "Chaque session a un éditeur de fichiers léger. Appuyez sur [[alt+E]], ou cliquez sur l'icône de code dans l'en-tête du panneau."
+            "p": "Chaque session a un éditeur de fichiers léger. Appuyez sur [[alt+E]], ou cliquez sur l'icône de code sous la zone de message."
           },
           {
             "ul": [
@@ -581,7 +613,7 @@
             ]
           },
           {
-            "p": "Le bouton « Ouvrir dans l'éditeur de code » ouvre le dossier ou le fichier dans VS Code, Cursor ou un autre éditeur. Il est dans l'en-tête du panneau, dans l'éditeur du deck, sur chaque fichier de la vue des modifications et dans le menu de l'organisation."
+            "p": "Le bouton « Ouvrir dans l'éditeur de code » ouvre le dossier ou le fichier dans VS Code, Cursor ou un autre éditeur. Il est dans le menu de la session, dans l'éditeur du deck, sur chaque fichier de la vue des modifications et dans le menu de l'organisation."
           }
         ]
       },
@@ -590,7 +622,7 @@
         "title": "Terminal",
         "blocks": [
           {
-            "p": "Chaque session a un terminal, ouvert dans le dossier de la session. Appuyez sur [[alt+T]], ou cliquez sur l'icône de terminal dans l'en-tête du panneau."
+            "p": "Chaque session a un terminal, ouvert dans le dossier de la session. Appuyez sur [[alt+T]], ou cliquez sur l'icône de terminal sous la zone de message."
           },
           {
             "ul": [
@@ -599,7 +631,9 @@
               "**Couleurs** : le terminal prend le thème de l'organisation.",
               "**Onglets** : ouvrez jusqu'à 8 terminaux avec le bouton +. Le crayon renomme un onglet, la croix le ferme et arrête son shell.",
               "**Organisation et espace** : le bouton terminal, dans la barre du haut et en bas de la liste des sessions, ouvre les terminaux du dossier de l'espace actif dans une vue complète, ou du dossier de l'organisation quand l'espace n'en a pas. Le menu d'un espace fait de même. La barre affiche le dossier où se trouve le terminal actif.",
-              "**Programmes en cours** : le bouton des terminaux montre combien de programmes tournent dans les terminaux. Cliquez dessus pour voir chaque programme, son dossier, sa branche et ses ports, puis l'afficher ou l'arrêter. Le deck vous prévient avant un changement de branche sous un programme en cours, et Claude doit vous demander avant une commande qui modifie les fichiers sous lui, dans tous les modes de permission."
+              "**Programmes en cours** : le bouton des terminaux montre combien de programmes tournent dans les terminaux. Cliquez dessus pour voir chaque programme, son dossier, sa branche et ses ports, puis l'afficher ou l'arrêter. Le deck vous prévient avant un changement de branche sous un programme en cours, et Claude doit vous demander avant une commande qui modifie les fichiers sous lui, dans tous les modes de permission.",
+              "**Ports** : dans la liste des programmes, un bouton ouvre le port d'un serveur local dans votre navigateur.",
+              "**Tâches de fond** : une pastille sous la zone de message compte ce que Claude a lancé en arrière-plan. Cliquez dessus pour voir chaque tâche et l'arrêter."
             ]
           },
           {
@@ -678,8 +712,16 @@
                   "Aller à la prochaine session qui attend"
                 ],
                 [
+                  "[[mod+I]]",
+                  "Répondre à ce qui attend, dans toutes les sessions"
+                ],
+                [
                   "[[mod+1]] … [[mod+9]]",
                   "Aller au panneau 1 à 9"
+                ],
+                [
+                  "[[alt+shift+←]] [[alt+shift+→]]",
+                  "Échanger le panneau actif avec le précédent ou le suivant"
                 ],
                 [
                   "[[alt+1]] … [[alt+9]]",

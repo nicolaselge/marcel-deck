@@ -22,7 +22,7 @@
 .git-chip.moved { animation: git-moved 1.1s var(--ease-out); }
 @keyframes git-moved { 0% { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 0 var(--accent-line); } 60% { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 8px transparent; } 100% { box-shadow: inset 0 0 0 1px var(--line); } }
 @container pane (max-width: 700px) { .pane-acts .git-chip { max-width: 160px; } }
-@container pane (max-width: 560px) { .pane-acts .git-chip { max-width: 112px; } }
+@container pane (max-width: 620px) { .pane-acts .git-chip { max-width: 120px; } }
 @container pane (max-width: 480px) { .pane-acts .git-chip { padding: 0 8px; } .pane-acts .git-chip .gb { display: none; } }
 
 /* ---------- Transcript line ---------- */
