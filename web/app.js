@@ -2583,20 +2583,23 @@ function md(src) {
 
 // ---------- Composer ----------
 
-/** The messages that wait for the end of Claude's turn, above the composer. */
+/** The messages that wait for Claude, above the composer. A sent one is already with Claude Code: it reads it at its next step. */
 function paintQueue(pane, s) {
   const box = $('.queue', pane);
   if (!box) return;
   const q = s.queue || [];
-  const key = JSON.stringify([q.map(x => x.id), s.queuePaused || false]);
+  const key = JSON.stringify([q.map(x => x.id + (x.sent ? '+' : '')), s.queuePaused || false]);
   if (box.dataset.k === key) return;
   box.dataset.k = key;
   box.hidden = !q.length;
-  box.innerHTML = q.length ? `<div class="queue-head">${ico(s.queuePaused ? 'pause-circle' : 'clock-countdown')}<span>${s.queuePaused ? (s.queuePaused === 'restart' ? t('En pause : le deck a redémarré') : t('En pause : le tour précédent a échoué')) : many(q.length) ? t('{n} messages en attente', { n: q.length }) : t('{n} message en attente', { n: q.length })}</span>${s.queuePaused ? `<button type="button" class="btn sm" data-a="resume">${ico('play')} ${t('Reprendre')}</button>` : ''}</div>` : '';
+  const allSent = q.length && q.every(x => x.sent);
+  box.innerHTML = q.length ? `<div class="queue-head">${ico(s.queuePaused ? 'pause-circle' : 'clock-countdown')}<span>${s.queuePaused ? (s.queuePaused === 'restart' ? t('En pause : le deck a redémarré') : t('En pause : le tour précédent a échoué')) : allSent ? t('Transmis à Claude : il le lira à sa prochaine étape') : many(q.length) ? t('{n} messages en attente', { n: q.length }) : t('{n} message en attente', { n: q.length })}</span>${s.queuePaused ? `<button type="button" class="btn sm" data-a="resume">${ico('play')} ${t('Reprendre')}</button>` : ''}</div>` : '';
   for (const item of q) {
-    const row = h(`<div class="queue-item"><span class="qt"></span><button type="button" class="ibtn sm" aria-label="${t('Retirer de la file')}" data-tip="${t('Retirer de la file')}">${ico('x')}</button></div>`);
+    const row = h(item.sent
+      ? `<div class="queue-item sent"><span class="qt"></span><span class="q-sent" data-tip="${t('Claude a reçu ce message : il ne peut plus être retiré')}">${ico('paper-plane-tilt')}</span></div>`
+      : `<div class="queue-item"><span class="qt"></span><button type="button" class="ibtn sm" aria-label="${t('Retirer de la file')}" data-tip="${t('Retirer de la file')}">${ico('x')}</button></div>`);
     $('.qt', row).textContent = item.text;
-    $('button', row).onclick = () => send({ type: 'unqueue', sessionId: s.id, id: item.id });
+    if (!item.sent) $('button', row).onclick = () => send({ type: 'unqueue', sessionId: s.id, id: item.id });
     box.append(row);
   }
   const resume = $('[data-a=resume]', box);
@@ -2672,19 +2675,38 @@ function buildComposer(s) {
   let menu = null, sel = 0, matches = [];
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 200) + 'px'; sendBtn.disabled = !ta.value.trim(); };
   const closeMenu = () => { menu?.remove(); menu = null; };
+  // The "/" menu: the commands and skills of the session, with their descriptions. A session without a list asks the server
+  // for one (Claude Code reads it without a turn); until it comes, the names from the last turn show, if any.
   const showMenu = () => {
     const m = ta.value.match(/^\/(\S*)$/);
     const cur = state.sessions.get(s.id);
-    if (!m || !cur?.commands?.length) return closeMenu();
-    matches = cur.commands.filter(x => x.toLowerCase().includes(m[1].toLowerCase())).slice(0, 40);
-    if (!matches.length) return closeMenu();
-    sel = Math.min(sel, matches.length - 1);
+    if (!m || !cur) return closeMenu();
+    const loading = !cur.commandInfo;
+    if (loading) loadCommands(s.id);
+    const all = cur.commandInfo || (cur.commands || []).map(name => ({ name, desc: '' }));
+    const q = m[1].toLowerCase();
+    const rank = c => { const n = c.name.toLowerCase(); return n.startsWith(q) ? 0 : n.includes(q) ? 1 : c.desc.toLowerCase().includes(q) ? 2 : 3; };
+    matches = all.map(c => ({ c, r: rank(c) })).filter(x => x.r < 3)
+      .sort((a, b) => a.r - b.r || (a.c.builtin ? 1 : 0) - (b.c.builtin ? 1 : 0) || a.c.name.localeCompare(b.c.name))
+      .slice(0, 60).map(x => x.c);
+    const skills = all.filter(c => !c.builtin).length;
+    const head = loading && !all.length ? t('Chargement des commandes et skills…')
+      : !cur.commandInfo ? t('Liste du dernier tour, mise à jour en cours…')
+      : !matches.length ? t('Aucune commande ni skill pour « {q} »', { q: esc(m[1]) })
+      : t('{skills} skills et {commands} commandes chargées', { skills, commands: all.length - skills });
+    sel = Math.min(sel, Math.max(matches.length - 1, 0));
     if (!menu) { menu = h('<div class="slash-menu" role="listbox"></div>'); c.prepend(menu); }
-    menu.innerHTML = matches.map((x, i) => `<div role="option" class="${i === sel ? 'sel' : ''}" data-i="${i}">/${esc(x)}</div>`).join('');
-    $$('div', menu).forEach(d => d.onmousedown = e => { e.preventDefault(); pick(+d.dataset.i); });
+    menu.setAttribute('aria-label', t('Commandes et skills'));
+    menu.innerHTML = `<p class="slash-head">${loading && !all.length ? ico('circle-notch') : ''}${head}</p>` + matches.map((x, i) => `
+      <div role="option" class="slash-opt${i === sel ? ' sel' : ''}" aria-selected="${i === sel}" data-i="${i}">
+        <span class="slash-name">/${esc(x.name)}${x.hint ? ` <i>${esc(x.hint)}</i>` : ''}</span>
+        ${x.builtin ? '' : `<span class="slash-tag">${t('Skill')}</span>`}
+        ${x.desc ? `<span class="slash-desc">${esc(x.desc)}</span>` : ''}
+      </div>`).join('');
+    $$('.slash-opt', menu).forEach(d => d.onmousedown = e => { e.preventDefault(); pick(+d.dataset.i); });
     $('.sel', menu)?.scrollIntoView({ block: 'nearest' });
   };
-  const pick = i => { ta.value = `/${matches[i]} `; closeMenu(); grow(); ta.focus(); };
+  const pick = i => { if (!matches[i]) return; ta.value = `/${matches[i].name} `; closeMenu(); grow(); ta.focus(); };
   const submit = () => {
     const text = ta.value.trim();
     if (!text) return;
@@ -2697,9 +2719,9 @@ function buildComposer(s) {
   ta.oninput = () => { grow(); sel = 0; showMenu(); };
   ta.onkeydown = e => {
     if (menu) {
-      if (e.key === 'ArrowDown') { e.preventDefault(); sel = (sel + 1) % matches.length; showMenu(); return; }
-      if (e.key === 'ArrowUp') { e.preventDefault(); sel = (sel - 1 + matches.length) % matches.length; showMenu(); return; }
-      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); pick(sel); return; }
+      if (e.key === 'ArrowDown' && matches.length) { e.preventDefault(); sel = (sel + 1) % matches.length; showMenu(); return; }
+      if (e.key === 'ArrowUp' && matches.length) { e.preventDefault(); sel = (sel - 1 + matches.length) % matches.length; showMenu(); return; }
+      if ((e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) && matches.length) { e.preventDefault(); pick(sel); return; }
       if (e.key === 'Escape') { closeMenu(); return; }
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && innerWidth > 760) { e.preventDefault(); submit(); }
@@ -2727,6 +2749,14 @@ function buildComposer(s) {
     attachFiles(c.closest('.pane'), files);
   });
   return c;
+}
+
+/** Asks the server for the "/" menu of a session, once per page: the list arrives with the sessions. */
+const commandAsks = new Set();
+function loadCommands(id) {
+  if (commandAsks.has(id)) return;
+  commandAsks.add(id);
+  api('POST', `/api/sessions/${id}/commands`).catch(e => { commandAsks.delete(id); toast(t('Impossible de lire les commandes et skills : {error}', { error: e.message }), 'error'); });
 }
 
 // ---------- New session ----------

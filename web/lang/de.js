@@ -885,4 +885,15 @@ export default {
   "Le deck utilise le compte du jeton. Claude Code coupe alors l'extension Chrome et les connecteurs claude.ai : Claude pilote à la place le navigateur choisi plus bas, s'il est de la famille Chromium (Chrome, Edge, Brave…).": "Das Deck nutzt das Konto des Tokens. Claude Code schaltet dann die Chrome-Erweiterung und die claude.ai-Konnektoren ab: Claude steuert stattdessen den unten gewählten Browser, wenn er zur Chromium-Familie gehört (Chrome, Edge, Brave…).",
   "Seules les adresses http et https s'ouvrent dans un navigateur.": "Nur http- und https-Adressen öffnen sich in einem Browser.",
   "Aucun navigateur trouvé sur cette machine.": "Auf diesem Rechner wurde kein Browser gefunden.",
+  // The "/" menu: commands and skills
+  "Chargement des commandes et skills…": "Befehle und Skills werden geladen…",
+  "Liste du dernier tour, mise à jour en cours…": "Liste aus der letzten Runde, wird aktualisiert…",
+  "Aucune commande ni skill pour « {q} »": "Kein Befehl und kein Skill für „{q}“",
+  "{skills} skills et {commands} commandes chargées": "{skills} Skills und {commands} Befehle geladen",
+  "Commandes et skills": "Befehle und Skills",
+  "Skill": "Skill",
+  "Impossible de lire les commandes et skills : {error}": "Befehle und Skills können nicht gelesen werden: {error}",
+  // Messages sent while Claude works
+  "Transmis à Claude : il le lira à sa prochaine étape": "An Claude gesendet: Es liest die Nachricht beim nächsten Schritt",
+  "Claude a reçu ce message : il ne peut plus être retiré": "Claude hat diese Nachricht: Sie kann nicht mehr entfernt werden",
 };

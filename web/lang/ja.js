@@ -885,4 +885,15 @@ export default {
   "Le deck utilise le compte du jeton. Claude Code coupe alors l'extension Chrome et les connecteurs claude.ai : Claude pilote à la place le navigateur choisi plus bas, s'il est de la famille Chromium (Chrome, Edge, Brave…).": "deck はトークンのアカウントを使います。この場合 Claude Code は Chrome 拡張機能と claude.ai コネクターを無効にします:代わりに Claude は、下で選んだブラウザーが Chromium 系(Chrome、Edge、Brave など)であればそれを操作します。",
   "Seules les adresses http et https s'ouvrent dans un navigateur.": "ブラウザーで開けるのは http と https のアドレスだけです。",
   "Aucun navigateur trouvé sur cette machine.": "このマシンにブラウザーが見つかりません。",
+  // The "/" menu: commands and skills
+  "Chargement des commandes et skills…": "コマンドとスキルを読み込んでいます…",
+  "Liste du dernier tour, mise à jour en cours…": "前回のターンのリストです。更新しています…",
+  "Aucune commande ni skill pour « {q} »": "「{q}」に一致するコマンドやスキルはありません",
+  "{skills} skills et {commands} commandes chargées": "スキル {skills} 件とコマンド {commands} 件を読み込みました",
+  "Commandes et skills": "コマンドとスキル",
+  "Skill": "スキル",
+  "Impossible de lire les commandes et skills : {error}": "コマンドとスキルを読み込めません: {error}",
+  // Messages sent while Claude works
+  "Transmis à Claude : il le lira à sa prochaine étape": "Claude に送信済み:次のステップで読み込みます",
+  "Claude a reçu ce message : il ne peut plus être retiré": "Claude はこのメッセージを受け取りました。取り消せません",
 };

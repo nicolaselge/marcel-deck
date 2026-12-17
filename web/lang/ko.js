@@ -885,4 +885,15 @@ export default {
   "Le deck utilise le compte du jeton. Claude Code coupe alors l'extension Chrome et les connecteurs claude.ai : Claude pilote à la place le navigateur choisi plus bas, s'il est de la famille Chromium (Chrome, Edge, Brave…).": "deck은 토큰의 계정을 사용합니다. 이때 Claude Code는 Chrome 확장 프로그램과 claude.ai 커넥터를 끕니다: 대신 Claude는 아래에서 고른 브라우저가 Chromium 계열(Chrome, Edge, Brave 등)이면 그 브라우저를 조작합니다.",
   "Seules les adresses http et https s'ouvrent dans un navigateur.": "브라우저에서는 http와 https 주소만 열립니다.",
   "Aucun navigateur trouvé sur cette machine.": "이 컴퓨터에서 브라우저를 찾을 수 없습니다.",
+  // The "/" menu: commands and skills
+  "Chargement des commandes et skills…": "명령과 스킬을 불러오는 중…",
+  "Liste du dernier tour, mise à jour en cours…": "지난 턴의 목록입니다. 업데이트 중…",
+  "Aucune commande ni skill pour « {q} »": "\"{q}\"에 해당하는 명령이나 스킬이 없습니다",
+  "{skills} skills et {commands} commandes chargées": "스킬 {skills}개와 명령 {commands}개를 불러왔습니다",
+  "Commandes et skills": "명령과 스킬",
+  "Skill": "스킬",
+  "Impossible de lire les commandes et skills : {error}": "명령과 스킬을 읽을 수 없습니다: {error}",
+  // Messages sent while Claude works
+  "Transmis à Claude : il le lira à sa prochaine étape": "Claude에게 전달됨: 다음 단계에서 읽습니다",
+  "Claude a reçu ce message : il ne peut plus être retiré": "Claude가 이 메시지를 받았습니다. 더 이상 뺄 수 없습니다",
 };

@@ -885,4 +885,15 @@ export default {
   "Le deck utilise le compte du jeton. Claude Code coupe alors l'extension Chrome et les connecteurs claude.ai : Claude pilote à la place le navigateur choisi plus bas, s'il est de la famille Chromium (Chrome, Edge, Brave…).": "deck 使用令牌的账户。此时 Claude Code 会关闭 Chrome 扩展和 claude.ai 连接器:Claude 改为操作下方选择的浏览器(如果它属于 Chromium 系,如 Chrome、Edge、Brave 等)。",
   "Seules les adresses http et https s'ouvrent dans un navigateur.": "只有 http 和 https 地址可以在浏览器中打开。",
   "Aucun navigateur trouvé sur cette machine.": "在此电脑上未找到浏览器。",
+  // The "/" menu: commands and skills
+  "Chargement des commandes et skills…": "正在加载命令和技能…",
+  "Liste du dernier tour, mise à jour en cours…": "上一轮的列表，正在更新…",
+  "Aucune commande ni skill pour « {q} »": "没有与“{q}”匹配的命令或技能",
+  "{skills} skills et {commands} commandes chargées": "已加载 {skills} 个技能和 {commands} 个命令",
+  "Commandes et skills": "命令和技能",
+  "Skill": "技能",
+  "Impossible de lire les commandes et skills : {error}": "无法读取命令和技能：{error}",
+  // Messages sent while Claude works
+  "Transmis à Claude : il le lira à sa prochaine étape": "已发送给 Claude：它会在下一步读取",
+  "Claude a reçu ce message : il ne peut plus être retiré": "Claude 已收到此消息，无法再撤回",
 };

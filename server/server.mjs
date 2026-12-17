@@ -111,7 +111,7 @@ const sessions = new Map();
 for (const s of readJson(SESSIONS_FILE, [])) {
   if (s.status === 'running' || s.status === 'waiting') s.status = 'idle';
   // Messages queued for a turn that the last stop of the server cut: they are kept, the user sends them again.
-  if (s.queue?.length) s.queuePaused = 'restart';
+  if (s.queue?.length) { s.queuePaused = 'restart'; for (const q of s.queue) delete q.sent; }
   // No turn runs at start: a live cost or a working agent left by a crash would stay in the figures.
   if (s.stats) { s.stats.live = null; for (const a of Object.values(s.stats.agents || {})) if (a.status === 'running') a.status = a.kind === 'main' ? 'idle' : 'stopped'; }
   sessions.set(s.id, s);
@@ -483,7 +483,7 @@ async function guardTool(s, input, signal) {
       if (!pending.delete(id)) return;
       end(false);
       emit(s, { kind: 'answered', id, decision: 'deny' });
-      if (running.has(s.id)) update(s, { status: [...pending.values()].some(x => x.sessionId === s.id) ? 'waiting' : 'running' });
+      if (working(s.id)) update(s, { status: [...pending.values()].some(x => x.sessionId === s.id) ? 'waiting' : 'running' });
     };
     pending.set(id, { sessionId: s.id, resolve: r => end(r?.behavior === 'allow'), kind: 'approval', toolName: input.tool_name, input: input.tool_input });
     // No "always": the answer holds for this command and these processes only.
@@ -555,7 +555,6 @@ async function runTurn(s, text) {
   emit(s, { kind: 'user', text });
   update(s, { status: 'running', lastPrompt: text.slice(0, 140), unread: false });
   const org = getOrg(s.orgId);
-  const tracker = new TurnTracker(s, text);
   const smart = org.smartAgents !== false;
   const append = [smart ? COST_POLICY : '', org.claudeLang ? LANG_POLICY(org.claudeLang) : '', terminalAvailable() ? PROC_POLICY : '', contextPolicy(org, s)].filter(Boolean).join('\n\n');
   refreshGit(s, { quiet: true });   // the position before Claude works: moves made outside the turn are not Claude's
@@ -575,10 +574,26 @@ async function runTurn(s, text) {
   });
 
   const drive = driveServer(browserFor(org, getSpace(org, s.spaceId)), DATA_DIR, org.id);
+  // Open input, as in Claude Desktop: Claude Code ends each turn with its result, also while a process it started runs
+  // in the background, and reads a message sent during a turn at its next step. The end of a background process starts
+  // a turn by itself. The input closes when nothing more can come (see settleRun).
+  const inbox = [];
+  let wake = null;
+  const input = (async function* () {
+    for (;;) {
+      while (inbox.length) { const x = inbox.shift(); if (x === null) return; yield x; }
+      await new Promise(r => { wake = r; });
+    }
+  })();
+  const put = x => { inbox.push(x); const w = wake; wake = null; w?.(); };
+  // The language rule also rides with each message: a system prompt rule alone loses against skills or CLAUDE.md that say "answer in the user's language".
+  // What runs in the terminals of this project rides the same way: it changes between turns, and a system prompt that changes loses its cache.
+  const userMsg = (body, uuid, priority) => ({ type: 'user', uuid, ...(priority ? { priority } : {}), parent_tool_use_id: null,
+    message: { role: 'user', content: [body, procNote(s), org.claudeLang ? LANG_NOTE(org.claudeLang) : ''].filter(Boolean).join('\n\n') } });
+  const firstId = crypto.randomUUID();
+  put(userMsg(text, firstId));
   const q = query({
-    // The language rule also rides with each message: a system prompt rule alone loses against skills or CLAUDE.md that say "answer in the user's language".
-    // What runs in the terminals of this project rides the same way: it changes between turns, and a system prompt that changes loses its cache.
-    prompt: [text, procNote(s), org.claudeLang ? LANG_NOTE(org.claudeLang) : ''].filter(Boolean).join('\n\n'),
+    prompt: input,
     options: {
       cwd: s.cwd,
       // Files attached from a browser are copied outside the project: Claude may read them without asking.
@@ -607,27 +622,56 @@ async function runTurn(s, text) {
       // organization when Claude can drive it (browsers.mjs). Reading needs no question; acting does.
       mcpServers: { deck: deckTools(s), ...(drive ? { browser: drive } : {}) }, allowedTools: [...DECK_READ_TOOLS, ...(drive ? BROWSER_READ_TOOLS : [])],
       // Claude in Chrome: the CLI leaves its browser tools off unless asked.
-      extraArgs: { chrome: null },
+      // replay-user-messages: Claude Code echoes each message when it reads it, so the deck knows when a queued one went in.
+      extraArgs: { chrome: null, 'replay-user-messages': null },
       stderr: line => process.stderr.write(`[${s.id.slice(0, 8)}] ${line}`),
     },
   });
-  const run = { q, abort, stopped: false };
+  // turn: the tracker of the turn in progress, null between turns. bg: background tasks alive. sent: messages handed to
+  // Claude Code that it has not read yet (uuid -> { shown }).
+  const run = { q, abort, stopped: false, turn: new TurnTracker(s, text), bg: 0, sent: new Map(), closed: false, put, userMsg, firstId };
   // Resolved when the figures of the turn are stored: a stop of the server waits for it.
   run.done = new Promise(resolve => { run.stored = resolve; });
   running.set(s.id, run);
 
   try {
     for await (const m of q) {
-      if (tracker.onMessage(m)) pushStats(s);
+      if (run.turn?.onMessage(m)) pushStats(s);
       if (m.type === 'stream_event') continue;   // many per answer, and only the tracker reads them
       if (m.type === 'rate_limit_event') noteRateLimit(org, m.rate_limit_info);
       if (m.type === 'system' && m.subtype === 'init') {
+        // Each turn starts with an init. One that no message of the user started: a background task ended.
+        if (!run.turn) {
+          clearTimeout(run.closeTimer);
+          run.turn = new TurnTracker(s, '');
+          update(s, { status: 'running', unread: false });
+        }
         update(s, {
           sdkSessionId: m.session_id, activeModel: m.model,
           commands: [...new Set([...(m.slash_commands || []), ...(m.skills || [])])].sort(),
           tools: m.tools?.length || 0, mcp: (m.mcp_servers || []).map(x => ({ name: x.name, status: x.status })),
           authSource: m.apiKeySource,
         });
+        // The init message gives names only: the descriptions come from the same process, without delaying the turn.
+        q.supportedCommands().then(list => setCommands(s, list), () => {});
+      } else if (m.type === 'system' && m.subtype === 'commands_changed') {
+        setCommands(s, m.commands);
+      } else if (m.type === 'system' && m.subtype === 'background_tasks_changed') {
+        run.bg = (m.tasks || []).length;
+        if (!run.bg) settleRun(s, run);
+      } else if (m.type === 'user' && m.isReplay) {
+        // Claude Code read a message: a queued one leaves the queue and shows in the conversation, where Claude took it.
+        const sent = run.sent.get(m.uuid);
+        if (sent) {
+          run.sent.delete(m.uuid);
+          const item = (s.queue || []).find(x => x.id === m.uuid);
+          if (item) s.queue = s.queue.filter(x => x !== item);
+          if (!sent.shown && item) {
+            emit(s, { kind: 'user', text: item.text });
+            if (run.turn && !run.turn.prompt) run.turn.prompt = item.text.slice(0, 160);
+            update(s, { lastPrompt: item.text.slice(0, 140) });
+          } else if (item) { saveSessions(); pushSessions(); }
+        }
       } else if (m.type === 'assistant' || m.type === 'user') {
         for (const e of toEvents(m)) if (e.kind !== 'user') emit(s, e);
         if (m.type === 'user') watchGit(s);   // a tool just ran: the branch, HEAD or files may have moved
@@ -636,17 +680,22 @@ async function runTurn(s, text) {
         const halted = run.stopped && !!m.is_error;
         if (halted) run.saidStopped = true;
         // The cost of this turn alone: `total_cost_usd` counts the whole conversation when it was resumed.
-        const spent = tracker.finish(m);
+        const spent = run.turn?.finish(m);
         if (spent) spend(s.orgId, spent);
         // `v: 2`: the cost is the one of this turn. Lines written before held the count of the conversation; the page does not show it.
         emit(s, { kind: 'result', v: 2, ok: !m.is_error, stopped: halted || undefined, subtype: m.subtype, cost: spent ? spent.cost : undefined, estimated: spent && !spent.exact ? true : undefined, ms: m.duration_ms, turns: m.num_turns,
           text: m.is_error && !halted ? (m.result || (m.errors || []).join('\n')) : undefined });
-        if (m.is_error && s.queue?.length && !run.stopped) s.queuePaused = 'error';   // the next messages wait: they would fail the same way
+        if (m.is_error && s.queue?.some(x => !x.sent) && !run.stopped) s.queuePaused = 'error';   // the next messages wait: they would fail the same way
         update(s, { cost: ensureStats(s).cost });
         queueLimits(limitState(org));   // the plan limits moved
+        // The turn is over. The process may stay for a background task or a message on its way (settleRun).
+        run.turn = null;
+        // A message already handed to Claude Code starts the next turn at once: the session stays busy.
+        update(s, run.sent.size ? { status: 'running' } : { status: 'idle', unread: true });
+        settleRun(s, run);
       }
     }
-    update(s, { status: 'idle', unread: true });
+    if (s.status !== 'idle') update(s, { status: 'idle', unread: true });
   } catch (err) {
     const aborted = abort.signal.aborted;
     if (!aborted && !run.stopped && s.queue?.length) s.queuePaused = 'error';   // the next messages wait: they would fail the same way
@@ -656,7 +705,10 @@ async function runTurn(s, text) {
     else if (!run.saidStopped) emit(s, { kind: 'info', text: 'Arrêté.' });   // the result line already says it
     update(s, { status: halted ? 'idle' : 'error', unread: true });
   } finally {
-    const spent = tracker.finish(null);   // no result (stopped, error): keep the estimated spend
+    clearTimeout(run.closeTimer);
+    const spent = run.turn ? run.turn.finish(null) : null;   // no result (stopped, error): keep the estimated spend
+    // Messages handed to Claude Code that it never read go back to the plain queue: the next turn takes them.
+    if (run.sent.size) { for (const x of s.queue || []) if (run.sent.has(x.id)) delete x.sent; saveSessions(); pushSessions(); }
     queueLimits(limitState(org));   // a stopped or failed turn spent on the plan too
     if (spent) { spend(s.orgId, spent); update(s, { cost: ensureStats(s).cost }); }
     run.stored();
@@ -674,9 +726,41 @@ async function runTurn(s, text) {
 
 // ---------- Message queue ----------
 
-// A message sent while Claude works waits in the session's queue. Each one starts its own turn when the
-// previous turn ends. Stopping Claude empties the queue: its messages go back to the composer of the user who stopped.
+// A message sent while Claude works goes into the open input of the session at once (`sent`): Claude Code reads it at
+// its next step, or right after the turn. It shows in the queue until Claude Code says it read it. The queue holds
+// messages for a later turn only when no input is open (the process is closing, a failed turn paused it, a restart).
+// Stopping Claude empties the queue: its messages go back to the composer of the user who stopped.
 const MAX_QUEUE = 50;
+/** Claude works in this session: a turn runs (not only a process kept open for a background task). */
+const working = id => !!running.get(id)?.turn;
+/** Closes the input of a run when nothing more can come: no turn, no background task, no unread message. */
+function settleRun(s, run) {
+  clearTimeout(run.closeTimer);
+  // A short wait: the end of a background task comes before the turn it starts.
+  run.closeTimer = setTimeout(() => {
+    if (run.closed || run.turn || run.bg || run.sent.size) return;
+    run.closed = true;
+    run.put(null);
+  }, 2000);
+}
+function inject(s, run, text) {
+  const id = crypto.randomUUID();
+  clearTimeout(run.closeTimer);
+  if (!run.turn) {
+    // Between turns (a background task keeps the process): the message starts a turn now.
+    emit(s, { kind: 'user', text });
+    run.turn = new TurnTracker(s, text);
+    update(s, { status: 'running', lastPrompt: text.slice(0, 140), unread: false });
+    run.sent.set(id, { shown: true });
+  } else {
+    s.queue ||= [];
+    if (s.queue.length >= MAX_QUEUE) throw userError("La file d'attente est pleine.");
+    s.queue.push({ id, text, at: Date.now(), sent: true });
+    run.sent.set(id, { shown: false });
+    saveSessions(); pushSessions();
+  }
+  run.put(run.userMsg(text, id, 'next'));
+}
 function enqueue(s, text) {
   s.queue ||= [];
   if (s.queue.length >= MAX_QUEUE) throw userError("La file d'attente est pleine.");
@@ -686,11 +770,14 @@ function enqueue(s, text) {
 function drainQueue(s) {
   if (!sessions.has(s.id) || running.has(s.id) || !s.queue?.length || s.queuePaused) return;
   const next = s.queue.shift();
+  saveSessions(); pushSessions();
   runTurn(s, next.text).catch(e => emit(s, { kind: 'error', text: String(e?.message || e) }));
 }
 /** Sends a message: at once when the session is free, else at the end of the queue. */
 function sendMessage(s, text) {
-  if (running.has(s.id)) return enqueue(s, text);
+  const r = running.get(s.id);
+  if (r && !r.closed && !r.stopped && !s.queuePaused) return inject(s, r, text);
+  if (r) return enqueue(s, text);
   if (s.queue?.length) { enqueue(s, text); s.queuePaused = false; return drainQueue(s); }
   return runTurn(s, text);
 }
@@ -700,6 +787,7 @@ async function stopTurn(s, ws, { keepQueue = false } = {}) {
   const r = running.get(s.id);
   if (!r) return;
   r.stopped = true;
+  if (!r.turn) r.saidStopped = true;   // only a process kept for a background task: no turn to report as stopped
   if (s.queue?.length && !keepQueue) {
     const texts = s.queue.map(q => q.text);
     s.queue = []; s.queuePaused = false;
@@ -898,14 +986,41 @@ app.delete('/api/orgs/:id/spaces/:space', wrap(async (req, res) => {
 }));
 
 /** Opens a Claude Code process that waits for a message, asks it something, then closes it. No turn is sent: no cost. */
-async function withIdleQuery(org, fn, ms = 20000) {
+async function withIdleQuery(org, fn, ms = 20000, options = {}) {
   let stop; const idle = new Promise(r => { stop = r; });
   const q = query({ prompt: (async function* () { await idle; })(), options: {
-    env: claudeEnv(org), settingSources: [], cwd: DATA_DIR, persistSession: false,
+    env: claudeEnv(org), settingSources: [], cwd: DATA_DIR, persistSession: false, ...options,
   } });
   try {
     return await Promise.race([fn(q), new Promise((_, no) => setTimeout(() => no(userError('Délai dépassé')), ms))]);
   } finally { stop(); q.close(); }
+}
+
+// ---------- Commands and skills of a session ----------
+
+// The list of the "/" menu, with a description for each entry. Claude Code gives it at the start of each turn;
+// before the first one, an idle query in the folder of the session reads it (no turn: no token spent).
+const slimCommands = list => (list || []).filter(c => c?.name).map(c => ({
+  name: String(c.name), desc: String(c.description || '').replace(/\s+/g, ' ').trim().slice(0, 240),
+  hint: String(c.argumentHint || '').slice(0, 60), ...(c.builtin ? { builtin: true } : {}),
+})).sort((a, b) => a.name.localeCompare(b.name));
+function setCommands(s, list) {
+  const cur = sessions.get(s.id);
+  if (!cur || !Array.isArray(list)) return;
+  const info = slimCommands(list);
+  update(cur, { commandInfo: info, commands: info.map(c => c.name) });
+}
+const commandLoads = new Map();
+function loadCommands(s) {
+  if (commandLoads.has(s.id)) return commandLoads.get(s.id);
+  const org = getOrg(s.orgId);
+  const p = withIdleQuery(org, q => q.supportedCommands(), 45000, {
+    cwd: fs.existsSync(s.cwd) ? s.cwd : DATA_DIR, settingSources: ['user', 'project', 'local'],
+    ...(org.smartAgents !== false ? { agents: DECK_AGENTS } : {}),
+  }).then(list => { setCommands(s, list); return sessions.get(s.id)?.commandInfo || []; })
+    .finally(() => commandLoads.delete(s.id));
+  commandLoads.set(s.id, p);
+  return p;
 }
 
 // ---------- Plan limits (5 hours, week, per model) ----------
@@ -1093,7 +1208,7 @@ function limitsClock() {
   if (limitTick) return;
   limitTick = setInterval(() => {
     const watched = new Set([...clients].filter(ws => ws.readyState === 1 && ws.limitsWatch).map(ws => ws.limitsWatch));
-    const busy = new Set([...running.keys()].map(id => sessions.get(id)?.orgId));
+    const busy = new Set([...running.keys()].filter(working).map(id => sessions.get(id)?.orgId));
     for (const st of limitsState.values()) {
       if (st.inflight || st.timer) continue;
       const orgs = limitOrgs(st);
@@ -1259,6 +1374,7 @@ app.post('/api/sessions', wrap(async (req, res) => {
   sessions.set(s.id, s);
   saveSessions(); pushSessions();
   refreshGit(s, { quiet: true });
+  loadCommands(s).catch(() => {});   // the "/" menu is ready before the first message
   res.json(s);
 }));
 
@@ -1327,6 +1443,12 @@ app.get('/api/sessions/:id/log', wrap(async (req, res) => {
 
 // A file attached to a message from a browser. The body is the raw file (no size limit: it streams to disk).
 // Answers with the path of the copy, that the message then names with @.
+// The "/" menu of a session that has no list yet (made before this version, or its first read failed).
+app.post('/api/sessions/:id/commands', wrap(async (req, res) => {
+  const s = getSession(req.params.id);
+  res.json({ commands: await loadCommands(s) });
+}));
+
 app.post('/api/sessions/:id/upload', wrap(async (req, res) => {
   const s = getSession(req.params.id);
   const raw = path.basename(String(req.query.name || 'file')).replace(/[\u0000-\u001f<>:"/\\|?*]/g, '_').trim() || 'file';
@@ -1349,18 +1471,18 @@ app.get('/api/sessions/:id/git', wrap(async (req, res) => {
   // Idle session: a move seen here was made by the user or another tool, not by Claude in a turn. It still goes to the trail.
   const info = await refreshGit(s);
   res.json({ git: info ? { ...gitBrief(info), root: info.root, headFull: info.headFull, staged: info.staged, unstaged: info.unstaged, untracked: info.untracked } : null,
-    start: s.gitStart || null, trail: (s.gitTrail || []).slice(-100), running: running.has(s.id) });
+    start: s.gitStart || null, trail: (s.gitTrail || []).slice(-100), running: working(s.id) });
 }));
 app.get('/api/sessions/:id/git/branches', wrap(async (req, res) => res.json(await gitBranches(getSession(req.params.id).cwd))));
 app.post('/api/sessions/:id/git/checkout', async (req, res) => {
   try {
     const s = getSession(req.params.id);
-    if (running.has(s.id)) throw userError('Claude travaille dans cette session. Arrêtez-le ou attendez la fin du tour pour changer de branche.');
+    if (working(s.id)) throw userError('Claude travaille dans cette session. Arrêtez-le ou attendez la fin du tour pour changer de branche.');
     // Other sessions of the same working tree (the same folder, or a folder inside the same repository) share these files: do not move the branch under a running one.
     const cwds = [...new Set([...sessions.values()].map(o => o.cwd))];
     const trees = new Map(await Promise.all(cwds.map(async c => [c, await treeOf(c)])));
     const mates = [...sessions.values()].filter(o => o.id !== s.id && trees.get(o.cwd) === trees.get(s.cwd));
-    const busy = mates.find(o => running.has(o.id));
+    const busy = mates.find(o => working(o.id));
     if (busy) throw userError('La session « {title} » travaille dans ce même dossier. Attendez la fin de son tour.', { title: busy.title });
     // Processes run in this working tree (a dev server, a watcher): the files would change under them. The page asks the user, then sends `force`.
     // A new branch at HEAD changes no file: no question.
@@ -1514,7 +1636,7 @@ wss.on('connection', (ws, req) => {
       } else if (msg.type === 'stop') await stopTurn(getSession(msg.sessionId), ws);
       else if (msg.type === 'unqueue') {
         const s = getSession(msg.sessionId);
-        s.queue = (s.queue || []).filter(q => q.id !== msg.id);
+        s.queue = (s.queue || []).filter(q => q.id !== msg.id || q.sent);
         if (!s.queue.length) s.queuePaused = false;
         saveSessions(); pushSessions();
       } else if (msg.type === 'queue.resume') {
