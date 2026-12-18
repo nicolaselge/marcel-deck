@@ -529,7 +529,7 @@
         "blocks": [
           {
             "ul": [
-              "**Panes**: drag a session from the list to a pane, or a pane onto another one to swap them.",
+              "**Panes**: drag a session from the list onto a pane. Drag the header of a pane onto the middle of another one to swap them, or near its edge to insert it there. A card says what the drop does, and Escape cancels.",
               "**Grids**: the layout button, at the top, opens a grid. Point at the number of columns (1 to 8) and rows (1 or 2).",
               "**Workspaces**: the tabs at the top. Each workspace keeps its own grid and sessions. Double-click a tab to rename it.",
               "**Phone**: one pane at a time. The bottom bar switches between panes."
@@ -552,7 +552,9 @@
             "ul": [
               "**Commit**: choose the files, write the message or let Claude suggest it.",
               "**Branches**: drag a branch onto another one to merge or rebase. The menu of a branch or a commit has the other actions.",
-              "**Pull request**: the button opens one on GitHub with the `gh` tool, installed and signed in on your machine."
+              "**Pull request**: the button opens one on GitHub with the `gh` tool or on GitLab with `glab`, installed and signed in on your machine. With another host, its web page opens.",
+              "**View**: resize or hide the side panels, and sort or resize the columns. The left panel is a tree with a filter. A search field highlights commits in the columns you choose, and a color can be kept for a branch.",
+              "**Account**: the badge at the top shows your account and your rights on the repository. Click it to set the name, the e-mail and the GitHub account for this repository. Marcel Deck stores no token."
             ]
           },
           {

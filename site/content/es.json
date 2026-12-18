@@ -529,7 +529,7 @@
         "blocks": [
           {
             "ul": [
-              "**Paneles**: arrastra una sesión de la lista a un panel, o un panel sobre otro para intercambiarlos.",
+              "**Paneles**: arrastra una sesión de la lista a un panel. Arrastra la cabecera de un panel al centro de otro para intercambiarlos, o cerca de su borde para insertarlo ahí. Una tarjeta dice qué hace al soltar, y Esc cancela.",
               "**Cuadrículas**: el botón de disposición, arriba, abre una cuadrícula. Señala el número de columnas (1 a 8) y de filas (1 o 2).",
               "**Espacios**: las pestañas de arriba. Cada espacio conserva su cuadrícula y sus sesiones. Haz doble clic en una pestaña para renombrarla.",
               "**Teléfono**: un panel a la vez. La barra inferior permite pasar de un panel a otro."
@@ -552,7 +552,9 @@
             "ul": [
               "**Commit**: elige los archivos, escribe el mensaje o deja que Claude lo proponga.",
               "**Ramas**: arrastra una rama sobre otra para fusionar o hacer rebase. El menú de una rama o de un commit contiene las demás acciones.",
-              "**Pull request**: el botón abre una en GitHub con la herramienta `gh`, instalada y conectada en tu equipo."
+              "**Pull request**: el botón abre una en GitHub con la herramienta `gh` o en GitLab con `glab`, instalada y con sesión iniciada en tu equipo. Con otro alojamiento, se abre su página web.",
+              "**Vista**: cambia el ancho de los paneles laterales u ocúltalos, y ordena o redimensiona las columnas. El panel izquierdo es un árbol con filtro. Un campo de búsqueda resalta los commits en las columnas que elijas, y puedes reservar un color para una rama.",
+              "**Cuenta**: la insignia de arriba muestra tu cuenta y tus permisos en el repositorio. Haz clic en ella para ajustar el nombre, el correo y la cuenta de GitHub de este repositorio. Marcel Deck no guarda ningún token."
             ]
           },
           {

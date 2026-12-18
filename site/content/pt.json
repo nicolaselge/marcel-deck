@@ -529,7 +529,7 @@
         "blocks": [
           {
             "ul": [
-              "**Painéis**: arraste uma sessão da lista para um painel, ou um painel sobre outro para trocá-los.",
+              "**Painéis**: arraste uma sessão da lista para um painel. Arraste o cabeçalho de um painel até o centro de outro para trocá-los, ou perto da borda para inseri-lo ali. Um cartão diz o que acontece ao soltar, e Esc cancela.",
               "**Grades**: o botão de disposição, no topo, abre uma grade. Aponte o número de colunas (1 a 8) e de linhas (1 ou 2).",
               "**Espaços**: as abas no topo. Cada espaço guarda sua grade e suas sessões. Clique duas vezes em uma aba para renomeá-la.",
               "**Celular**: um painel por vez. A barra inferior alterna entre os painéis."
@@ -552,7 +552,9 @@
             "ul": [
               "**Commit**: escolha os arquivos, escreva a mensagem ou deixe Claude sugeri-la.",
               "**Branches**: arraste uma branch sobre outra para fazer merge ou rebase. O menu de uma branch ou de um commit tem as outras ações.",
-              "**Pull request**: o botão abre uma no GitHub com a ferramenta `gh`, instalada e conectada na sua máquina."
+              "**Pull request**: o botão abre uma no GitHub com a ferramenta `gh` ou no GitLab com `glab`, instalada e conectada na sua máquina. Com outra hospedagem, a página web dela se abre.",
+              "**Exibição**: redimensione ou oculte os painéis laterais, e ordene ou redimensione as colunas. O painel esquerdo é uma árvore com filtro. Um campo de busca destaca os commits nas colunas que você escolher, e você pode reservar uma cor para uma branch.",
+              "**Conta**: o selo no topo mostra sua conta e seus direitos no repositório. Clique nele para definir o nome, o e-mail e a conta do GitHub deste repositório. Marcel Deck não guarda nenhum token."
             ]
           },
           {

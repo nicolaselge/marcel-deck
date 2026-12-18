@@ -529,7 +529,7 @@
         "blocks": [
           {
             "ul": [
-              "**Panelen**: sleep een sessie uit de lijst naar een paneel, of een paneel op een ander om ze te wisselen.",
+              "**Panelen**: sleep een sessie uit de lijst naar een paneel. Sleep de kop van een paneel naar het midden van een ander om ze te wisselen, of naar de rand om het daar in te voegen. Een kaart zegt wat loslaten doet, en Esc annuleert.",
               "**Rasters**: de indelingsknop bovenaan opent een raster. Wijs het aantal kolommen (1 tot 8) en rijen (1 of 2) aan.",
               "**Werkruimtes**: de tabbladen bovenaan. Elke werkruimte bewaart haar eigen indeling en sessies. Dubbelklik op een tabblad om het te hernoemen.",
               "**Telefoon**: één paneel tegelijk. Met de balk onderaan wissel je tussen de panelen."
@@ -552,7 +552,9 @@
             "ul": [
               "**Commit**: kies de bestanden, schrijf het bericht of laat Claude het voorstellen.",
               "**Branches**: sleep een branch op een andere voor een merge of rebase. Het menu van een branch of commit bevat de andere acties.",
-              "**Pull request**: de knop opent er een op GitHub met het hulpmiddel `gh`, geïnstalleerd en aangemeld op je computer."
+              "**Pull request**: de knop opent er een op GitHub met de tool `gh` of op GitLab met `glab`, geïnstalleerd en aangemeld op je computer. Bij een andere host opent de webpagina ervan.",
+              "**Weergave**: wijzig de breedte van de zijpanelen of verberg ze, en orden de kolommen of wijzig hun breedte. Het linkerpaneel is een boom met een filter. Een zoekveld markeert commits in de kolommen die je kiest, en je kunt een kleur aan een branch geven.",
+              "**Account**: het label bovenaan toont je account en je rechten op de repository. Klik erop om de naam, het e-mailadres en het GitHub-account voor deze repository in te stellen. Marcel Deck bewaart geen token."
             ]
           },
           {

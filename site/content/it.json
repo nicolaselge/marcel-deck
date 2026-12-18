@@ -529,7 +529,7 @@
         "blocks": [
           {
             "ul": [
-              "**Pannelli**: trascina una sessione dall'elenco a un pannello, o un pannello su un altro per scambiarli.",
+              "**Pannelli**: trascina una sessione dall'elenco su un pannello. Trascina l'intestazione di un pannello al centro di un altro per scambiarli, o vicino al suo bordo per inserirlo lì. Una scheda dice cosa fa il rilascio, ed Esc annulla.",
               "**Griglie**: il pulsante della disposizione, in alto, apre una griglia. Indica il numero di colonne (da 1 a 8) e di righe (1 o 2).",
               "**Spazi**: le schede in alto. Ogni spazio mantiene la sua griglia e le sue sessioni. Fai doppio clic su una scheda per rinominarla.",
               "**Telefono**: un pannello alla volta. La barra in basso permette di passare da un pannello all'altro."
@@ -552,7 +552,9 @@
             "ul": [
               "**Commit**: scegli i file, scrivi il messaggio o lascia che lo proponga Claude.",
               "**Branch**: trascina un branch su un altro per fare merge o rebase. Il menu di un branch o di un commit contiene le altre azioni.",
-              "**Pull request**: il pulsante ne apre una su GitHub con lo strumento `gh`, installato e connesso sul tuo computer."
+              "**Pull request**: il pulsante ne apre una su GitHub con lo strumento `gh` o su GitLab con `glab`, installato e con accesso eseguito sul tuo computer. Con un altro host, si apre la sua pagina web.",
+              "**Vista**: ridimensiona o nascondi i pannelli laterali, e ordina o ridimensiona le colonne. Il pannello di sinistra è un albero con filtro. Un campo di ricerca evidenzia i commit nelle colonne che scegli, e puoi riservare un colore a un branch.",
+              "**Account**: il badge in alto mostra il tuo account e i tuoi permessi sul repository. Fai clic per impostare nome, e-mail e account GitHub di questo repository. Marcel Deck non salva alcun token."
             ]
           },
           {

@@ -529,7 +529,7 @@
         "blocks": [
           {
             "ul": [
-              "**Panneaux** : glissez une session de la liste vers un panneau, ou un panneau sur un autre pour les échanger.",
+              "**Panneaux** : glissez une session de la liste vers un panneau. Glissez l'en-tête d'un panneau au milieu d'un autre pour les échanger, ou près de son bord pour l'y insérer. Une carte dit ce que fait le dépôt, et Échap annule.",
               "**Grilles** : le bouton de disposition, en haut, ouvre une grille. Pointez le nombre de colonnes (1 à 8) et de lignes (1 ou 2).",
               "**Espaces** : les onglets du haut. Chaque espace garde sa grille et ses sessions. Double-cliquez sur un onglet pour le renommer.",
               "**Téléphone** : un panneau à la fois. La barre du bas passe d'un panneau à l'autre."
@@ -552,7 +552,9 @@
             "ul": [
               "**Commit** : choisissez les fichiers, écrivez le message ou laissez Claude le proposer.",
               "**Branches** : glissez une branche sur une autre pour fusionner ou faire un rebase. Le menu d'une branche ou d'un commit contient les autres actions.",
-              "**Pull request** : le bouton en ouvre une sur GitHub avec l'outil `gh`, installé et connecté sur votre machine."
+              "**Pull request** : le bouton en ouvre une sur GitHub avec l'outil `gh` ou sur GitLab avec `glab`, installé et connecté sur votre machine. Avec un autre hébergeur, sa page web s'ouvre.",
+              "**Affichage** : redimensionnez ou masquez les panneaux latéraux, et ordonnez ou redimensionnez les colonnes. Le panneau de gauche est un arbre avec un filtre. Un champ de recherche surligne les commits dans les colonnes de votre choix, et vous pouvez réserver une couleur à une branche.",
+              "**Compte** : la pastille en haut montre votre compte et vos droits sur le dépôt. Cliquez dessus pour régler le nom, l'e-mail et le compte GitHub de ce dépôt. Marcel Deck n'enregistre aucun jeton."
             ]
           },
           {

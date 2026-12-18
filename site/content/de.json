@@ -529,7 +529,7 @@
         "blocks": [
           {
             "ul": [
-              "**Panels**: Ziehe eine Sitzung aus der Liste in ein Panel oder ein Panel auf ein anderes, um sie zu tauschen.",
+              "**Bereiche**: Ziehe eine Sitzung aus der Liste auf einen Bereich. Ziehe die Kopfzeile eines Bereichs auf die Mitte eines anderen, um sie zu tauschen, oder an seinen Rand, um sie dort einzufügen. Eine Karte sagt, was das Ablegen bewirkt, und Esc bricht ab.",
               "**Raster**: Die Layout-Schaltfläche oben öffnet ein Raster. Zeige auf die Zahl der Spalten (1 bis 8) und Zeilen (1 oder 2).",
               "**Arbeitsbereiche**: die Tabs oben. Jeder Arbeitsbereich behält sein Raster und seine Sitzungen. Doppelklicke auf einen Tab, um ihn umzubenennen.",
               "**Smartphone**: ein Panel nach dem anderen. Über die untere Leiste wechselst du zwischen den Panels."
@@ -552,7 +552,9 @@
             "ul": [
               "**Commit**: Wähle die Dateien, schreibe die Nachricht oder lass sie von Claude vorschlagen.",
               "**Branches**: Ziehe einen Branch auf einen anderen für einen Merge oder Rebase. Das Menü eines Branches oder Commits enthält die weiteren Aktionen.",
-              "**Pull Request**: Die Schaltfläche öffnet einen auf GitHub mit dem Werkzeug `gh`, das auf deinem Rechner installiert und angemeldet ist."
+              "**Pull Request**: Die Schaltfläche öffnet einen auf GitHub mit dem Werkzeug `gh` oder auf GitLab mit `glab`, das auf deinem Rechner installiert und angemeldet ist. Bei einem anderen Hoster öffnet sich dessen Webseite.",
+              "**Ansicht**: Ändere die Breite der Seitenleisten oder blende sie aus, und ordne die Spalten oder ändere ihre Breite. Die linke Leiste ist ein Baum mit Filter. Ein Suchfeld hebt Commits in den gewählten Spalten hervor, und du kannst einem Branch eine Farbe geben.",
+              "**Konto**: Das Abzeichen oben zeigt dein Konto und deine Rechte im Repository. Klicke darauf, um Name, E-Mail und GitHub-Konto für dieses Repository festzulegen. Marcel Deck speichert kein Token."
             ]
           },
           {
