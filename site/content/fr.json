@@ -121,11 +121,12 @@
       {
         "id": "git",
         "title": "Voyez vos branches et agissez dessus",
-        "text": "Le graphe du dépôt montre les branches, les fusions, les tags et les worktrees, et se met à jour en direct. Pendant un tour, chaque commit et chaque changement de branche apparaît aussi dans la conversation.",
+        "text": "Le graphe du dépôt montre les branches, les fusions, les tags et les worktrees, et se met à jour en direct. Les types de commit, les auteurs et les couleurs des branches se lisent d'un coup d'œil. Pendant un tour, chaque commit et chaque changement de branche apparaît aussi dans la conversation.",
         "points": [
-          "Commit, push, pull, stash et pull request",
-          "Une branche glissée sur une autre : fusion ou rebase",
-          "Différences par commit, par branche ou par session"
+          "Commit, push, pull, stash et pull request, sur GitHub ou GitLab",
+          "Une branche glissée sur une autre : avance rapide, fusion ou rebase",
+          "Différences par commit, par branche ou par session",
+          "Panneaux et colonnes à votre main, avec recherche et filtre"
         ],
         "shotAlt": "Le graphe git d'un dépôt : les branches à gauche, les commits au centre et le détail d'un commit à droite."
       },

@@ -121,11 +121,12 @@
       {
         "id": "git",
         "title": "Veja suas branches e aja sobre elas",
-        "text": "O gráfico do repositório mostra branches, merges, tags e worktrees, e se atualiza ao vivo. Durante um turno, cada commit e cada troca de branch também aparece na conversa.",
+        "text": "O gráfico do repositório mostra branches, merges, tags e worktrees, e se atualiza ao vivo. Os tipos de commit, os autores e as cores das branches se leem num relance. Durante um turno, cada commit e cada troca de branch também aparece na conversa.",
         "points": [
-          "Commit, push, pull, stash e pull request",
-          "Arraste uma branch sobre outra para fazer merge ou rebase",
-          "Diferenças por commit, por branch ou por sessão"
+          "Commit, push, pull, stash e pull request, no GitHub ou no GitLab",
+          "Arraste uma branch sobre outra para fazer fast-forward, merge ou rebase",
+          "Diferenças por commit, por branch ou por sessão",
+          "Painéis e colunas do seu jeito, com busca e filtro"
         ],
         "shotAlt": "O gráfico git de um repositório: as branches à esquerda, os commits no centro e os detalhes de um commit à direita."
       },

@@ -121,11 +121,12 @@
       {
         "id": "git",
         "title": "Mira tus ramas y actúa sobre ellas",
-        "text": "El gráfico del repositorio muestra las ramas, las fusiones, las etiquetas y los worktrees, y se actualiza en directo. Durante un turno, cada commit y cada cambio de rama aparece también en la conversación.",
+        "text": "El gráfico del repositorio muestra las ramas, las fusiones, las etiquetas y los worktrees, y se actualiza en directo. Los tipos de commit, los autores y los colores de las ramas se leen de un vistazo. Durante un turno, cada commit y cada cambio de rama aparece también en la conversación.",
         "points": [
-          "Commit, push, pull, stash y pull request",
-          "Arrastra una rama sobre otra para fusionar o hacer rebase",
-          "Diferencias por commit, por rama o por sesión"
+          "Commit, push, pull, stash y pull request, en GitHub o GitLab",
+          "Arrastra una rama sobre otra para avanzar, fusionar o hacer rebase",
+          "Diferencias por commit, por rama o por sesión",
+          "Paneles y columnas a tu gusto, con búsqueda y filtro"
         ],
         "shotAlt": "El gráfico git de un repositorio: las ramas a la izquierda, los commits en el centro y el detalle de un commit a la derecha."
       },

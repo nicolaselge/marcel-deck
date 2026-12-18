@@ -121,11 +121,12 @@
       {
         "id": "git",
         "title": "Sieh deine Branches und arbeite direkt damit",
-        "text": "Der Graph des Repositorys zeigt Branches, Merges, Tags und Worktrees und aktualisiert sich live. Während eines Zuges erscheint jeder Commit und jeder Branch-Wechsel auch in der Unterhaltung.",
+        "text": "Der Graph des Repositorys zeigt Branches, Merges, Tags und Worktrees und aktualisiert sich live. Commit-Typen, Autoren und Branch-Farben erkennst du auf einen Blick. Während eines Zuges erscheint jeder Commit und jeder Branch-Wechsel auch in der Unterhaltung.",
         "points": [
-          "Commit, Push, Pull, Stash und Pull Request",
-          "Einen Branch auf einen anderen ziehen: Merge oder Rebase",
-          "Unterschiede pro Commit, pro Branch oder pro Sitzung"
+          "Commit, Push, Pull, Stash und Pull Request, auf GitHub oder GitLab",
+          "Einen Branch auf einen anderen ziehen: Fast-Forward, Merge oder Rebase",
+          "Unterschiede pro Commit, pro Branch oder pro Sitzung",
+          "Leisten und Spalten nach deinem Geschmack, mit Suche und Filter"
         ],
         "shotAlt": "Der Git-Graph eines Repositorys: links die Branches, in der Mitte die Commits und rechts die Details eines Commits."
       },

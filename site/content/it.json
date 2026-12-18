@@ -121,11 +121,12 @@
       {
         "id": "git",
         "title": "Guarda i tuoi branch e agisci direttamente",
-        "text": "Il grafico del repository mostra branch, merge, tag e worktree, e si aggiorna in diretta. Durante un turno, ogni commit e ogni cambio di branch appare anche nella conversazione.",
+        "text": "Il grafico del repository mostra branch, merge, tag e worktree, e si aggiorna in diretta. Tipi di commit, autori e colori dei branch si leggono a colpo d'occhio. Durante un turno, ogni commit e ogni cambio di branch appare anche nella conversazione.",
         "points": [
-          "Commit, push, pull, stash e pull request",
-          "Trascina un branch su un altro per fare merge o rebase",
-          "Differenze per commit, per branch o per sessione"
+          "Commit, push, pull, stash e pull request, su GitHub o GitLab",
+          "Trascina un branch su un altro per fare fast-forward, merge o rebase",
+          "Differenze per commit, per branch o per sessione",
+          "Pannelli e colonne come vuoi tu, con ricerca e filtro"
         ],
         "shotAlt": "Il grafico git di un repository: i branch a sinistra, i commit al centro e i dettagli di un commit a destra."
       },

@@ -121,11 +121,12 @@
       {
         "id": "git",
         "title": "Zie je branches en werk er direct mee",
-        "text": "De grafiek van de repository toont branches, merges, tags en worktrees en blijft live bijgewerkt. Tijdens een beurt verschijnt elke commit en elke branchwissel ook in het gesprek.",
+        "text": "De grafiek van de repository toont branches, merges, tags en worktrees en blijft live bijgewerkt. Committypes, auteurs en branchkleuren lees je in één oogopslag. Tijdens een beurt verschijnt elke commit en elke branchwissel ook in het gesprek.",
         "points": [
-          "Commit, push, pull, stash en pull request",
-          "Sleep een branch op een andere voor een merge of rebase",
-          "Verschillen per commit, per branch of per sessie"
+          "Commit, push, pull, stash en pull request, op GitHub of GitLab",
+          "Sleep een branch op een andere voor een fast-forward, merge of rebase",
+          "Verschillen per commit, per branch of per sessie",
+          "Panelen en kolommen naar jouw hand, met zoeken en filter"
         ],
         "shotAlt": "De git-grafiek van een repository: links de branches, in het midden de commits en rechts de details van een commit."
       },

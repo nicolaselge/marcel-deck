@@ -121,11 +121,12 @@
       {
         "id": "git",
         "title": "See your branches and act on them",
-        "text": "The graph of the repository shows branches, merges, tags and worktrees, and stays up to date live. During a turn, each commit and each branch change also appears in the conversation.",
+        "text": "The graph of the repository shows branches, merges, tags and worktrees, and stays up to date live. Commit types, authors and branch colors read at a glance. During a turn, each commit and each branch change also appears in the conversation.",
         "points": [
-          "Commit, push, pull, stash and pull request",
-          "Drag a branch onto another one to merge or rebase",
-          "Differences per commit, per branch or per session"
+          "Commit, push, pull, stash and pull request, on GitHub or GitLab",
+          "Drag a branch onto another one to fast-forward, merge or rebase",
+          "Differences per commit, per branch or per session",
+          "Panels and columns you arrange, with search and filter"
         ],
         "shotAlt": "The git graph of a repository: branches on the left, commits in the middle and the details of a commit on the right."
       },
