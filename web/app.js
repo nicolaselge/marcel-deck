@@ -1983,6 +1983,84 @@ function toolLabel(name) {
 const place = s => s.order ?? -s.createdAt;
 const byPlace = (a, b) => place(a) - place(b);
 let dragSid = null;
+/**
+ * Moves a session with the pointer: from the header of its pane, or from its row in the list.
+ * Not the drag and drop of the browser: the desktop app keeps that one for files, and nothing of it can be drawn. Here a card follows the pointer,
+ * the place it would take shows itself, and Escape puts everything back.
+ */
+function sessionDrag(handle, s, pane = null) {
+  handle.addEventListener('pointerdown', e => {
+    if (e.button || e.pointerType === 'touch' || e.target.closest('button, input, textarea, a, .dd, [contenteditable=true]') || $('[contenteditable=true]', handle)) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    let live = null;
+    const move = m => { if (!live && Math.hypot(m.clientX - x0, m.clientY - y0) > 6) live = startSessionDrag(s, handle, pane); live?.move(m); };
+    const stop = ok => { for (const [k, f] of [['pointermove', move], ['pointerup', up], ['pointercancel', cancel], ['keydown', key]]) removeEventListener(k, f, true); live?.end(ok); };
+    const up = () => stop(true), cancel = () => stop(false);
+    const key = k => { if (k.key === 'Escape' && live) { k.preventDefault(); k.stopPropagation(); stop(false); } };
+    addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', cancel, true); addEventListener('keydown', key, true);
+  });
+}
+function startSessionDrag(s, handle, pane) {
+  dragSid = s.id; hideTip(); closePopover();
+  const row = handle.closest('.srow'), grid = $('.grid'), stage = $('#stage'), home = handle.getBoundingClientRect();
+  const ghost = h(`<div class="drag-ghost"><div><span class="orb" data-s="${status(s)}"></span><b>${esc(s.title)}</b><em hidden></em></div></div>`);
+  document.body.append(ghost); document.body.classList.add('moving');
+  getSelection()?.removeAllRanges();
+  pane?.classList.add('dragging'); row?.classList.add('dragging'); grid?.classList.add('arranging');
+  let hit = null, frame = 0, at = null;
+  const marks = ['drop-target', 'drop-before', 'drop-after'];
+  const clear = () => $$('.pane.drop-target, .pane.drop-before, .pane.drop-after, .srow.drop-before, .srow.drop-after').forEach(n => n.classList.remove(...marks));
+  /** What a drop here would do: { el, cls, label, run }, or null. */
+  const find = (x, y) => {
+    const under = document.elementFromPoint(x, y), p = under?.closest('.grid > .pane');
+    if (p && p !== pane) {
+      const r = p.getBoundingClientRect(), idx = +p.dataset.idx, from = board().panes.indexOf(s.id), edge = Math.min(r.width * .24, 110);
+      // Near the left or right edge of a pane: the session goes between two panes and the others shift. In the middle: the two swap.
+      const side = from >= 0 && p.dataset.sid ? (x < r.left + edge ? 'before' : x > r.right - edge ? 'after' : '') : '';
+      const to = side === 'before' ? (from > idx ? idx : idx - 1) : side === 'after' ? (from > idx ? idx + 1 : idx) : -1;
+      if (side && to !== from) return { el: p, cls: `drop-${side}`, label: t('Insérer ici'), run: () => insertSession(s.id, to) };
+      return { el: p, cls: 'drop-target', label: !p.dataset.sid ? t('Placer ici') : from >= 0 ? t('Échanger') : t('Remplacer'), run: () => placeSession(s.id, idx) };
+    }
+    for (let n = under; n; n = n.parentElement) if (n._sort) {
+      const t0 = n._sort.target({ target: under, clientY: y });
+      if (!t0 || t0.row.dataset.id === s.id) return null;
+      const items = n._sort.items, rest = items.filter(i => i.id !== s.id);
+      return { el: t0.row, cls: t0.after ? 'drop-after' : 'drop-before', label: '', run: () => moveSessionTo(s, items, rest.findIndex(i => i.id === t0.row.dataset.id) + (t0.after ? 1 : 0)) };
+    }
+    return null;
+  };
+  const paint = () => {
+    frame = 0;
+    const { x, y } = at;
+    // A grid wider or taller than the stage scrolls when the card nears an edge.
+    if (stage && grid) { const r = stage.getBoundingClientRect(), near = 48; stage.scrollBy((x > r.right - near ? 14 : x < r.left + near && x > r.left ? -14 : 0), (y > r.bottom - near ? 14 : y < r.top + near && y > r.top ? -14 : 0)); }
+    const next = find(x, y);
+    if (next?.el !== hit?.el || next?.cls !== hit?.cls) { clear(); next?.el.classList.add(next.cls); const em = $('em', ghost); em.hidden = !next?.label; em.textContent = next?.label || ''; ghost.classList.toggle('ok', !!next); }
+    hit = next;
+    ghost.style.transform = `translate(${Math.max(8, Math.min(x + 14, innerWidth - ghost.offsetWidth - 8))}px, ${Math.min(y + 16, innerHeight - ghost.offsetHeight - 8)}px)`;
+  };
+  return {
+    move: m => { at = { x: m.clientX, y: m.clientY }; if (!frame) frame = requestAnimationFrame(paint); },
+    end: ok => {
+      cancelAnimationFrame(frame);
+      if (ok && at) paint();   // a quick drop: the place is read where the pointer is now
+      clear();
+      dragSid = null; document.body.classList.remove('moving');
+      pane?.classList.remove('dragging'); row?.classList.remove('dragging'); grid?.classList.remove('arranging');
+      // The click that ends a drag is not a click on what is under the pointer.
+      const mute = c => { c.stopPropagation(); c.preventDefault(); };
+      addEventListener('click', mute, true); setTimeout(() => removeEventListener('click', mute, true), 60);
+      const done = ok && hit;
+      if (done) hit.run();
+      if (!motionOn()) return ghost.remove();
+      // Dropped: the card melts into its place. Given up: it goes back where it came from.
+      const back = handle.isConnected ? handle.getBoundingClientRect() : home;
+      const a = done ? ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out' })
+        : ghost.animate([{ transform: ghost.style.transform, opacity: 1 }, { transform: `translate(${back.left + 8}px, ${back.top + 4}px)`, opacity: 0 }], { duration: 300, easing: 'cubic-bezier(.2, .9, .25, 1)' });
+      a.onfinish = a.oncancel = () => ghost.remove();
+    },
+  };
+}
 
 /** Puts session `s` at index `to` of `items` (the sorted list it is shown in), and saves its place. */
 function moveSessionTo(s, items, to) {
@@ -2013,6 +2091,7 @@ function sortableRows(body, items) {
   const clear = () => body.querySelectorAll('.drop-before, .drop-after').forEach(r => r.classList.remove('drop-before', 'drop-after'));
   const target = e => {
     if (!dragSid || !items.some(x => x.id === dragSid)) return null;
+    if (e.target && !body.contains(e.target)) return null;
     const rows = [...body.querySelectorAll('.srow')];
     if (!rows.length) return null;
     let row = e.target.closest?.('.srow');
@@ -2020,24 +2099,7 @@ function sortableRows(body, items) {
     const r = row.getBoundingClientRect();
     return { row, after: e.clientY > r.top + r.height / 2 };
   };
-  body.ondragover = e => {
-    const hit = target(e);
-    if (!hit) return;
-    e.preventDefault(); e.dataTransfer.dropEffect = 'move';
-    clear();
-    if (hit.row.dataset.id !== dragSid) hit.row.classList.add(hit.after ? 'drop-after' : 'drop-before');
-  };
-  body.ondragleave = e => { if (!body.contains(e.relatedTarget)) clear(); };
-  body.ondrop = e => {
-    const hit = target(e);
-    clear();
-    if (!hit) return;
-    e.preventDefault();
-    const s = items.find(x => x.id === dragSid);
-    if (hit.row.dataset.id === s.id) return;
-    const rest = items.filter(x => x.id !== s.id);
-    moveSessionTo(s, items, rest.findIndex(x => x.id === hit.row.dataset.id) + (hit.after ? 1 : 0));
-  };
+  body._sort = { items, target };
 }
 
 function sessionRow(s, isVisible) {
@@ -2045,7 +2107,7 @@ function sessionRow(s, isVisible) {
   const p = s.pending?.[0];
   const sub = st === 'waiting' ? (p?.kind === 'question' ? t('Vous pose une question') : t('Demande : {tool}', { tool: toolLabel(p?.toolName) || t('autorisation') }))
     : st === 'running' ? t('Travaille…') : st === 'error' ? t('Erreur') : (s.lastPrompt || t('Pas encore de message'));
-  const el = h(`<div class="srow ${isVisible ? 'visible' : ''}" data-s="${st}" data-id="${s.id}" draggable="true" tabindex="0" role="button">
+  const el = h(`<div class="srow ${isVisible ? 'visible' : ''}" data-s="${st}" data-id="${s.id}" tabindex="0" role="button">
     <span class="orb" data-s="${st}"></span>
     <div class="t"><div class="title">${esc(s.title)}</div><div class="sub">${esc(sub)}</div></div>
     <div class="end">${s.pinned ? ico('push-pin', 'fill') : ((s.sum?.cost ?? s.cost) ? `<span class="meta">${costText(s.sum?.cost ?? s.cost, s.orgId, s.sum?.estimated)}</span>` : '')}<button class="ibtn sm more" aria-label="${t('Options de la session')}">${ico('dots-three')}</button></div>
@@ -2067,8 +2129,7 @@ function sessionRow(s, isVisible) {
   };
   $('.more', el).onclick = e => { e.stopPropagation(); sessionMenu($('.more', el), s); };
   el.oncontextmenu = e => { e.preventDefault(); sessionMenu({ x: e.clientX, y: e.clientY }, s); };
-  el.ondragstart = e => { dragSid = s.id; e.dataTransfer.setData('text/deck-session', s.id); e.dataTransfer.effectAllowed = 'move'; el.classList.add('dragging'); };
-  el.ondragend = () => { dragSid = null; el.classList.remove('dragging'); document.querySelectorAll('.srow.drop-before, .srow.drop-after').forEach(r => r.classList.remove('drop-before', 'drop-after')); };
+  sessionDrag(el, s);
   return el;
 }
 
@@ -2330,14 +2391,11 @@ function buildPane(sid, idx) {
   pane.addEventListener('pointerdown', () => focusPane(idx), true);
   const filesIn = e => !!s && e.dataTransfer.types.includes('Files');
   pane.ondragover = e => {
-    if (e.dataTransfer.types.includes('text/deck-session')) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (!s || s.id !== dragSid) pane.classList.add('drop-target'); }
-    else if (filesIn(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; pane.classList.add('drop-files'); }
+    if (filesIn(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; pane.classList.add('drop-files'); }
   };
-  pane.ondragleave = e => { if (!pane.contains(e.relatedTarget)) pane.classList.remove('drop-target', 'drop-files'); };
+  pane.ondragleave = e => { if (!pane.contains(e.relatedTarget)) pane.classList.remove('drop-files'); };
   pane.ondrop = e => {
-    e.preventDefault(); pane.classList.remove('drop-target', 'drop-files');
-    const id = e.dataTransfer.getData('text/deck-session');
-    if (id) return id === s?.id ? undefined : placeSession(id, idx);
+    e.preventDefault(); pane.classList.remove('drop-files');
     if (filesIn(e) && !window.__MARCEL_NATIVE_DROP__) attachFiles(pane, droppedFiles(e.dataTransfer));   // the desktop app gives real paths itself
   };
 
@@ -2351,20 +2409,14 @@ function buildPane(sid, idx) {
     return pane;
   }
 
-  const head = h(`<header class="pane-head" draggable="true">
+  const head = h(`<header class="pane-head">
       <span class="orb" data-s="${status(s)}"></span>
       <div class="pane-title"><div class="t" data-tip="${t('Double-clic pour renommer')}">${esc(s.title)}</div><div class="p"></div></div>
       <button type="button" class="ibtn sm pane-light" hidden aria-label="${t('Afficher toutes les étapes')}" data-tip="${t('Seuls les messages sont affichés. Afficher toutes les étapes')}">${ico('funnel', 'fill')}</button>
     </header>`);
   $('.pane-light', head).onclick = () => setLight(s, false);
-  // The header is the handle of the pane: drop it on another pane and the two sessions swap.
-  head.ondragstart = e => {
-    if (e.target !== head || $('[contenteditable=true]', head)) return e.preventDefault();
-    dragSid = s.id; hideTip(); closePopover();
-    e.dataTransfer.setData('text/deck-session', s.id); e.dataTransfer.effectAllowed = 'move';
-    requestAnimationFrame(() => { pane.classList.add('dragging'); $('.grid')?.classList.add('arranging'); });
-  };
-  head.ondragend = () => { dragSid = null; pane.classList.remove('dragging'); $('.grid')?.classList.remove('arranging'); $$('.pane.drop-target').forEach(p => p.classList.remove('drop-target')); };
+  // The header is the handle of the pane: the session follows the pointer to another pane.
+  sessionDrag(head, s, pane);
   const mode = dropdown({ value: s.permissionMode, options: MODES, label: t('Mode de permission'), className: 'compact', onChange: async v => {
     if (v === 'bypassPermissions' && !(await confirmBox({ title: t('Tout autoriser ?'), text: t('Claude pourra lancer toute commande sur cette machine sans vous demander.'), ok: t('Tout autoriser'), danger: true, icon: 'lightning' }))) {
       mode.setValue(state.sessions.get(s.id).permissionMode); return;
@@ -2513,13 +2565,32 @@ function paintFocus(idx) {
   $$('.dock button[data-idx]').forEach(c => { const on = +c.dataset.idx === idx; c.classList.toggle('on', on); if (on) c.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); });
 }
 
+/** Changes the panes of the board, then lets each session slide from where it was to where it is. */
+function arrangePanes(change, focus) {
+  const was = new Map($$('.grid > .pane[data-sid]').map(p => [p.dataset.sid, p.getBoundingClientRect()]));
+  change(board().panes);
+  orgUi().focus = focus;
+  saveUi(); syncPanes(); paintFocus(focus); renderRail(); renderTop(); markVisibleRead();
+  if (!motionOn()) return;
+  for (const p of $$('.grid > .pane[data-sid]')) {
+    const a = was.get(p.dataset.sid), b = p.getBoundingClientRect();
+    if (!a) { p.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .9, .25, 1)' }); continue; }
+    if (Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1) continue;
+    p.style.zIndex = 3;
+    p.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})`, transformOrigin: '0 0' }, { transform: 'none', transformOrigin: '0 0' }],
+      { duration: 460, easing: 'cubic-bezier(.2, .9, .25, 1)' }).onfinish = () => { p.style.zIndex = ''; };
+  }
+}
+/** Moves a session of the board to another place: the panes between the two shift by one. */
+function insertSession(id, to) {
+  arrangePanes(panes => { const at = panes.indexOf(id); if (at < 0) return; panes.splice(at, 1); panes.splice(to, 0, id); }, to);
+}
 function placeSession(id, idx) {
-  const b = board();
-  const at = b.panes.indexOf(id);
-  if (at >= 0 && at !== idx) b.panes[at] = b.panes[idx];
-  b.panes[idx] = id;
-  orgUi().focus = idx;
-  saveUi(); syncPanes(); paintFocus(idx); renderRail(); renderTop(); markVisibleRead();
+  arrangePanes(panes => {
+    const at = panes.indexOf(id);
+    if (at >= 0 && at !== idx) panes[at] = panes[idx];
+    panes[idx] = id;
+  }, idx);
   setTimeout(() => { if (innerWidth > 760) $('.pane.focused .composer textarea')?.focus(); }, 60);
 }
 

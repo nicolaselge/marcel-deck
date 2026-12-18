@@ -14,7 +14,7 @@ const closeDialogs = async () => { for (let i = 0; i < 4 && $('.scrim:not(.closi
 export async function run({ layouts = true, only } = {}) {
   const out = {}, ran = [];
   const check = async (label, fn) => {
-    if (only && !label.includes(only)) return;
+    if (only && ![].concat(only).some(o => label.includes(o))) return;   // one text, or several
     ran.push(label);
     try {
       const ok = await fn();
@@ -172,6 +172,17 @@ export async function run({ layouts = true, only } = {}) {
     await check('graph: scrolled', async () => { const l = $('#gitView .gg-list'); l.scrollTop = l.scrollHeight; await settle(500); });
     await check('graph: new branch', () => click($('#gitView [data-act=branch]'), 600)); await closeDialogs();
     if ($('#gitView [data-act=pr]:not(:disabled)')) { await check('graph: pull request', () => click($('#gitView [data-act=pr]'), 600)); await closeDialogs(); }
+    await check('graph: columns menu', () => click($('#gitView .gg-top [data-a=cols]'), 400)); await esc();
+    await check('graph: search fields', () => click($('#gitView .gg-top [data-a=in]'), 400)); await esc();
+    if ($('#gitView .gg-rf input')?.offsetWidth) await check('graph: tree filter', async () => { const i = $('#gitView .gg-rf input'); i.value = 'ma'; i.dispatchEvent(new Event('input', { bubbles: true })); await settle(400); });
+    if ($('#gitView .gg-who:not([hidden])')) { await check('graph: identity', () => click($('#gitView .gg-who'), 600)); await closeDialogs(); }
+    if ($('#gitView .rr-o')?.offsetWidth) {
+      await click($('#gitView .rr-o'), 400);
+      const color = $$('.popover .mi').find(b => b.querySelector('.ph-palette'));
+      if (color) { await check('graph: color of a branch', () => click(color, 600)); await closeDialogs(); } else await esc();
+    }
+    await check('graph: side panels hidden', async () => { for (const k of ['right', 'left']) if ($(`#gitView .gg-end [data-a=${k}]`)?.offsetWidth) await click($(`#gitView .gg-end [data-a=${k}]`), 300); });
+    for (const k of ['right', 'left']) if ($(`#gitView .gg-end [data-a=${k}]`)?.offsetWidth) await click($(`#gitView .gg-end [data-a=${k}]`), 200);
     await check('graph: search', async () => { const i = $('#gitView .gg-find input'); i.value = 'a'; i.dispatchEvent(new Event('input', { bubbles: true })); await settle(600); });
     if ($('#gitView')) await click($('#gitView [data-a=close]'), 400);
   }

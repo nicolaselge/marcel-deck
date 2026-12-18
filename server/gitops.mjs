@@ -1,7 +1,6 @@
 // Marcel Deck — git actions: the commit graph, the branches, the index, the stashes, the remotes and the worktrees.
 // Every call runs the user's own git in the folder of a session. Reading lives in git.mjs; what changes a repository lives here.
 
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -9,14 +8,16 @@ import path from 'node:path';
 import { git, line, resolveRef, gitInfo, userError } from './git.mjs';
 
 const NET = { timeout: 120000 };   // fetch, pull, push: the network decides
-const cleanLine = (v, n = 200) => String(v ?? '').replace(/[\r\n\0]+/g, ' ').trim().slice(0, n);
+export const cleanLine = (v, n = 200) => String(v ?? '').replace(/[\r\n\0]+/g, ' ').trim().slice(0, n);
 
 /** The message of a failed git command, short enough for a toast. */
 function fail(r, key) {
   const raw = [r.err, r.out].filter(Boolean).join('\n');
   if (/CONFLICT|fix conflicts|could not apply|after resolving/i.test(raw)) return userError('Conflit : corrigez les fichiers marqués, indexez-les, puis continuez.');
   if (/would be overwritten|local changes|unstaged changes|uncommitted changes/i.test(raw)) return userError("Des modifications locales bloquent cette action. Validez-les (commit) ou mettez-les de côté (stash) d'abord.");
+  if (/Not possible to fast-forward|Diverging branches/i.test(raw)) return userError('Avance rapide impossible : les deux branches ont chacune des commits que l\'autre n\'a pas.');
   if (/not fully merged/i.test(raw)) return userError("Cette branche contient des commits qui n'existent nulle part ailleurs.");
+  if (/Permission to \S+ denied to|error: 403|returned error: 403/i.test(raw)) return userError("Ce compte n'a pas le droit d'écrire sur ce dépôt.");
   if (/Permission denied|could not read Username|Authentication failed|terminal prompts disabled/i.test(raw)) return userError("Le serveur distant a refusé la connexion. Connectez-vous d'abord dans un terminal.");
   if (/non-fast-forward|fetch first|\[rejected\]/i.test(raw)) return userError('Le serveur distant a des commits que vous n\'avez pas. Récupérez-les (pull) avant de pousser.');
   const text = raw.replace(/^(fatal|error|hint): ?/gm, '').split('\n').filter(l => l.trim()).slice(0, 3).join(' ').slice(0, 400);
@@ -27,12 +28,12 @@ async function run(cwd, args, opts, key) {
   if (r.code) throw fail(r, key);
   return r.out;
 }
-async function rootOf(cwd) {
+export async function rootOf(cwd) {
   const root = await line(cwd, ['rev-parse', '--show-toplevel']);
   if (!root) throw userError("Ce dossier n'est pas un dépôt git.");
   return root;
 }
-async function branchNameOk(cwd, name) {
+export async function branchNameOk(cwd, name) {
   const n = cleanLine(name);
   if (!n || n.startsWith('-')) throw userError('Nom de branche vide ou non valide.');
   if ((await git(cwd, ['check-ref-format', '--branch', n])).code) throw userError("« {name} » n'est pas un nom de branche valide.", { name: n });
@@ -162,7 +163,7 @@ export const GIT_ACTIONS = {
     }
     return run(root, ['switch', '--detach', await must(root, name)]);
   } },
-  merge: { tree: true, run: async (root, a) => run(root, ['merge', '--no-edit', ...(a.noFf ? ['--no-ff'] : []), await named(root, a.ref)]) },
+  merge: { tree: true, run: async (root, a) => run(root, ['merge', '--no-edit', ...(a.ff ? ['--ff-only'] : a.noFf ? ['--no-ff'] : []), await named(root, a.ref)]) },
   rebase: { tree: true, run: async (root, a) => run(root, ['rebase', await named(root, a.ref)], { timeout: 120000 }) },
   'cherry-pick': { tree: true, run: async (root, a) => {
     const r = await git(root, ['cherry-pick', await must(root, a.ref)]);
@@ -245,26 +246,6 @@ export async function commitSource(cwd) {
   ]);
   if (!stat && !fresh) throw userError('Aucune modification à décrire.');
   return { stat: stat.slice(0, 4000), diff: diff.out.slice(0, 24000), log, fresh: fresh.slice(0, 2000) };
-}
-
-/** The pull request of a branch, through the GitHub command line of the user (`gh`), with their own sign-in. */
-export async function openPullRequest(cwd, { title, body = '', base = '', draft = false }) {
-  const root = await rootOf(cwd);
-  const name = cleanLine(title, 250);
-  if (!name) throw userError('Donnez un titre à la pull request.');
-  const args = ['pr', 'create', `--title=${name}`, `--body=${String(body).slice(0, 60000)}`, ...(base ? [`--base=${await branchNameOk(root, base)}`] : []), ...(draft ? ['--draft'] : [])];
-  return new Promise((resolve, reject) => execFile('gh', args, { cwd: root, timeout: 60000, env: { ...process.env, GH_PROMPT_DISABLED: '1' } }, (e, out, err) => {
-    if (e?.code === 'ENOENT') return reject(userError("L'outil « gh » de GitHub n'est pas installé."));
-    const url = /https:\/\/\S+\/pull\/\d+/.exec(`${out}\n${err}`)?.[0];
-    if (url) return resolve({ url, existed: !!e });   // a branch that already has one: gh names it
-    reject(e ? new Error(String(err || e.message).trim().split('\n').slice(0, 2).join(' ').slice(0, 300)) : userError('Pull request non créée.'));
-  }));
-}
-/** The address of the repository's page, from its origin: for a link to the commit or to the new pull request. */
-export async function webUrl(cwd) {
-  const raw = await line(cwd, ['remote', 'get-url', 'origin']);
-  const m = /^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/(?:[^@/]+@)?|[\w.-]+@)([\w.-]+)(?::\d+(?=\/))?[:/](.+?)(?:\.git)?\/?$/.exec(raw);
-  return m ? `https://${m[1]}/${m[2]}` : '';
 }
 
 // ---------- Worktrees ----------

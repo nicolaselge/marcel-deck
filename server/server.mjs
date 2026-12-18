@@ -17,7 +17,8 @@ import crypto from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { gitInfo, gitBrief, gitBranches, gitCheckout, gitDiff, gitFilePatch, gitReflog, gitRepoOf, userError } from './git.mjs';
-import { GIT_ACTIONS, WORKTREE_DEFAULT, gitGraph, gitStatus, gitIndexPatch, gitAction, commitSource, openPullRequest, webUrl, worktreePlan, worktreeAdd, worktreeRemove } from './gitops.mjs';
+import { gitHost, hostBrief, gitForge, setIdentity, openPullRequest } from './forge.mjs';
+import { GIT_ACTIONS, WORKTREE_DEFAULT, gitGraph, gitStatus, gitIndexPatch, gitAction, commitSource, worktreePlan, worktreeAdd, worktreeRemove } from './gitops.mjs';
 import { termMessage, termDetach, killTerminalsWhere, killAllTerminals, terminalAvailable, sessionTerminals, terminalText, terminalRun, setProcsListener, terminalJobs, hasJobs, terminalCwd, stopJob } from './terminal.mjs';
 import { commandRisks } from './guard.mjs';
 import { fsTree, fsFind, fsRead, fsWrite, watchSession, unwatchSession, closeWatch, cleanEditor } from './files.mjs';
@@ -1650,7 +1651,7 @@ async function treeMates(s) {
 }
 app.get('/api/sessions/:id/git/graph', wrap(async (req, res) => {
   const { info, ...g } = await gitGraph(getSession(req.params.id).cwd, { limit: req.query.limit, only: String(req.query.ref || '') });
-  res.json({ ...g, info: gitBrief(info), headFull: info?.headFull || '', web: await webUrl(g.root) });
+  res.json({ ...g, info: gitBrief(info), headFull: info?.headFull || '', host: hostBrief(await gitHost(g.root)) });
 }));
 app.get('/api/sessions/:id/git/status', wrap(async (req, res) => res.json(await gitStatus(getSession(req.params.id).cwd))));
 app.get('/api/sessions/:id/git/index-file', wrap(async (req, res) => res.json(await gitIndexPatch(getSession(req.params.id).cwd, { path: String(req.query.path || ''), staged: req.query.staged === '1' }))));
@@ -1690,10 +1691,17 @@ app.post('/api/sessions/:id/git/message', wrap(async (req, res) => {
   queueLimits(limitState(org));
   res.json({ message: text });
 }));
+// Pull requests, issues, the account and its rights: asked to the host, so less often than the graph.
+app.get('/api/sessions/:id/git/forge', wrap(async (req, res) => res.json(await gitForge(getSession(req.params.id).cwd, { fresh: req.query.fresh === '1' }))));
+app.put('/api/sessions/:id/git/identity', wrap(async (req, res) => {
+  const b = req.body || {}, pick = k => typeof b[k] === 'string' ? b[k] : undefined;
+  res.json(await setIdentity(getSession(req.params.id).cwd, { name: pick('name'), email: pick('email'), account: pick('account') }));
+}));
 app.post('/api/sessions/:id/git/pr', wrap(async (req, res) => {
   const s = getSession(req.params.id);
-  await gitAction(s.cwd, 'push');   // a pull request shows what is on the server
-  const r = await openPullRequest(s.cwd, req.body || {});
+  const b = req.body || {};
+  await gitAction(s.cwd, 'push', b.head ? { ref: String(b.head) } : {});   // a pull request shows what is on the server
+  const r = await openPullRequest(s.cwd, b);
   refreshGit(s);
   res.json(r);
 }));

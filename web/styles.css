@@ -295,8 +295,6 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { o
 .pane[data-s=waiting]::after { box-shadow: 0 0 50px -10px color-mix(in oklab, var(--wait) 60%, transparent); animation: breathe 1.6s ease-in-out infinite; }
 .pane[data-s=error]::before { background: color-mix(in oklab, var(--err) 60%, transparent); }
 .pane.ripple::after { animation: pane-ripple 1.2s var(--ease-out); }
-.pane.drop-target::before { background: var(--accent); }
-.pane.drop-target { transform: scale(.985); transition: transform .25s var(--spring); }
 
 .pane-head { position: relative; flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 12px 10px 10px 16px; border-bottom: 1px solid color-mix(in oklab, var(--line) 60%, transparent); }
 .pane-head .orb { margin-right: 4px; }
