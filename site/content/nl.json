@@ -430,13 +430,13 @@
         "title": "Beveiliging",
         "blocks": [
           {
-            "note": "Maak het deck niet bereikbaar via een netwerk. Het voert opdrachten uit op je bestanden. Standaard luistert het alleen op `127.0.0.1`."
+            "note": "Het deck voert opdrachten uit op je bestanden. Standaard luistert het alleen op `127.0.0.1`. Toegang op afstand blijft uit tot je het aanzet."
           },
           {
             "ul": [
               "Het deck slaat tokens en sleutels onversleuteld op, in een bestand in zijn gegevensmap dat alleen jij kunt lezen.",
               "Gebruik de modus “Alles toestaan” alleen voor een project zonder risico.",
-              "Het deck reageert alleen op de adressen `localhost`, `127.0.0.1` en `[::1]`.",
+              "Op de computer antwoordt het deck alleen op de adressen `localhost`, `127.0.0.1` en `[::1]`. Vanaf een andere machine antwoordt het alleen een gekoppeld apparaat.",
               "Het deck opent alleen `http`- en `https`-adressen in een browser. Claude vraagt eerst voordat het een pagina opent, klikt of typt."
             ]
           }
@@ -690,6 +690,33 @@
         ]
       },
       {
+        "id": "remote",
+        "title": "Vanaf je telefoon",
+        "blocks": [
+          {
+            "p": "Je kunt je sessies volgen vanaf een iPhone, met de mobiele app Marcel Deck. De telefoon toont het deck van je computer: hij bewaart geen sessies en geen bestanden."
+          },
+          {
+            "ol": [
+              "Open op de computer Instellingen, Apparaten en zet 'Toegang op afstand' aan.",
+              "Klik op 'Een apparaat koppelen': er verschijnt 5 minuten lang een QR-code.",
+              "Open op de telefoon de app en scan de code. Controleer de naam van de computer en tik op 'Koppelen'."
+            ]
+          },
+          {
+            "ul": [
+              "**Volgen** (standaard): de telefoon leest de sessies, schrijft naar Claude en beantwoordt zijn vragen.",
+              "**Volledige toegang**: de telefoon kan alles wat de computer kan, behalve de apparaten beheren. Je geeft die op de computer, per apparaat.",
+              "De telefoon en de computer moeten op hetzelfde netwerk zitten, of op hetzelfde privénetwerk (een VPN, bijvoorbeeld Tailscale).",
+              "De sleutel van de telefoon verlaat de telefoon nooit. Op een iPhone beschermt Face ID of de toegangscode hem."
+            ]
+          },
+          {
+            "note": "De verbinding is niet versleuteld (HTTP). Gebruik toegang op afstand op een netwerk dat je vertrouwt, of via een versleuteld privénetwerk."
+          }
+        ]
+      },
+      {
         "id": "keys",
         "title": "Sneltoetsen",
         "blocks": [
@@ -788,7 +815,8 @@
               "Het deck kan nog geen afbeeldingen of bestanden meesturen in berichten.",
               "Tools die alleen in de desktopapp van Claude zitten, zijn niet beschikbaar: computerbesturing, artifacts.",
               "Claude bestuurt alleen browsers van de Chromium-familie, behalve Arc.",
-              "Het Windows-installatieprogramma is nog niet ondertekend."
+              "Het Windows-installatieprogramma is nog niet ondertekend.",
+              "De iPhone-app staat nog niet in de App Store: je bouwt hem uit de broncode. Er is nog geen Android-app."
             ]
           }
         ]

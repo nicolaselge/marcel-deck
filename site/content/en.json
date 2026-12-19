@@ -430,13 +430,13 @@
         "title": "Security",
         "blocks": [
           {
-            "note": "Do not expose the deck to a network. It runs commands on your files. By default, it listens only on `127.0.0.1`."
+            "note": "The deck runs commands on your files. By default, it listens only on `127.0.0.1`. Remote access stays off until you turn it on."
           },
           {
             "ul": [
               "The deck stores tokens and keys in plain text in its data folder, in a file that only you can read.",
               "Do not use the “Allow everything” mode, except on a risk-free project.",
-              "The deck answers only to the addresses `localhost`, `127.0.0.1` and `[::1]`.",
+              "On the computer, the deck answers only to the addresses `localhost`, `127.0.0.1` and `[::1]`. From another machine, it answers only to a paired device.",
               "The deck opens only `http` and `https` addresses in a browser. Claude asks before it opens a page, clicks or types."
             ]
           }
@@ -690,6 +690,33 @@
         ]
       },
       {
+        "id": "remote",
+        "title": "From your phone",
+        "blocks": [
+          {
+            "p": "You can follow your sessions from an iPhone, with the Marcel Deck mobile app. The phone shows the deck of your computer: it keeps no session and no file."
+          },
+          {
+            "ol": [
+              "On the computer, open Settings, Devices, then turn on \"Remote access\".",
+              "Click \"Pair a device\": a QR code shows for 5 minutes.",
+              "On the phone, open the app and scan the code. Check the name of the computer, then tap \"Pair\"."
+            ]
+          },
+          {
+            "ul": [
+              "**Follow** (the default): the phone reads the sessions, writes to Claude and answers its requests.",
+              "**Full access**: the phone does everything the computer does, except manage the devices. You give it on the computer, device by device.",
+              "The phone and the computer must be on the same network, or on the same private network (a VPN, for example Tailscale).",
+              "The key of the phone never leaves the phone. On an iPhone, Face ID or the passcode protects it."
+            ]
+          },
+          {
+            "note": "The connection is not encrypted (HTTP). Use remote access on a network you trust, or through an encrypted private network."
+          }
+        ]
+      },
+      {
         "id": "keys",
         "title": "Keyboard shortcuts",
         "blocks": [
@@ -788,7 +815,8 @@
               "The deck cannot yet send images or files in messages.",
               "Tools specific to the Claude desktop app are not available: computer use, artifacts.",
               "Claude drives only browsers of the Chromium family, Arc aside.",
-              "The Windows installer is not signed yet."
+              "The Windows installer is not signed yet.",
+              "The iPhone app is not on the App Store yet: you build it from the source code. There is no Android app yet."
             ]
           }
         ]

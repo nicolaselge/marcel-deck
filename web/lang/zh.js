@@ -1267,4 +1267,5 @@ export default {
   "Donner l'accès complet": "授予完整访问权限",
   "Cet appareil suit seulement les sessions. Donnez-lui l'accès complet sur l'ordinateur : Réglages, Appareils.": "此设备只能跟随会话。请在电脑上授予完整访问权限：设置、设备。",
   "Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses demandes. L'accès complet se donne sur l'ordinateur.": "访问权限：跟随。你可以阅读会话、给 Claude 写消息并回答它的请求。完整访问权限需在电脑上授予。",
+  "Accès complet": "完整访问",
 };

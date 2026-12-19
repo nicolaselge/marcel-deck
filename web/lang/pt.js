@@ -1267,4 +1267,5 @@ export default {
   "Donner l'accès complet": "Dar acesso completo",
   "Cet appareil suit seulement les sessions. Donnez-lui l'accès complet sur l'ordinateur : Réglages, Appareils.": "Este dispositivo só acompanha as sessões. Dê acesso completo a ele no computador: Ajustes, Dispositivos.",
   "Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses demandes. L'accès complet se donne sur l'ordinateur.": "Acesso: Acompanhar. Você lê as sessões, escreve ao Claude e responde aos pedidos dele. O acesso completo é dado no computador.",
+  "Accès complet": "Acesso completo",
 };

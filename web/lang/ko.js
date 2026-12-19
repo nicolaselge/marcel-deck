@@ -1267,4 +1267,5 @@ export default {
   "Donner l'accès complet": "전체 액세스 부여",
   "Cet appareil suit seulement les sessions. Donnez-lui l'accès complet sur l'ordinateur : Réglages, Appareils.": "이 기기는 세션만 팔로우합니다. 컴퓨터의 설정, 기기에서 전체 액세스를 부여하세요.",
   "Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses demandes. L'accès complet se donne sur l'ordinateur.": "액세스: 팔로우. 세션을 읽고, Claude에게 쓰고, 요청에 답할 수 있습니다. 전체 액세스는 컴퓨터에서 부여합니다.",
+  "Accès complet": "전체 액세스",
 };

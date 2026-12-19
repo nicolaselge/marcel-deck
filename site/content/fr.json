@@ -430,13 +430,13 @@
         "title": "Sécurité",
         "blocks": [
           {
-            "note": "N'exposez pas le deck sur un réseau. Il lance des commandes sur vos fichiers. Par défaut, il écoute seulement sur `127.0.0.1`."
+            "note": "Le deck lance des commandes sur vos fichiers. Par défaut, il écoute seulement sur `127.0.0.1`. L'accès à distance reste éteint tant que vous ne l'activez pas."
           },
           {
             "ul": [
               "Le deck enregistre les jetons et les clés en clair, dans un fichier lisible par vous seul, dans son dossier de données.",
               "N'utilisez pas le mode « Tout autoriser », sauf sur un projet sans risque.",
-              "Le deck répond seulement aux adresses `localhost`, `127.0.0.1` et `[::1]`.",
+              "Sur l'ordinateur, le deck répond seulement aux adresses `localhost`, `127.0.0.1` et `[::1]`. Depuis une autre machine, il répond seulement à un appareil appairé.",
               "Le deck ouvre seulement les adresses `http` et `https` dans un navigateur. Claude demande avant d'ouvrir une page, de cliquer ou de taper."
             ]
           }
@@ -690,6 +690,33 @@
         ]
       },
       {
+        "id": "remote",
+        "title": "Depuis votre téléphone",
+        "blocks": [
+          {
+            "p": "Vous pouvez suivre vos sessions depuis un iPhone, avec l'app mobile Marcel Deck. Le téléphone affiche le deck de votre ordinateur : il ne garde ni session ni fichier."
+          },
+          {
+            "ol": [
+              "Sur l'ordinateur, ouvrez Réglages, Appareils, puis activez « Accès à distance ».",
+              "Cliquez sur « Appairer un appareil » : un code QR s'affiche pendant 5 minutes.",
+              "Sur le téléphone, ouvrez l'app et scannez le code. Vérifiez le nom de l'ordinateur, puis touchez « Appairer »."
+            ]
+          },
+          {
+            "ul": [
+              "**Suivi** (par défaut) : le téléphone lit les sessions, écrit à Claude et répond à ses demandes.",
+              "**Accès complet** : le téléphone fait tout ce que fait l'ordinateur, sauf gérer les appareils. Vous le donnez sur l'ordinateur, appareil par appareil.",
+              "Le téléphone et l'ordinateur doivent être sur le même réseau, ou sur le même réseau privé (un VPN, par exemple Tailscale).",
+              "La clé du téléphone ne quitte jamais le téléphone. Sur iPhone, Face ID ou le code la protège."
+            ]
+          },
+          {
+            "note": "La connexion n'est pas chiffrée (HTTP). Utilisez l'accès à distance sur un réseau de confiance, ou par un réseau privé chiffré."
+          }
+        ]
+      },
+      {
         "id": "keys",
         "title": "Raccourcis clavier",
         "blocks": [
@@ -788,7 +815,8 @@
               "Le deck n'envoie pas encore d'images ni de fichiers dans les messages.",
               "Les outils propres à l'application de bureau Claude ne sont pas disponibles : contrôle de l'ordinateur, artifacts.",
               "Claude pilote seulement les navigateurs de la famille Chromium, sauf Arc.",
-              "L'installeur Windows n'est pas encore signé."
+              "L'installeur Windows n'est pas encore signé.",
+              "L'app iPhone n'est pas encore sur l'App Store : elle se construit depuis le code source. Il n'y a pas encore d'app Android."
             ]
           }
         ]

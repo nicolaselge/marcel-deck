@@ -1267,4 +1267,5 @@ export default {
   "Donner l'accès complet": "フルアクセスを与える",
   "Cet appareil suit seulement les sessions. Donnez-lui l'accès complet sur l'ordinateur : Réglages, Appareils.": "このデバイスはセッションのフォローのみできます。コンピュータの「設定」→「デバイス」でフルアクセスを与えてください。",
   "Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses demandes. L'accès complet se donne sur l'ordinateur.": "アクセス：フォロー。セッションを読み、Claude に書き込み、その依頼に答えられます。フルアクセスはコンピュータで与えます。",
+  "Accès complet": "フルアクセス",
 };

@@ -1267,4 +1267,5 @@ export default {
   "Donner l'accès complet": "Volledige toegang geven",
   "Cet appareil suit seulement les sessions. Donnez-lui l'accès complet sur l'ordinateur : Réglages, Appareils.": "Dit apparaat volgt alleen de sessies. Geef het volledige toegang op de computer: Instellingen, Apparaten.",
   "Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses demandes. L'accès complet se donne sur l'ordinateur.": "Toegang: Volgen. Je leest de sessies, schrijft Claude en beantwoordt zijn vragen. Volledige toegang geef je op de computer.",
+  "Accès complet": "Volledige toegang",
 };

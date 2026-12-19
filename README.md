@@ -31,7 +31,8 @@ Marcel Deck is an independent project. It is not affiliated with Anthropic. "Cla
 - **Spend under control.** Cost per session, per turn and per model, as the equivalent of the API price, in the currency of the organisation, and a budget. The limits of the Claude plan (5-hour session, week, per model) show as rings in the top bar, kept up to date.
 - **Running programs.** The deck lists the programs that run in its terminals, with their folder, branch and ports, and a button opens a port in your browser. It warns before a branch switch under a running program, and Claude must ask before a command that changes the files under one, in every permission mode.
 - **10 interface languages.** The language Claude answers in is a separate setting.
-- **Local.** The deck runs on your machine and listens on `localhost` only. No telemetry.
+- **From your phone.** Follow your sessions from an iPhone on the same network or the same private network (VPN). Pair the phone with a QR code; its key stays in the phone, behind Face ID. A new phone only follows: it reads the sessions, writes to Claude and answers its requests. You give full access on the computer, device by device. The iPhone app is built from the source code for now, see [mobile/README.md](mobile/README.md).
+- **Local.** The deck runs on your machine and listens on `localhost` only, until you turn remote access on. No telemetry.
 
 ## Install
 
@@ -74,8 +75,8 @@ The deck shows each shortcut with the keys of your keyboard: symbols on a Mac, w
 
 ## Security
 
-- Do not expose the deck to a network. It runs commands on your files. The port listens on `127.0.0.1` only.
-- The deck answers only to requests addressed to `localhost`, `127.0.0.1` or `[::1]` (the `Host` header). Other names get a 403 error: this stops a web page from reaching the deck through a DNS trick (DNS rebinding).
+- The deck runs commands on your files. Its port listens on `127.0.0.1` only. Remote access is off until you turn it on (Settings, Devices): it opens a second port to the network, where only a paired device is answered. That connection is plain HTTP: use it on a network you trust or through a private encrypted network (a VPN).
+- On the computer, the deck answers only to requests addressed to `localhost`, `127.0.0.1` or `[::1]` (the `Host` header). Other names get a 403 error: this stops a web page from reaching the deck through a DNS trick (DNS rebinding).
 - One server per data folder. A second server on the same folder stops with a message that says where the first one runs.
 - The deck stores tokens and keys unencrypted, in a file that only you can read (mode 600), in its data folder, `~/.marcel-deck`.
 - The file editor opens only files of its folder (a session, a workspace or an organisation); a link that leaves the folder is refused. A terminal is a real shell with your rights.
@@ -88,6 +89,7 @@ To report a vulnerability, read [SECURITY.md](SECURITY.md).
 ## Current limits
 
 - No images or files in messages yet.
+- The iPhone app is not on the App Store: you build it from the source code with your own Apple developer account. There is no Android app yet.
 - Claude in Chrome works in a session when the extension is installed and the organisation signs in with the Claude login of the machine. With a token, Claude Code turns off the Chrome extension and the claude.ai connectors: Claude then uses the browser of the organisation, when it is of the Chromium family. The other tools of the Claude desktop app (computer control, artifacts) are not available.
 - Claude drives only browsers of the Chromium family, Arc aside. Firefox, Zen, Safari and Arc open links, nothing more.
 - The Windows installer is not signed yet. Only the macOS build (Apple Silicon) has been run by hand; the Intel, Windows and Linux installers come from the CI and have had less testing. Reports are welcome.
@@ -101,6 +103,7 @@ To report a vulnerability, read [SECURITY.md](SECURITY.md).
 | `web/lang/` | One file per interface language. French is the source language and the key |
 | `web/dev/` | Automatic audit of the interface (development only) |
 | `site/` | The website: content per language, build script, screenshots and audit |
+| `mobile/` | The phone app (Tauri, iOS): pairs with a computer and shows its deck. See [mobile/README.md](mobile/README.md) |
 | `desktop/` | The desktop app (Tauri): starts the server and shows the interface in a window. See [desktop/README.md](desktop/README.md) |
 
 ## Contributing

@@ -430,13 +430,13 @@
         "title": "Sicurezza",
         "blocks": [
           {
-            "note": "Non esporre il deck su una rete. Esegue comandi sui tuoi file. Per impostazione predefinita, resta in ascolto solo su `127.0.0.1`."
+            "note": "Il deck esegue comandi sui tuoi file. Per impostazione predefinita ascolta solo su `127.0.0.1`. L'accesso remoto resta spento finché non lo attivi."
           },
           {
             "ul": [
               "Il deck salva i token e le chiavi in chiaro, in un file leggibile solo da te, nella sua cartella dei dati.",
               "Non usare la modalità “Consenti tutto”, tranne su un progetto senza rischi.",
-              "Il deck risponde solo agli indirizzi `localhost`, `127.0.0.1` e `[::1]`.",
+              "Sul computer, il deck risponde solo agli indirizzi `localhost`, `127.0.0.1` e `[::1]`. Da un'altra macchina, risponde solo a un dispositivo associato.",
               "Il deck apre in un browser solo gli indirizzi `http` e `https`. Claude chiede prima di aprire una pagina, cliccare o digitare."
             ]
           }
@@ -690,6 +690,33 @@
         ]
       },
       {
+        "id": "remote",
+        "title": "Dal tuo telefono",
+        "blocks": [
+          {
+            "p": "Puoi seguire le tue sessioni da un iPhone, con l'app mobile Marcel Deck. Il telefono mostra il deck del tuo computer: non conserva né sessioni né file."
+          },
+          {
+            "ol": [
+              "Sul computer, apri Impostazioni, Dispositivi, poi attiva «Accesso remoto».",
+              "Fai clic su «Associa un dispositivo»: un codice QR resta visibile per 5 minuti.",
+              "Sul telefono, apri l'app e scansiona il codice. Controlla il nome del computer, poi tocca «Associa»."
+            ]
+          },
+          {
+            "ul": [
+              "**Segui** (predefinito): il telefono legge le sessioni, scrive a Claude e risponde alle sue richieste.",
+              "**Accesso completo**: il telefono fa tutto ciò che fa il computer, tranne gestire i dispositivi. Lo dai sul computer, dispositivo per dispositivo.",
+              "Il telefono e il computer devono essere sulla stessa rete, o sulla stessa rete privata (una VPN, per esempio Tailscale).",
+              "La chiave del telefono non lascia mai il telefono. Su iPhone la protegge Face ID o il codice."
+            ]
+          },
+          {
+            "note": "La connessione non è cifrata (HTTP). Usa l'accesso remoto su una rete fidata, o attraverso una rete privata cifrata."
+          }
+        ]
+      },
+      {
         "id": "keys",
         "title": "Scorciatoie da tastiera",
         "blocks": [
@@ -788,7 +815,8 @@
               "Il deck non invia ancora immagini né file nei messaggi.",
               "Gli strumenti specifici dell'applicazione desktop di Claude non sono disponibili: controllo del computer, artifact.",
               "Claude controlla solo i browser della famiglia Chromium, tranne Arc.",
-              "Il programma di installazione per Windows non è ancora firmato."
+              "Il programma di installazione per Windows non è ancora firmato.",
+              "L'app per iPhone non è ancora sull'App Store: si compila dal codice sorgente. Non c'è ancora un'app Android."
             ]
           }
         ]

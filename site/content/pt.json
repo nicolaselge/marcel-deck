@@ -430,13 +430,13 @@
         "title": "Segurança",
         "blocks": [
           {
-            "note": "Não exponha o deck em uma rede. Ele executa comandos nos seus arquivos. Por padrão, ele escuta apenas em `127.0.0.1`."
+            "note": "O deck executa comandos nos seus arquivos. Por padrão, ele escuta apenas em `127.0.0.1`. O acesso remoto fica desligado até você ativá-lo."
           },
           {
             "ul": [
               "O deck grava tokens e chaves sem criptografia, em um arquivo legível só por você, na pasta de dados dele.",
               "Não use o modo “Permitir tudo”, exceto em um projeto sem risco.",
-              "O deck responde apenas aos endereços `localhost`, `127.0.0.1` e `[::1]`.",
+              "No computador, o deck responde apenas aos endereços `localhost`, `127.0.0.1` e `[::1]`. De outra máquina, ele responde apenas a um dispositivo pareado.",
               "O deck abre num navegador só endereços `http` e `https`. O Claude pergunta antes de abrir uma página, clicar ou digitar."
             ]
           }
@@ -690,6 +690,33 @@
         ]
       },
       {
+        "id": "remote",
+        "title": "Do seu telefone",
+        "blocks": [
+          {
+            "p": "Você pode acompanhar suas sessões de um iPhone, com o app móvel Marcel Deck. O telefone mostra o deck do seu computador: ele não guarda sessões nem arquivos."
+          },
+          {
+            "ol": [
+              "No computador, abra Configurações, Dispositivos e ative “Acesso remoto”.",
+              "Clique em “Parear um dispositivo”: um código QR aparece por 5 minutos.",
+              "No telefone, abra o app e escaneie o código. Confira o nome do computador e toque em “Parear”."
+            ]
+          },
+          {
+            "ul": [
+              "**Acompanhar** (padrão): o telefone lê as sessões, escreve ao Claude e responde aos pedidos dele.",
+              "**Acesso completo**: o telefone faz tudo o que o computador faz, menos gerenciar os dispositivos. Você o concede no computador, dispositivo por dispositivo.",
+              "O telefone e o computador precisam estar na mesma rede, ou na mesma rede privada (uma VPN, por exemplo Tailscale).",
+              "A chave do telefone nunca sai do telefone. No iPhone, o Face ID ou o código a protege."
+            ]
+          },
+          {
+            "note": "A conexão não é criptografada (HTTP). Use o acesso remoto em uma rede confiável, ou por uma rede privada criptografada."
+          }
+        ]
+      },
+      {
         "id": "keys",
         "title": "Atalhos de teclado",
         "blocks": [
@@ -788,7 +815,8 @@
               "O deck ainda não envia imagens nem arquivos nas mensagens.",
               "As ferramentas próprias do aplicativo de desktop do Claude não estão disponíveis: controle do computador, artifacts.",
               "O Claude controla só navegadores da família Chromium, exceto o Arc.",
-              "O instalador do Windows ainda não é assinado."
+              "O instalador do Windows ainda não é assinado.",
+              "O app para iPhone ainda não está na App Store: ele é compilado a partir do código-fonte. Ainda não há app para Android."
             ]
           }
         ]

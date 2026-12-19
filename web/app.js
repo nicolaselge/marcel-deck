@@ -3624,7 +3624,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
           name.onchange = () => api('PATCH', `/api/auth/devices/${d.id}`, { name: name.value }).then(r => { d.name = name.value = r.device.name; }).catch(e => { name.value = d.name; fail(e); });
           name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
           // Full access opens the terminal, the settings and the files to this device: the computer asks first.
-          $('[data-slot=access]', row).replaceWith(dropdown({ value: d.access, className: 'compact dev-access', label: t("Accès de {name}", { name: d.name }), options: [{ value: 'follow', label: t("Suivi") }, { value: 'full', label: t("Complet") }],
+          $('[data-slot=access]', row).replaceWith(dropdown({ value: d.access, className: 'compact dev-access', label: t("Accès de {name}", { name: d.name }), options: [{ value: 'follow', label: t("Suivi") }, { value: 'full', label: t('Accès complet') }],
             onChange: async v => {
               if (v === 'full' && !(await confirmBox({ title: t("Donner l'accès complet à {name} ?", { name: d.name }), text: t("Cet appareil pourra ouvrir un terminal, changer les réglages et modifier des fichiers sur cet ordinateur."), ok: t("Donner l'accès complet"), danger: true, icon: 'device-mobile' }))) return load();
               api('PATCH', `/api/auth/devices/${d.id}`, { access: v }).then(load).catch(e => { fail(e); load(); });

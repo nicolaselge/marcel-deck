@@ -1267,4 +1267,5 @@ export default {
   "Donner l'accès complet": "Give full access",
   "Cet appareil suit seulement les sessions. Donnez-lui l'accès complet sur l'ordinateur : Réglages, Appareils.": "This device only follows the sessions. Give it full access on the computer: Settings, Devices.",
   "Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses demandes. L'accès complet se donne sur l'ordinateur.": "Access: Follow. You read the sessions, write to Claude and answer its requests. Full access is given on the computer.",
+  "Accès complet": "Full access",
 };

@@ -430,13 +430,13 @@
         "title": "Sicherheit",
         "blocks": [
           {
-            "note": "Mach das Deck nicht über ein Netzwerk erreichbar. Es führt Befehle aus, die auf deine Dateien zugreifen. Standardmäßig ist es nur über `127.0.0.1` erreichbar."
+            "note": "Das Deck führt Befehle auf deinen Dateien aus. Standardmäßig lauscht es nur auf `127.0.0.1`. Der Fernzugriff bleibt aus, bis du ihn einschaltest."
           },
           {
             "ul": [
               "Das Deck speichert Tokens und Schlüssel im Klartext in einer Datei in seinem Datenordner, die nur du lesen kannst.",
               "Nutze den Modus „Alles erlauben“ nur bei einem unkritischen Projekt.",
-              "Das Deck antwortet nur auf die Adressen `localhost`, `127.0.0.1` und `[::1]`.",
+              "Am Computer antwortet das Deck nur auf die Adressen `localhost`, `127.0.0.1` und `[::1]`. Von einem anderen Rechner aus antwortet es nur einem gekoppelten Gerät.",
               "Das Deck öffnet nur `http`- und `https`-Adressen in einem Browser. Claude fragt, bevor es eine Seite öffnet, klickt oder tippt."
             ]
           }
@@ -690,6 +690,33 @@
         ]
       },
       {
+        "id": "remote",
+        "title": "Von deinem Telefon aus",
+        "blocks": [
+          {
+            "p": "Du kannst deine Sitzungen von einem iPhone aus verfolgen, mit der mobilen App Marcel Deck. Das Telefon zeigt das Deck deines Computers: Es speichert weder Sitzungen noch Dateien."
+          },
+          {
+            "ol": [
+              "Öffne am Computer Einstellungen, Geräte und schalte „Fernzugriff“ ein.",
+              "Klicke auf „Gerät koppeln“: Ein QR-Code wird 5 Minuten lang angezeigt.",
+              "Öffne am Telefon die App und scanne den Code. Prüfe den Namen des Computers und tippe dann auf „Koppeln“."
+            ]
+          },
+          {
+            "ul": [
+              "**Mitverfolgen** (Standard): Das Telefon liest die Sitzungen, schreibt Claude und beantwortet seine Anfragen.",
+              "**Vollzugriff**: Das Telefon kann alles, was der Computer kann, außer die Geräte verwalten. Du gibst ihn am Computer, Gerät für Gerät.",
+              "Telefon und Computer müssen im selben Netzwerk sein oder im selben privaten Netzwerk (ein VPN, zum Beispiel Tailscale).",
+              "Der Schlüssel des Telefons verlässt das Telefon nie. Auf dem iPhone schützt ihn Face ID oder der Code."
+            ]
+          },
+          {
+            "note": "Die Verbindung ist nicht verschlüsselt (HTTP). Nutze den Fernzugriff in einem Netzwerk, dem du vertraust, oder über ein verschlüsseltes privates Netzwerk."
+          }
+        ]
+      },
+      {
         "id": "keys",
         "title": "Tastenkürzel",
         "blocks": [
@@ -788,7 +815,8 @@
               "Das Deck kann noch keine Bilder oder Dateien in Nachrichten senden.",
               "Tools, die es nur in der Desktop-App von Claude gibt, sind nicht verfügbar: Computersteuerung, Artifacts.",
               "Claude steuert nur Browser der Chromium-Familie, außer Arc.",
-              "Das Windows-Installationsprogramm ist noch nicht signiert."
+              "Das Windows-Installationsprogramm ist noch nicht signiert.",
+              "Die iPhone-App ist noch nicht im App Store: Du baust sie aus dem Quellcode. Eine Android-App gibt es noch nicht."
             ]
           }
         ]
