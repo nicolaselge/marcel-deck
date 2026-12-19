@@ -11,7 +11,7 @@
       locked: 'Unlock with Face ID, Touch ID or the code of the phone to open {name}.',
       help: 'Connection help', help_title: 'Reach your computer', help_same_t: 'On the same Wi‑Fi', help_same: 'Nothing to install. The phone and the computer must be on the same network.', help_away_t: 'Elsewhere, or on mobile data', help_away: 'You need a private network between your two devices, for example Tailscale.', help_s1: 'Install Tailscale on the computer and on this phone.', help_s2: 'Sign in to the same account on both.', help_s3: 'Forget the computer in this app if it is already listed.', help_s4: 'On the computer, show a new code and scan it.', help_note: 'Marcel Deck has no server: this phone talks directly to your computer.',
       intro: 'On your computer, open Marcel Deck, then Settings, Devices, “Pair a device”.',
-      device_name: 'Name of this phone', scan: 'Scan the code', paste: 'Paste the link instead', link_label: 'Pairing link', pair: 'Pair',
+      device_name: 'Name of this phone', scan: 'Scan the code', paste: 'Paste the link instead', link_label: 'Pairing link', target: 'This phone will be paired with:', pair: 'Pair',
       computers: 'Your computers', add: 'Pair another computer', back: 'Back',
       tagline: 'Your sessions, from this phone.', connecting: 'Connecting to {name}…', pairing: 'Pairing…',
       unreachable: '{name} does not answer. Check that the computer is on, that remote access is on, and that this phone is on the same network or the same private network (VPN).',
@@ -26,7 +26,7 @@
       locked: 'Déverrouillez avec Face ID, Touch ID ou le code du téléphone pour ouvrir {name}.',
       help: 'Aide à la connexion', help_title: 'Joindre votre ordinateur', help_same_t: 'Sur le même Wi‑Fi', help_same: 'Rien à installer. Le téléphone et l\'ordinateur doivent être sur le même réseau.', help_away_t: 'Ailleurs, ou en 4G/5G', help_away: 'Il faut un réseau privé entre vos deux appareils, par exemple Tailscale.', help_s1: 'Installez Tailscale sur l\'ordinateur et sur ce téléphone.', help_s2: 'Connectez-vous au même compte sur les deux.', help_s3: 'Oubliez l\'ordinateur dans cette app s\'il y est déjà.', help_s4: 'Sur l\'ordinateur, affichez un nouveau code et scannez-le.', help_note: 'Marcel Deck n\'a aucun serveur\u00A0: ce téléphone parle directement à votre ordinateur.',
       intro: 'Sur votre ordinateur, ouvrez Marcel Deck, puis Réglages, Appareils, «\u00A0Appairer un appareil\u00A0».',
-      device_name: 'Nom de ce téléphone', scan: 'Scanner le code', paste: 'Coller le lien à la place', link_label: "Lien d'appairage", pair: 'Appairer',
+      device_name: 'Nom de ce téléphone', scan: 'Scanner le code', paste: 'Coller le lien à la place', link_label: "Lien d'appairage", target: 'Ce téléphone sera appairé avec :', pair: 'Appairer',
       computers: 'Vos ordinateurs', add: 'Appairer un autre ordinateur', back: 'Retour',
       tagline: 'Vos sessions, depuis ce téléphone.', connecting: 'Connexion à {name}…', pairing: 'Appairage…',
       unreachable: "{name} ne répond pas. Vérifiez que l'ordinateur est allumé, que l'accès à distance est actif et que ce téléphone est sur le même réseau ou le même réseau privé (VPN).",
@@ -41,7 +41,7 @@
       locked: 'Entsperre mit Face ID, Touch ID oder dem Code des Telefons, um {name} zu öffnen.',
       help: 'Hilfe zur Verbindung', help_title: 'Deinen Computer erreichen', help_same_t: 'Im selben WLAN', help_same: 'Nichts zu installieren. Telefon und Computer müssen im selben Netzwerk sein.', help_away_t: 'Unterwegs oder mit mobilen Daten', help_away: 'Du brauchst ein privates Netzwerk zwischen deinen beiden Geräten, zum Beispiel Tailscale.', help_s1: 'Installiere Tailscale auf dem Computer und auf diesem Telefon.', help_s2: 'Melde dich auf beiden mit demselben Konto an.', help_s3: 'Vergiss den Computer in dieser App, falls er schon in der Liste steht.', help_s4: 'Zeige auf dem Computer einen neuen Code an und scanne ihn.', help_note: 'Marcel Deck hat keinen Server: Dieses Telefon spricht direkt mit deinem Computer.',
       intro: 'Öffne Marcel Deck auf deinem Computer, dann Einstellungen, Geräte, „Gerät koppeln“.',
-      device_name: 'Name dieses Telefons', scan: 'Code scannen', paste: 'Stattdessen den Link einfügen', link_label: 'Kopplungslink', pair: 'Koppeln',
+      device_name: 'Name dieses Telefons', scan: 'Code scannen', paste: 'Stattdessen den Link einfügen', link_label: 'Kopplungslink', target: 'Dieses Telefon wird gekoppelt mit:', pair: 'Koppeln',
       computers: 'Deine Computer', add: 'Weiteren Computer koppeln', back: 'Zurück',
       tagline: 'Deine Sitzungen, von diesem Telefon aus.', connecting: 'Verbindung zu {name}…', pairing: 'Kopplung…',
       unreachable: '{name} antwortet nicht. Prüfe, ob der Computer eingeschaltet ist, der Fernzugriff aktiv ist und dieses Telefon im selben Netzwerk oder im selben privaten Netzwerk (VPN) ist.',
@@ -56,7 +56,7 @@
       locked: 'Desbloquea con Face ID, Touch ID o el código del teléfono para abrir {name}.',
       help: 'Ayuda para conectar', help_title: 'Llegar a tu equipo', help_same_t: 'En la misma Wi‑Fi', help_same: 'No hay nada que instalar. El teléfono y el equipo deben estar en la misma red.', help_away_t: 'En otro lugar o con datos móviles', help_away: 'Necesitas una red privada entre tus dos dispositivos, por ejemplo Tailscale.', help_s1: 'Instala Tailscale en el equipo y en este teléfono.', help_s2: 'Inicia sesión con la misma cuenta en los dos.', help_s3: 'Olvida el equipo en esta app si ya está en la lista.', help_s4: 'En el equipo, muestra un código nuevo y escanéalo.', help_note: 'Marcel Deck no tiene servidor: este teléfono habla directamente con tu equipo.',
       intro: 'En tu equipo, abre Marcel Deck, luego Ajustes, Dispositivos, «Vincular un dispositivo».',
-      device_name: 'Nombre de este teléfono', scan: 'Escanear el código', paste: 'Pegar el enlace en su lugar', link_label: 'Enlace de vinculación', pair: 'Vincular',
+      device_name: 'Nombre de este teléfono', scan: 'Escanear el código', paste: 'Pegar el enlace en su lugar', link_label: 'Enlace de vinculación', target: 'Este teléfono se vinculará con:', pair: 'Vincular',
       computers: 'Tus equipos', add: 'Vincular otro equipo', back: 'Volver',
       tagline: 'Tus sesiones, desde este teléfono.', connecting: 'Conectando con {name}…', pairing: 'Vinculando…',
       unreachable: '{name} no responde. Comprueba que el equipo está encendido, que el acceso remoto está activo y que este teléfono está en la misma red o en la misma red privada (VPN).',
@@ -71,7 +71,7 @@
       locked: 'Sblocca con Face ID, Touch ID o il codice del telefono per aprire {name}.',
       help: 'Aiuto per la connessione', help_title: 'Raggiungere il tuo computer', help_same_t: 'Sulla stessa Wi‑Fi', help_same: 'Niente da installare. Il telefono e il computer devono essere sulla stessa rete.', help_away_t: 'Altrove o con i dati mobili', help_away: 'Serve una rete privata tra i tuoi due dispositivi, per esempio Tailscale.', help_s1: 'Installa Tailscale sul computer e su questo telefono.', help_s2: 'Accedi con lo stesso account su entrambi.', help_s3: 'Dimentica il computer in questa app se è già nell\'elenco.', help_s4: 'Sul computer, mostra un nuovo codice e scansionalo.', help_note: 'Marcel Deck non ha server: questo telefono parla direttamente con il tuo computer.',
       intro: 'Sul tuo computer, apri Marcel Deck, poi Impostazioni, Dispositivi, «Associa un dispositivo».',
-      device_name: 'Nome di questo telefono', scan: 'Scansiona il codice', paste: 'Incolla invece il link', link_label: 'Link di associazione', pair: 'Associa',
+      device_name: 'Nome di questo telefono', scan: 'Scansiona il codice', paste: 'Incolla invece il link', link_label: 'Link di associazione', target: 'Questo telefono verrà associato a:', pair: 'Associa',
       computers: 'I tuoi computer', add: 'Associa un altro computer', back: 'Indietro',
       tagline: 'Le tue sessioni, da questo telefono.', connecting: 'Connessione a {name}…', pairing: 'Associazione…',
       unreachable: "{name} non risponde. Controlla che il computer sia acceso, che l'accesso remoto sia attivo e che questo telefono sia sulla stessa rete o sulla stessa rete privata (VPN).",
@@ -86,7 +86,7 @@
       locked: 'Ontgrendel met Face ID, Touch ID of de code van de telefoon om {name} te openen.',
       help: 'Hulp bij verbinden', help_title: 'Je computer bereiken', help_same_t: 'Op dezelfde wifi', help_same: 'Niets te installeren. De telefoon en de computer moeten op hetzelfde netwerk zitten.', help_away_t: 'Ergens anders of via mobiele data', help_away: 'Je hebt een privénetwerk tussen je twee apparaten nodig, bijvoorbeeld Tailscale.', help_s1: 'Installeer Tailscale op de computer en op deze telefoon.', help_s2: 'Log op beide in met hetzelfde account.', help_s3: 'Vergeet de computer in deze app als hij al in de lijst staat.', help_s4: 'Toon op de computer een nieuwe code en scan die.', help_note: 'Marcel Deck heeft geen server: deze telefoon praat rechtstreeks met je computer.',
       intro: 'Open Marcel Deck op je computer, dan Instellingen, Apparaten, “Een apparaat koppelen”.',
-      device_name: 'Naam van deze telefoon', scan: 'Code scannen', paste: 'In plaats daarvan de link plakken', link_label: 'Koppellink', pair: 'Koppelen',
+      device_name: 'Naam van deze telefoon', scan: 'Code scannen', paste: 'In plaats daarvan de link plakken', link_label: 'Koppellink', target: 'Deze telefoon wordt gekoppeld met:', pair: 'Koppelen',
       computers: 'Je computers', add: 'Nog een computer koppelen', back: 'Terug',
       tagline: 'Je sessies, vanaf deze telefoon.', connecting: 'Verbinden met {name}…', pairing: 'Koppelen…',
       unreachable: '{name} antwoordt niet. Controleer of de computer aan staat, of toegang op afstand aan staat en of deze telefoon op hetzelfde netwerk of hetzelfde privénetwerk (VPN) zit.',
@@ -101,7 +101,7 @@
       locked: 'Desbloqueie com Face ID, Touch ID ou o código do telefone para abrir {name}.',
       help: 'Ajuda para conectar', help_title: 'Alcançar seu computador', help_same_t: 'No mesmo Wi‑Fi', help_same: 'Nada para instalar. O telefone e o computador precisam estar na mesma rede.', help_away_t: 'Em outro lugar ou com dados móveis', help_away: 'É preciso uma rede privada entre seus dois dispositivos, por exemplo o Tailscale.', help_s1: 'Instale o Tailscale no computador e neste telefone.', help_s2: 'Entre com a mesma conta nos dois.', help_s3: 'Esqueça o computador neste app se ele já estiver na lista.', help_s4: 'No computador, mostre um novo código e escaneie.', help_note: 'O Marcel Deck não tem servidor: este telefone fala diretamente com seu computador.',
       intro: 'No seu computador, abra o Marcel Deck, depois Ajustes, Dispositivos, “Parear um dispositivo”.',
-      device_name: 'Nome deste telefone', scan: 'Escanear o código', paste: 'Colar o link em vez disso', link_label: 'Link de pareamento', pair: 'Parear',
+      device_name: 'Nome deste telefone', scan: 'Escanear o código', paste: 'Colar o link em vez disso', link_label: 'Link de pareamento', target: 'Este telefone será pareado com:', pair: 'Parear',
       computers: 'Seus computadores', add: 'Parear outro computador', back: 'Voltar',
       tagline: 'Suas sessões, neste telefone.', connecting: 'Conectando a {name}…', pairing: 'Pareando…',
       unreachable: '{name} não responde. Verifique se o computador está ligado, se o acesso remoto está ativo e se este telefone está na mesma rede ou na mesma rede privada (VPN).',
@@ -116,7 +116,7 @@
       locked: '{name} を開くには、Face ID、Touch ID、またはスマートフォンのパスコードでロックを解除してください。',
       help: '接続のヘルプ', help_title: 'コンピュータに接続する', help_same_t: '同じ Wi‑Fi の場合', help_same: 'インストールは不要です。スマートフォンとコンピュータが同じネットワークにある必要があります。', help_away_t: '外出先やモバイル通信の場合', help_away: '2 台のデバイスの間にプライベートネットワークが必要です。たとえば Tailscale です。', help_s1: 'コンピュータとこのスマートフォンに Tailscale をインストールします。', help_s2: '両方で同じアカウントにサインインします。', help_s3: 'コンピュータがすでに一覧にある場合は、このアプリで削除します。', help_s4: 'コンピュータで新しいコードを表示し、スキャンします。', help_note: 'Marcel Deck にサーバーはありません。このスマートフォンはコンピュータと直接通信します。',
       intro: 'コンピュータで Marcel Deck を開き、設定、デバイス、「デバイスをペアリング」の順に進みます。',
-      device_name: 'このスマートフォンの名前', scan: 'コードをスキャン', paste: '代わりにリンクを貼り付ける', link_label: 'ペアリングリンク', pair: 'ペアリング',
+      device_name: 'このスマートフォンの名前', scan: 'コードをスキャン', paste: '代わりにリンクを貼り付ける', link_label: 'ペアリングリンク', target: 'このスマートフォンのペアリング先:', pair: 'ペアリング',
       computers: 'コンピュータ', add: '別のコンピュータをペアリング', back: '戻る',
       tagline: 'このスマートフォンからセッションを操作。', connecting: '{name} に接続中…', pairing: 'ペアリング中…',
       unreachable: '{name} が応答しません。コンピュータの電源、リモートアクセスの設定、このスマートフォンが同じネットワークまたは同じプライベートネットワーク(VPN)にあることを確認してください。',
@@ -131,7 +131,7 @@
       locked: '{name}을(를) 열려면 Face ID, Touch ID 또는 휴대전화 암호로 잠금을 해제하세요.',
       help: '연결 도움말', help_title: '컴퓨터에 연결하기', help_same_t: '같은 Wi‑Fi에서', help_same: '설치할 것이 없습니다. 휴대전화와 컴퓨터가 같은 네트워크에 있어야 합니다.', help_away_t: '다른 곳이나 모바일 데이터에서', help_away: '두 기기 사이에 사설 네트워크가 필요합니다. 예: Tailscale.', help_s1: '컴퓨터와 이 휴대전화에 Tailscale을 설치하세요.', help_s2: '두 기기에서 같은 계정으로 로그인하세요.', help_s3: '컴퓨터가 이미 목록에 있으면 이 앱에서 삭제하세요.', help_s4: '컴퓨터에서 새 코드를 표시하고 스캔하세요.', help_note: 'Marcel Deck에는 서버가 없습니다. 이 휴대전화는 컴퓨터와 직접 통신합니다.',
       intro: '컴퓨터에서 Marcel Deck을 열고 설정, 기기, “기기 페어링”을 차례로 선택하세요.',
-      device_name: '이 휴대전화의 이름', scan: '코드 스캔', paste: '대신 링크 붙여넣기', link_label: '페어링 링크', pair: '페어링',
+      device_name: '이 휴대전화의 이름', scan: '코드 스캔', paste: '대신 링크 붙여넣기', link_label: '페어링 링크', target: '이 휴대전화를 다음과 페어링합니다:', pair: '페어링',
       computers: '내 컴퓨터', add: '다른 컴퓨터 페어링', back: '뒤로',
       tagline: '이 휴대전화에서 세션을 확인하세요.', connecting: '{name}에 연결하는 중…', pairing: '페어링하는 중…',
       unreachable: '{name}이(가) 응답하지 않습니다. 컴퓨터가 켜져 있는지, 원격 접속이 켜져 있는지, 이 휴대전화가 같은 네트워크 또는 같은 사설 네트워크(VPN)에 있는지 확인하세요.',
@@ -146,7 +146,7 @@
       locked: '请使用面容 ID、触控 ID 或手机密码解锁,以打开 {name}。',
       help: '连接帮助', help_title: '连接到你的电脑', help_same_t: '在同一个 Wi‑Fi 下', help_same: '无需安装任何东西。手机和电脑必须在同一网络。', help_away_t: '在其他地方或使用移动数据', help_away: '两台设备之间需要一个专用网络,例如 Tailscale。', help_s1: '在电脑和这部手机上安装 Tailscale。', help_s2: '在两台设备上登录同一个账号。', help_s3: '如果电脑已在列表中,请先在此应用中移除它。', help_s4: '在电脑上显示新的代码并扫描。', help_note: 'Marcel Deck 没有服务器:这部手机直接与你的电脑通信。',
       intro: '在电脑上打开 Marcel Deck,然后依次进入设置、设备、“配对设备”。',
-      device_name: '这部手机的名称', scan: '扫描二维码', paste: '改为粘贴链接', link_label: '配对链接', pair: '配对',
+      device_name: '这部手机的名称', scan: '扫描二维码', paste: '改为粘贴链接', link_label: '配对链接', target: '这部手机将与以下电脑配对:', pair: '配对',
       computers: '你的电脑', add: '配对另一台电脑', back: '返回',
       tagline: '在这部手机上查看你的会话。', connecting: '正在连接 {name}…', pairing: '正在配对…',
       unreachable: '{name} 没有响应。请检查电脑是否开机、远程访问是否开启,以及这部手机是否在同一网络或同一专用网络(VPN)。',
@@ -228,12 +228,30 @@
     } catch (e) { busy(''); fail(say(e), lost(e)); }
   }
 
+  // What a pairing link says, read here only to show it: the name of the computer and where it answers.
+  // The user sees whom the phone is about to trust before "Pair"; the native side reads the link again itself.
+  function target(link) {
+    try {
+      const data = String(link).trim().replace(/^marceldeck:\/\/pair#/, '').replace(/-/g, '+').replace(/_/g, '/');
+      const card = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(data), c => c.charCodeAt(0))));
+      const hosts = (Array.isArray(card.urls) ? card.urls : []).slice(0, 8).map(u => new URL(u)).filter(u => /^https?:$/.test(u.protocol)).map(u => u.host);
+      return hosts.length ? { name: String(card.name || '').slice(0, 80), hosts } : null;
+    } catch { return null; }
+  }
+  function showTarget() {
+    const c = target($('link').value);
+    $('target').hidden = !c;
+    if (c) { $('targetName').textContent = c.name || c.hosts[0]; $('targetUrls').textContent = c.hosts.join('\n'); }
+  }
+  // A link came in (scanned, or opened from outside): it is shown, and the user confirms with "Pair".
+  function offer(link) { show('pair'); $('pasteBox').hidden = false; $('showPaste').hidden = true; $('link').value = link; showTarget(); $('pairLink').focus(); }
+
   async function scan() {
     fail('');
     try {
       await invoke('plugin:barcode-scanner|request_permissions');
       const found = await invoke('plugin:barcode-scanner|scan', { formats: ['QR_CODE'], windowed: false });
-      if (found?.content) await pair(found.content);
+      if (found?.content) offer(found.content);
     } catch { $('pasteBox').hidden = false; $('showPaste').hidden = true; fail(t('no_camera')); }
   }
 
@@ -244,6 +262,7 @@
     $('scanLabel').textContent = t('scan'); $('scan').onclick = scan;
     $('showPaste').textContent = t('paste'); $('showPaste').onclick = () => { $('pasteBox').hidden = false; $('showPaste').hidden = true; $('link').focus(); };
     $('linkLabel').textContent = t('link_label');
+    $('targetLabel').textContent = t('target'); $('link').oninput = showTarget;
     $('pairLink').textContent = t('pair'); $('pairLink').onclick = () => pair($('link').value);
     $('listTitle').textContent = t('computers');
     $('add').textContent = t('add'); $('add').onclick = () => { fail(''); show('pair'); };
@@ -259,7 +278,7 @@
     paint();
     // A pairing link opened the app: show it, the user confirms with "Pair".
     const link = await invoke('shell_pending');
-    if (link) { show('pair'); $('pasteBox').hidden = false; $('showPaste').hidden = true; $('link').value = link; $('pairLink').focus(); return; }
+    if (link) { offer(link); return; }
     show(computers.length ? 'list' : 'pair');
     // One computer: go straight to it, unless the user just signed out of it or asked for this page.
     if (computers.length === 1 && !['?out', '?switch'].includes(location.search)) connect(computers[0], $('computers').firstElementChild);

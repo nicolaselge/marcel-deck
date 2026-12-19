@@ -84,6 +84,12 @@ button:active { transform: scale(.98); filter: brightness(1.12); }
 button:disabled { opacity: .45; }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
 #pasteBox { display: flex; flex-direction: column; gap: 10px; }
+/* Whom the phone is about to trust: the name the link gives, and the addresses, which a name cannot fake. */
+#target { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 14px; background: var(--panel); text-align: left; }
+#target[hidden] { display: none; }
+#targetLabel { font-size: 13px; color: var(--dim); }
+#targetName { font-size: 17px; overflow-wrap: anywhere; }
+#targetUrls { font: 13px/1.5 ui-monospace, Menlo, monospace; color: var(--dim); white-space: pre-line; overflow-wrap: anywhere; }
 /* The link is there: "Pair" is the one main action, scanning steps back. */
 #pair:has(#pasteBox:not([hidden])) #scan { color: var(--text); background: transparent; border-color: var(--line); box-shadow: none; }
 
