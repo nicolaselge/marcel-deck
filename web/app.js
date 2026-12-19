@@ -3310,6 +3310,34 @@ function secretField({ label, placeholder, isSet, onInput, onClear }) {
   return f;
 }
 
+/** Shows the QR code of a pairing code until a device answers it, the code gets too old, or the dialog is closed. */
+async function pairDialog(onDone) {
+  let card, before;
+  try { before = (await api('GET', '/api/auth/devices')).devices.map(d => d.id); card = await api('POST', '/api/auth/pairings'); }
+  catch (e) { return toast(e.message, 'error'); }
+  const n = card.qr.size, pad = 3;
+  const { el, close } = dialog(h(`<div style="display:contents">
+    <header><h2>${ico('qr-code')}<span>${t('Appairer un appareil')}</span></h2><p>${t("Scannez ce code avec l'app mobile Marcel Deck. Il sert une seule fois.")}</p></header>
+    <div class="pair-body">
+      <svg class="pair-qr" viewBox="${-pad} ${-pad} ${n + 2 * pad} ${n + 2 * pad}" role="img" aria-label="${t("Code QR d'appairage")}" shape-rendering="crispEdges"><rect x="${-pad}" y="${-pad}" width="${n + 2 * pad}" height="${n + 2 * pad}" rx="1.5" fill="#fff"/><path d="${card.qr.path}" fill="#000"/></svg>
+      <p class="pair-left" aria-live="polite"></p>
+    </div>
+    <footer><span class="grow"></span><button type="button" class="btn ghost" data-a="close">${t('Fermer')}</button></footer>
+  </div>`), { onClose: () => { clearInterval(timer); api('DELETE', '/api/auth/pairings').catch(() => {}); onDone?.(); } });
+  $('[data-a=close]', el).onclick = close;
+  const left = $('.pair-left', el);
+  const tick = async () => {
+    const s = Math.max(0, Math.round((card.expiresAt - Date.now()) / 1000));
+    left.textContent = s ? t('Valable encore {time}', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }) : t('Ce code est trop ancien. Fermez et recommencez.');
+    el.classList.toggle('pair-old', !s);
+    if (s % 2) return;
+    const now = await api('GET', '/api/auth/devices').catch(() => null);
+    const added = now?.devices.find(d => !before.includes(d.id));
+    if (added) { toast(t('Appareil appairé : {name}', { name: added.name }), 'success'); close(); }
+  };
+  const timer = setInterval(tick, 1000); tick();
+}
+
 function settingsDialog({ tab = 'general', isNew = false } = {}) {
   const o = activeOrg();
   const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', smartAgents: o.smartAgents !== false, claudeLang: o.claudeLang || '', currency: currency(), editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, browser: { id: o.browser?.id || '', newWindow: !!o.browser?.newWindow }, context: o.context || '', theme: { ...(o.theme || { preset: 'nebula' }) }, lightView: !!o.lightView, worktree: { ...o.worktree }, prompts: (o.prompts || []).map(p => ({ ...p })), mcpOff: [...(o.mcpOff || [])] };
@@ -3327,7 +3355,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   $('.dn', shell).textContent = draft.name;
   const { el, close } = dialog(shell, { className: 'wide', onClose: () => { state.draftTheme = null; state.draftSound = null; if (!saved) applyTheme(activeOrg().theme); } });
   const body = $('.settings .body', el), nav = $('.settings-nav', el);
-  const tabs = [['general', t('Général'), 'buildings'], ['context', t('Contexte'), 'note-pencil'], ['work', t('Sessions'), 'git-branch'], ['prompts', t('Prompts'), 'chat-text'], ['mcp', t('Serveurs MCP'), 'plugs'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing']];
+  const tabs = [['general', t('Général'), 'buildings'], ['context', t('Contexte'), 'note-pencil'], ['work', t('Sessions'), 'git-branch'], ['prompts', t('Prompts'), 'chat-text'], ['mcp', t('Serveurs MCP'), 'plugs'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing'], ['devices', t('Appareils'), 'device-mobile']];
   for (const [id, label, icon] of tabs) {
     const b = h(`<button type="button" data-t="${id}">${ico(icon)}<span>${label}</span></button>`);
     b.onclick = () => show(id);
@@ -3499,6 +3527,64 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
       $('[data-slot=amb]', p).replaceWith(ambSeg);
       $('[data-slot=motion]', p).replaceWith(segmented({ value: draft.theme.motion || 'full', label: t('Animations'), options: [{ value: 'full', label: t('Complètes'), icon: 'sparkle' }, { value: 'calm', label: t('Calmes'), icon: 'feather' }], onChange: v => { draft.theme.motion = v; preview(); } }));
       $('[data-slot=perf]', p).replaceWith(segmented({ value: perfMode(), label: t('Rendu'), options: [{ value: 'auto', label: t('Automatique'), icon: 'gauge' }, { value: 'lite', label: t('Léger'), icon: 'feather' }, { value: 'full', label: t('Complet'), icon: 'sparkle' }], onChange: v => { state.ui.perf = v; saveUi(); applyPerf(); } }));
+      return p;
+    },
+    // Remote access and paired devices. Not part of the draft: each change is sent at once, and it is for the whole deck.
+    devices() {
+      const p = h(`<div class="tab-pane">
+        <div class="field" data-slot="remote"><p class="mcp-load">${ico('circle-notch')} ${t('Chargement…')}</p></div>
+        <div class="remote-sub" hidden>
+          <div class="field"><span class="field-label">${t('Adresse de cet ordinateur')}</span><div class="remote-addr"></div>
+            <span class="help">${t("La connexion n'est pas chiffrée (HTTP). Activez l'accès à distance sur un réseau de confiance, ou passez par un réseau privé chiffré.")}</span></div>
+          <div class="field"><span class="field-label">${t('Port')}</span><input class="field-input remote-port" inputmode="numeric" autocomplete="off" spellcheck="false" aria-label="${t('Port')}"></div>
+          <div class="field" data-slot="awake"></div>
+        </div>
+        <div class="field"><span class="field-label">${t('Appareils appairés')}</span><div class="mcp-list dev-list"></div>
+          <div><button type="button" class="btn sm" data-a="pair" disabled>${ico('qr-code')} ${t('Appairer un appareil')}</button></div>
+          <span class="help">${t('Un appareil appairé peut tout faire dans ce deck, comme cet ordinateur. Ces réglages valent pour toutes les organisations.')}</span></div>
+      </div>`);
+      const list = $('.dev-list', p), sub = $('.remote-sub', p), addr = $('.remote-addr', p), port = $('.remote-port', p), pairBtn = $('[data-a=pair]', p);
+      const day = at => new Date(at).toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+      const fail = e => toast(e.message, 'error');
+      let built = false;
+      const setRemote = patch => api('PUT', '/api/auth/remote', patch).then(r => paintRemote(r.remote)).catch(e => { fail(e); load(); });
+      function paintRemote(r) {
+        if (!built) {
+          built = true;
+          const slot = $('[data-slot=remote]', p); slot.innerHTML = '';
+          if (r.available) slot.append(toggle({ checked: r.enabled, label: t('Accès à distance'), sub: t('Vos appareils appairés peuvent ouvrir ce deck depuis le réseau.'), onChange: v => setRemote({ enabled: v }) }));
+          else slot.append(h(`<span class="help">${t("L'accès à distance est désactivé sur ce serveur (REMOTE_AUTH=off).")}</span>`));
+          if (r.canStayAwake) $('[data-slot=awake]', p).append(toggle({ checked: r.awake, label: t("Garder l'ordinateur éveillé"), sub: t("L'ordinateur ne se met pas en veille tant que l'accès à distance est actif."), onChange: v => setRemote({ awake: v }) }));
+          port.onchange = () => setRemote({ port: Number(port.value) });
+        }
+        sub.hidden = !r.enabled;
+        if (document.activeElement !== port) port.value = r.port;
+        const err = r.error === 'port-used' ? t('Ce port est déjà utilisé par un autre programme. Choisissez-en un autre.') : r.error === 'port-refused' ? t('Le système refuse ce port. Choisissez-en un autre.') : r.error;
+        addr.innerHTML = err ? `<span class="remote-err">${ico('warning')} ${esc(err)}</span>`
+          : r.addresses.length ? r.addresses.map(a => `<code>${esc(a)}</code>`).join('') : `<span class="remote-err">${ico('warning')} ${t('Aucun réseau trouvé. Connectez cet ordinateur à un réseau.')}</span>`;
+        pairBtn.disabled = !(r.enabled && r.listening && r.addresses.length);
+      }
+      function paintDevices(devices) {
+        list.innerHTML = '';
+        if (!devices.length) list.append(h(`<p class="mcp-load">${t('Aucun appareil appairé.')}</p>`));
+        for (const d of devices) {
+          const row = h(`<div class="mcp-row dev-row" data-s="${d.online ? 'ok' : ''}"><span class="mcp-dot" data-tip="${d.online ? t('Connecté') : t('Hors ligne')}"></span>
+            <div class="dev-main"><input class="dev-name" autocomplete="off" spellcheck="false" maxlength="60" aria-label="${t("Nom de l'appareil")}">
+              <small>${t('Appairé le {date}', { date: esc(day(d.createdAt)) })}${d.lastSeen ? ` · ${t('Dernière connexion le {date}', { date: esc(day(d.lastSeen)) })}` : ''}</small></div>
+            <button type="button" class="ibtn sm" data-a="remove" aria-label="${t('Retirer cet appareil')}" data-tip="${t('Retirer cet appareil')}">${ico('trash')}</button></div>`);
+          const name = $('.dev-name', row); name.value = d.name;
+          name.onchange = () => api('PATCH', `/api/auth/devices/${d.id}`, { name: name.value }).then(r => { d.name = name.value = r.device.name; }).catch(e => { name.value = d.name; fail(e); });
+          name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
+          $('[data-a=remove]', row).onclick = async () => {
+            if (!(await confirmBox({ title: t('Retirer {name} ?', { name: d.name }), text: t('Cet appareil est déconnecté tout de suite. Pour revenir, il doit être appairé de nouveau.'), ok: t('Retirer'), danger: true, icon: 'device-mobile-slash' }))) return;
+            api('DELETE', `/api/auth/devices/${d.id}`).then(load).catch(fail);
+          };
+          list.append(row);
+        }
+      }
+      const load = () => api('GET', '/api/auth/devices').then(r => { if (p.isConnected || !built) { paintRemote(r.remote); paintDevices(r.devices); } return r; }).catch(fail);
+      pairBtn.onclick = () => pairDialog(load);
+      load();
       return p;
     },
     alerts() {

@@ -133,7 +133,7 @@ function startServer(env = {}) {
     const read = chunk => {
       out += chunk;
       const m = out.match(/"port":(\d+)/);
-      if (m) { clearTimeout(timer); resolve({ url: `http://127.0.0.1:${m[1]}`, port: m[1], stop: () => new Promise(r => { child.once('exit', r); child.kill(); }) }); }
+      if (m) { clearTimeout(timer); resolve({ url: `http://127.0.0.1:${m[1]}`, port: m[1], dir, stop: () => new Promise(r => { child.once('exit', r); child.kill(); }) }); }
     };
     child.stdout.on('data', read); child.stderr.on('data', read);
     child.once('exit', code => { clearTimeout(timer); reject(new Error(`the server stopped (${code}):\n${out}`)); });
@@ -149,8 +149,8 @@ const call = (url, { method = 'GET', headers = {}, body } = {}) => new Promise((
   });
   req.on('error', reject); req.end(data || undefined);
 });
-const socket = (port, headers) => new Promise(resolve => {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers });
+const socket = (port, headers, host = '127.0.0.1') => new Promise(resolve => {
+  const ws = new WebSocket(`ws://${host}:${port}/ws`, { headers });
   ws.once('message', () => resolve({ ok: true, ws }));
   ws.once('unexpected-response', (req, res) => resolve({ ok: false, status: res.statusCode }));
   ws.once('error', () => resolve({ ok: false, status: 0 }));
@@ -222,5 +222,51 @@ test('the server: REMOTE_AUTH=off keeps the old rule', async () => {
   try {
     assert.equal((await call(`${srv.url}/api/sessions`, { headers: REMOTE })).status, 200);
     assert.equal((await call(`${srv.url}/api/sessions`, { headers: { ...REMOTE, host: 'evil.example' } })).status, 403);
+  } finally { await srv.stop(); }
+});
+
+test('the server: remote access opens a second door, for paired devices only', async () => {
+  const srv = await startServer();
+  try {
+    const { url } = srv;
+    const lan = Object.values(os.networkInterfaces()).flat().find(i => i && !i.internal && i.family === 'IPv4')?.address;
+    const free = await new Promise(r => { const s = http.createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
+
+    assert.equal((await call(`${url}/api/auth/devices`)).json.remote.listening, false);
+    assert.equal((await call(`${url}/api/auth/remote`, { method: 'PUT', headers: REMOTE, body: { enabled: true } })).status, 401, 'only the computer turns it on');
+    assert.equal((await call(`${url}/api/auth/remote`, { method: 'PUT', body: { enabled: true, port: 80 } })).status, 400);
+    const on = (await call(`${url}/api/auth/remote`, { method: 'PUT', body: { enabled: true, port: free, awake: false } })).json.remote;
+    assert.equal(on.listening, true); assert.equal(on.error, '');
+
+    const card = (await call(`${url}/api/auth/pairings`, { method: 'POST' })).json;
+    assert.match(card.link, /^marceldeck:\/\/pair#[\w-]+$/);
+    const told = JSON.parse(Buffer.from(card.link.split('#')[1], 'base64url').toString());
+    assert.equal(told.code, card.code); assert.equal(told.v, 1);
+    assert.ok(card.qr.size >= 21 && card.qr.path.startsWith('M'));
+
+    if (lan) {
+      // A request to the network address of this computer does not come from 127.0.0.1: it is a real remote request.
+      const door = `http://${lan}:${free}`;
+      assert.ok(told.urls.includes(door));
+      assert.equal((await call(`${door}/api/sessions`)).status, 401);
+      assert.equal((await call(`${door}/`)).status, 401);
+      assert.deepEqual(await socket(free, undefined, lan), { ok: false, status: 401 });
+      const phone = device();
+      const id = (await call(`${door}/api/auth/pair`, { method: 'POST', body: { code: card.code, name: 'Phone', publicKey: phone.publicKey } })).json.device.id;
+      const { nonce } = (await call(`${door}/api/auth/challenge`, { method: 'POST', body: { deviceId: id } })).json;
+      const { token } = (await call(`${door}/api/auth/session`, { method: 'POST', body: { deviceId: id, nonce, signature: phone.sign(id, nonce) } })).json;
+      const bearer = { authorization: `Bearer ${token}` };
+      assert.equal((await call(`${door}/api/sessions`, { headers: bearer })).status, 200);
+      const live = await socket(free, bearer, lan);
+      assert.equal(live.ok, true);
+      const closed = new Promise(r => live.ws.once('close', r));
+      // Turned off: the door closes and the device is cut.
+      assert.equal((await call(`${url}/api/auth/remote`, { method: 'PUT', body: { enabled: false } })).json.remote.listening, false);
+      await closed;
+      await assert.rejects(call(`${door}/api/auth/hello`));
+    }
+    // The setting is kept: a new start opens the door again.
+    const kept = JSON.parse(fs.readFileSync(path.join(srv.dir, 'data', 'settings.json'), 'utf8')).remote;
+    assert.deepEqual(kept, { enabled: false, port: free, awake: false });
   } finally { await srv.stop(); }
 });

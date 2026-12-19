@@ -12,6 +12,7 @@ import { installedBrowsers, browserFor, openUrl, driveServer, keepDriveProfiles 
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
+import { spawn } from 'node:child_process';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
@@ -21,6 +22,7 @@ import { gitHost, hostBrief, gitForge, setIdentity, openPullRequest } from './fo
 import { GIT_ACTIONS, WORKTREE_DEFAULT, gitGraph, gitStatus, gitIndexPatch, gitAction, commitSource, worktreePlan, worktreeAdd, worktreeRemove } from './gitops.mjs';
 import { termMessage, termDetach, killTerminalsWhere, killAllTerminals, terminalAvailable, sessionTerminals, terminalText, terminalRun, setProcsListener, terminalJobs, hasJobs, terminalCwd, stopJob } from './terminal.mjs';
 import { commandRisks } from './guard.mjs';
+import qrcode from 'qrcode-generator';
 import { createAuth, isLocal, tokenOf, sessionCookie, COOKIE } from './auth.mjs';
 import { fsTree, fsFind, fsRead, fsWrite, watchSession, unwatchSession, closeWatch, cleanEditor } from './files.mjs';
 import { initUsage, ledgerSeed, repairStats, repairLedger, flushLedger, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, DECK_AGENTS, COST_POLICY, family, TZ } from './usage.mjs';
@@ -910,14 +912,76 @@ app.post('/api/auth/ticket', authRoute(req => auth.ticket(req.who.token)));
 app.post('/api/auth/signout', authRoute((req, res) => { auth.signOut(req.who.token); if (req.who.device) res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`); }));
 // Pairing and the list of devices: on the computer only. A device cannot add or remove a device.
 const localOnly = (req, res, next) => req.who.local ? next() : res.status(403).json({ error: 'Do this on the computer.' });
-/** The addresses a device of the same network can reach this server at. Empty while the server listens on this machine only. */
+// ---------- Remote access ----------
+// The server of the desktop app listens on this machine only, on a port that changes at each start. Remote access opens a
+// second door: the same app on a fixed port, for the other machines of the network. It is off until the user turns it on,
+// and what comes through it obeys the rule above (a paired device, or nothing).
+const REMOTE_PORT = 3737;
+const mainIsOpen = () => !['127.0.0.1', 'localhost', '::1'].includes(HOST);
+let remote = null, remoteError = '', awake = null;
+const remoteWanted = () => ({ enabled: !!store.remote?.enabled, port: Number(store.remote?.port) || REMOTE_PORT, awake: store.remote?.awake !== false });
+/** The addresses a device of the same network can reach this server at. Empty while no door is open to the network. */
 function lanAddresses() {
-  if (['127.0.0.1', 'localhost', '::1'].includes(HOST)) return [];
-  const port = server.address()?.port;
-  return Object.values(os.networkInterfaces()).flat().filter(i => i && !i.internal && i.family === 'IPv4' && (HOST === '0.0.0.0' || HOST === '::' || HOST === i.address)).map(i => `http://${i.address}:${port}`);
+  const port = remote?.listening ? remote.address().port : mainIsOpen() ? server.address()?.port : 0;
+  if (!port) return [];
+  return Object.values(os.networkInterfaces()).flat().filter(i => i && !i.internal && i.family === 'IPv4' && (remote?.listening || HOST === '0.0.0.0' || HOST === '::' || HOST === i.address)).map(i => `http://${i.address}:${port}`);
 }
-app.get('/api/auth/devices', localOnly, authRoute(() => ({ devices: auth.list(), remote: REMOTE_AUTH, addresses: lanAddresses() })));
-app.post('/api/auth/pairings', localOnly, authRoute(() => ({ ...auth.startPairing(), addresses: lanAddresses() })));
+const remoteState = () => ({ ...remoteWanted(), available: REMOTE_AUTH, listening: !!remote?.listening || mainIsOpen(), error: remoteError, addresses: lanAddresses(), canStayAwake: process.platform === 'darwin', name: os.hostname().replace(/\.local$/, '') });
+/** macOS: the computer does not go to sleep while remote access is on (`caffeinate` stops with this server). */
+function stayAwake(on) {
+  if (awake) { awake.kill(); awake = null; }
+  if (!on || process.platform !== 'darwin') return;
+  try { awake = spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' }); awake.on('error', () => { awake = null; }); } catch { awake = null; }
+}
+function closeRemote() {
+  stayAwake(false);
+  if (!remote) return;
+  const old = remote; remote = null;
+  old.close(); old.closeAllConnections?.();
+  for (const ws of clients) if (ws.deviceId) ws.close(1001, 'Remote access is off');
+}
+function openRemote() {
+  closeRemote(); remoteError = '';
+  const want = remoteWanted();
+  if (!want.enabled || !REMOTE_AUTH) return Promise.resolve();
+  stayAwake(want.awake);
+  if (mainIsOpen()) return Promise.resolve();   // started with HOST=…: the main door is already open to the network
+  return new Promise(resolve => {
+    const door = createServer(app);
+    door.on('upgrade', (req, socket, head) => {
+      let pathname = ''; try { pathname = new URL(req.url, 'http://x').pathname; } catch { /* refused below */ }
+      if (pathname !== '/ws') return socket.destroy();
+      wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
+    });
+    door.once('error', e => {
+      remoteError = e.code === 'EADDRINUSE' ? 'port-used' : e.code === 'EACCES' ? 'port-refused' : String(e.message || e);
+      stayAwake(false); resolve();
+    });
+    door.listen(want.port, '0.0.0.0', () => { remote = door; resolve(); });
+  });
+}
+/** The pairing code as a link the mobile app opens (`marceldeck://pair#…`) and as a QR code (an SVG path, one unit per module). */
+function pairingCard(code) {
+  const link = `marceldeck://pair#${Buffer.from(JSON.stringify({ v: 1, name: remoteState().name, urls: lanAddresses(), code })).toString('base64url')}`;
+  const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+  const n = qr.getModuleCount(); let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+  return { link, qr: { size: n, path: d } };
+}
+app.get('/api/auth/devices', localOnly, authRoute(() => ({ devices: auth.list(), remote: remoteState() })));
+app.put('/api/auth/remote', localOnly, async (req, res) => {
+  try {
+    const b = req.body || {}, cur = remoteWanted();
+    const port = b.port === undefined ? cur.port : Number(b.port);
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Object.assign(new Error('Le port doit être un nombre entre 1024 et 65535.'), { status: 400 });
+    store.remote = { enabled: b.enabled === undefined ? cur.enabled : !!b.enabled, port, awake: b.awake === undefined ? cur.awake : !!b.awake };
+    saveSettings();
+    if (!store.remote.enabled) auth.cancelPairings();
+    await openRemote();
+    res.json({ remote: remoteState() });
+  } catch (e) { authFail(res, e); }
+});
+app.post('/api/auth/pairings', localOnly, authRoute(() => { const p = auth.startPairing(); return { ...p, ...pairingCard(p.code), addresses: lanAddresses() }; }));
 app.delete('/api/auth/pairings', localOnly, authRoute(() => auth.cancelPairings()));
 app.patch('/api/auth/devices/:id', localOnly, authRoute(req => ({ device: auth.rename(req.params.id, req.body?.name) })));
 app.delete('/api/auth/devices/:id', localOnly, authRoute(req => auth.revoke(req.params.id)));
@@ -1977,6 +2041,7 @@ server.listen(PORT, HOST, () => {
   // PORT=0 lets the system choose a free port: read the real one.
   const PORT = server.address().port;
   writeLock(PORT);
+  openRemote().then(() => { if (remoteWanted().enabled) console.log(remoteError ? `Remote access →  off (${remoteError})` : `Remote access →  ${lanAddresses().join(', ') || 'on'}`); });
   machineLine('MARCEL_DECK_READY', { port: PORT, pid: process.pid, runtime: RUNTIME, version: VERSION });
   console.log(`Marcel Deck  →  http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   console.log(`Projects     →  ${WORKSPACE}`);
