@@ -1,0 +1,355 @@
+//! Mobile app of Marcel Deck.
+//!
+//! It pairs this phone with a computer, signs in with a key that never leaves the phone,
+//! then shows the deck of that computer in the web view. The deck itself is served by the
+//! computer: this app holds no session data and no project file.
+//!
+//! The sign-in is the one of `server/auth.mjs`: the computer sends a nonce, the phone signs
+//! it (ECDSA P-256), the computer answers with a session, then a one-time ticket that the
+//! web view trades for a cookie.
+
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
+use p256::ecdsa::{signature::Signer, Signature, SigningKey};
+use p256::pkcs8::EncodePublicKey;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{mpsc, Arc, Mutex},
+    thread,
+    time::Duration,
+};
+use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_deep_link::DeepLinkExt;
+
+const WINDOW: &str = "main";
+/// The deck reads this to know that it runs inside the app (see `inShell` in web/app.js).
+const MARK: &str = "window.__MARCEL_DECK_MOBILE__ = true;";
+/// The deck goes back to the first page of the app with a link of this scheme.
+const HOME_SCHEME: &str = "marceldeck";
+const KEYCHAIN: &str = "io.github.nicolaselge.marceldeck.mobile";
+
+/// A computer this phone is paired with. `id` is the name the computer gave to this phone.
+#[derive(Clone, Serialize, Deserialize)]
+struct Computer {
+    id: String,
+    name: String,
+    urls: Vec<String>,
+}
+
+/// What the QR code of the computer holds (`pairingCard` in server/server.mjs).
+#[derive(Deserialize)]
+struct PairLink {
+    v: u32,
+    name: String,
+    urls: Vec<String>,
+    code: String,
+}
+
+struct Shell {
+    home: Mutex<Option<Url>>,
+    /// A pairing link that opened the app (the camera of the phone read the QR code), until the first page takes it.
+    pending: Mutex<Option<String>>,
+    /// Origins of the paired computers: the only places the web view may go to.
+    origins: Arc<Mutex<Vec<String>>>,
+}
+
+// ---------- The paired computers (a small file) and their keys (the keychain) ----------
+
+fn list_file(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("computers.json"))
+}
+
+fn computers(app: &AppHandle) -> Vec<Computer> {
+    list_file(app)
+        .ok()
+        .and_then(|f| fs::read(f).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+fn save_computers(app: &AppHandle, list: &[Computer]) -> Result<(), String> {
+    fs::write(
+        list_file(app)?,
+        serde_json::to_vec(list).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    let origins: Vec<String> = list
+        .iter()
+        .flat_map(|c| c.urls.iter())
+        .filter_map(|u| origin_of(u))
+        .collect();
+    *app.state::<Shell>().origins.lock().unwrap() = origins;
+    Ok(())
+}
+
+fn origin_of(url: &str) -> Option<String> {
+    let u = Url::parse(url).ok()?;
+    matches!(u.scheme(), "http" | "https").then(|| u.origin().ascii_serialization())
+}
+
+fn key_entry(id: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(KEYCHAIN, id).map_err(|e| e.to_string())
+}
+
+fn key_of(id: &str) -> Result<SigningKey, String> {
+    let secret = key_entry(id)?
+        .get_secret()
+        .map_err(|_| "refused".to_string())?;
+    SigningKey::from_slice(&secret).map_err(|_| "refused".to_string())
+}
+
+// ---------- Talking to a computer ----------
+
+fn agent(seconds: u64) -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(seconds))
+        .redirects(0)
+        .build()
+}
+
+/// POST with a JSON body. `Err("refused")` when the computer answers no, `Err("unreachable")` when it does not answer.
+fn post(url: &str, body: Value, bearer: Option<&str>) -> Result<Value, String> {
+    let mut req = agent(10).post(url);
+    if let Some(token) = bearer {
+        req = req.set("authorization", &format!("Bearer {token}"));
+    }
+    match req.send_json(body) {
+        Ok(res) => res
+            .into_json::<Value>()
+            .map_err(|_| "unreachable".to_string()),
+        Err(ureq::Error::Status(..)) => Err("refused".into()),
+        Err(_) => Err("unreachable".into()),
+    }
+}
+
+/// The first address that answers as a Marcel Deck. All are tried at once: a phone on the
+/// home network and a phone on a private network do not reach the same one.
+fn reach(urls: &[String]) -> Option<String> {
+    let (tx, rx) = mpsc::channel();
+    for url in urls.iter().cloned() {
+        let tx = tx.clone();
+        thread::spawn(move || {
+            let ok = agent(4)
+                .get(&format!("{url}/api/auth/hello"))
+                .call()
+                .ok()
+                .and_then(|r| r.into_json::<Value>().ok())
+                .is_some_and(|v| v["app"] == "marcel-deck");
+            let _ = tx.send(ok.then_some(url));
+        });
+    }
+    drop(tx);
+    rx.iter().flatten().next()
+}
+
+fn text(v: &Value, key: &str) -> Result<String, String> {
+    v[key]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| "refused".to_string())
+}
+
+fn parse_link(link: &str) -> Result<PairLink, String> {
+    let data = link
+        .trim()
+        .strip_prefix("marceldeck://pair#")
+        .ok_or("bad-link")?;
+    let bytes = B64
+        .decode(data.trim_end_matches('='))
+        .map_err(|_| "bad-link")?;
+    let mut card: PairLink = serde_json::from_slice(&bytes).map_err(|_| "bad-link")?;
+    card.urls = card
+        .urls
+        .iter()
+        .filter(|u| origin_of(u).is_some())
+        .take(8)
+        .map(|u| u.trim_end_matches('/').to_string())
+        .collect();
+    if card.v != 1 || card.urls.is_empty() || card.code.is_empty() {
+        return Err("bad-link".into());
+    }
+    Ok(card)
+}
+
+// ---------- Commands of the first page (mobile/ui) ----------
+
+#[tauri::command]
+fn shell_state(app: AppHandle) -> Vec<Computer> {
+    computers(&app)
+}
+
+/// Pairs with the computer of a pairing link, with a new key made for it.
+#[tauri::command(async)]
+fn shell_pair(app: AppHandle, link: String, device_name: String) -> Result<Computer, String> {
+    let card = parse_link(&link)?;
+    let url = reach(&card.urls).ok_or("unreachable")?;
+    let key = SigningKey::random(&mut rand_core::OsRng);
+    let public = key
+        .verifying_key()
+        .to_public_key_der()
+        .map_err(|e| e.to_string())?;
+    let name: String = device_name.trim().chars().take(60).collect();
+    let answer = post(
+        &format!("{url}/api/auth/pair"),
+        json!({ "code": card.code, "name": if name.is_empty() { "Phone".into() } else { name }, "publicKey": B64.encode(public.as_bytes()) }),
+        None,
+    )
+    .map_err(|e| if e == "refused" { "pair-failed".to_string() } else { e })?;
+    let id = text(&answer["device"], "id")?;
+    key_entry(&id)?
+        .set_secret(&key.to_bytes())
+        .map_err(|e| e.to_string())?;
+    let computer = Computer {
+        id,
+        name: card.name.chars().take(80).collect(),
+        urls: card.urls,
+    };
+    let mut list = computers(&app);
+    list.push(computer.clone());
+    save_computers(&app, &list)?;
+    Ok(computer)
+}
+
+/// Signs in on a paired computer and shows its deck in the web view.
+#[tauri::command(async)]
+fn shell_open(app: AppHandle, id: String) -> Result<(), String> {
+    let computer = computers(&app)
+        .into_iter()
+        .find(|c| c.id == id)
+        .ok_or("refused")?;
+    let key = key_of(&id)?;
+    let url = reach(&computer.urls).ok_or("unreachable")?;
+    let nonce = text(
+        &post(
+            &format!("{url}/api/auth/challenge"),
+            json!({ "deviceId": id }),
+            None,
+        )?,
+        "nonce",
+    )?;
+    let signature: Signature = key.sign(format!("marcel-deck-auth-v1\n{id}\n{nonce}").as_bytes());
+    let session = post(
+        &format!("{url}/api/auth/session"),
+        json!({ "deviceId": id, "nonce": nonce, "signature": B64.encode(signature.to_bytes()) }),
+        None,
+    )?;
+    let token = text(&session, "token")?;
+    let ticket = text(
+        &post(&format!("{url}/api/auth/ticket"), json!({}), Some(&token))?,
+        "ticket",
+    )?;
+    let enter =
+        Url::parse(&format!("{url}/api/auth/enter?ticket={ticket}")).map_err(|e| e.to_string())?;
+    app.get_webview_window(WINDOW)
+        .ok_or("no window")?
+        .navigate(enter)
+        .map_err(|e| e.to_string())
+}
+
+/// The pairing link that opened the app, once. The first page shows it and the user confirms.
+#[tauri::command]
+fn shell_pending(shell: State<Shell>) -> Option<String> {
+    shell.pending.lock().unwrap().take()
+}
+
+/// Forgets a computer on this phone. The computer still lists the phone until the user removes it there.
+#[tauri::command]
+fn shell_forget(app: AppHandle, id: String) -> Result<Vec<Computer>, String> {
+    let list: Vec<Computer> = computers(&app).into_iter().filter(|c| c.id != id).collect();
+    save_computers(&app, &list)?;
+    if let Ok(entry) = key_entry(&id) {
+        let _ = entry.delete_credential();
+    }
+    Ok(list)
+}
+
+// ---------- The window ----------
+
+fn go_home(app: &AppHandle, why: Option<&str>) {
+    let home = app.state::<Shell>().home.lock().unwrap().clone();
+    if let (Some(mut home), Some(window)) = (home, app.get_webview_window(WINDOW)) {
+        home.set_query(why);
+        let _ = window.navigate(home);
+    }
+}
+
+/// A `marceldeck://pair#…` link opened the app: keep it and show the first page, which asks before it pairs.
+fn take_link(app: &AppHandle, urls: &[Url]) {
+    let Some(link) = urls
+        .iter()
+        .map(Url::as_str)
+        .find(|u| u.starts_with("marceldeck://pair#"))
+    else {
+        return;
+    };
+    *app.state::<Shell>().pending.lock().unwrap() = Some(link.to_string());
+    go_home(app, Some("pair"));
+}
+
+/// The web view shows the pages of the app and the decks of the paired computers, nothing else.
+fn may_go(app: &AppHandle, origins: &Mutex<Vec<String>>, dev: Option<&Url>, url: &Url) -> bool {
+    if url.scheme() == HOME_SCHEME {
+        // The deck asks for the first page (signed out, or the session ended).
+        let app = app.clone();
+        let why = url.query().map(str::to_owned);
+        thread::spawn(move || go_home(&app, why.as_deref()));
+        return false;
+    }
+    // The pages of the app: tauri://localhost on iOS, http://tauri.localhost on Android, the dev server in development.
+    if matches!(url.scheme(), "tauri" | "about")
+        || url.host_str() == Some("tauri.localhost")
+        || dev.is_some_and(|d| d.origin() == url.origin())
+    {
+        return true;
+    }
+    origins
+        .lock()
+        .unwrap()
+        .contains(&url.origin().ascii_serialization())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let origins = Arc::new(Mutex::new(Vec::new()));
+    tauri::Builder::default()
+        .manage(Shell {
+            home: Mutex::new(None),
+            pending: Mutex::new(None),
+            origins: origins.clone(),
+        })
+        .plugin(tauri_plugin_deep_link::init())
+        .invoke_handler(tauri::generate_handler![
+            shell_state,
+            shell_pending,
+            shell_pair,
+            shell_open,
+            shell_forget
+        ])
+        .setup(move |app| {
+            #[cfg(mobile)]
+            app.handle().plugin(tauri_plugin_barcode_scanner::init())?;
+            let handle = app.handle().clone();
+            save_computers(&handle, &computers(&handle))?; // fills the list of allowed origins
+            let nav = handle.clone();
+            let dev = app.config().build.dev_url.clone();
+            let window =
+                WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("index.html".into()))
+                    .initialization_script(MARK)
+                    .on_navigation(move |url| may_go(&nav, &origins, dev.as_ref(), url))
+                    .build()?;
+            *app.state::<Shell>().home.lock().unwrap() = window.url().ok();
+            if let Ok(Some(urls)) = app.deep_link().get_current() {
+                take_link(&handle, &urls);
+            }
+            let links = handle.clone();
+            app.deep_link()
+                .on_open_url(move |event| take_link(&links, &event.urls()));
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running the Marcel Deck mobile app");
+}

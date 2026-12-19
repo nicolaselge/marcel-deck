@@ -208,7 +208,8 @@ test('the server: this machine passes, another machine needs a paired device', a
     // The web view: a ticket becomes a cookie, once.
     const { ticket } = (await call(`${url}/api/auth/ticket`, { method: 'POST', headers: bearer })).json;
     const enter = await call(`${url}/api/auth/enter?ticket=${ticket}`, { headers: REMOTE });
-    assert.equal(enter.status, 303);
+    assert.equal(enter.status, 200);
+    assert.match(enter.text, /http-equiv="refresh" content="0;url=\/"/, 'the page goes to the interface by itself: a redirect would lose the Strict cookie');
     const cookie = enter.headers.get('set-cookie');
     assert.match(cookie, /^deck_session=[\w-]+; Path=\/; HttpOnly; SameSite=Strict; Max-Age=\d+$/);
     assert.equal((await call(`${url}/api/auth/enter?ticket=${ticket}`, { headers: REMOTE })).status, 401);

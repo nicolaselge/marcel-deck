@@ -894,7 +894,9 @@ app.get('/api/auth/enter', slow, (req, res) => {
     const { token, maxAge } = auth.redeem(req.query.ticket);
     res.setHeader('Set-Cookie', sessionCookie(req, token, maxAge));
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('Referrer-Policy', 'no-referrer');
-    res.redirect(303, '/');
+    // Not a redirect: the cookie is SameSite=Strict, and the app comes from its own page (another site),
+    // so a browser would not send the cookie along a redirect. This page then asks for the interface itself.
+    res.type('html').send('<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>Marcel Deck</title><style>html{background:#0d0f24}a{color:#a68bff;font:16px system-ui}</style><a href="/">Marcel Deck</a>\n');
   } catch (e) { res.status(e.status || 401).type('text/plain').send(`${e.message}\n`); }
 });
 

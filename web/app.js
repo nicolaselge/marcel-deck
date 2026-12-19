@@ -239,8 +239,8 @@ async function api(method, url, body) {
 // The interface runs on a paired device (a phone), not on the computer of the deck.
 const onDevice = () => !!state.info?.device;
 // The mobile app shows this interface in its own web view: its first page pairs and signs in.
-const inShell = /MarcelDeckMobile/.test(navigator.userAgent);
-const toShell = why => location.replace(`tauri://localhost/${why ? `?${why}` : ''}`);
+const inShell = !!window.__MARCEL_DECK_MOBILE__;   // set by the app on every page (mobile/src-tauri/src/lib.rs)
+const toShell = why => { location.href = `marceldeck://shell${why ? `?${why}` : ''}`; };   // the app catches this link
 // The session of a device ends after a day, or when the computer removes the device.
 let signedOutShown = false;
 function signedOut() {
@@ -3347,9 +3347,11 @@ async function pairDialog(onDone) {
       <svg class="pair-qr" viewBox="${-pad} ${-pad} ${n + 2 * pad} ${n + 2 * pad}" role="img" aria-label="${t("Code QR d'appairage")}" shape-rendering="crispEdges"><rect x="${-pad}" y="${-pad}" width="${n + 2 * pad}" height="${n + 2 * pad}" rx="1.5" fill="#fff"/><path d="${card.qr.path}" fill="#000"/></svg>
       <p class="pair-left" aria-live="polite"></p>
     </div>
-    <footer><span class="grow"></span><button type="button" class="btn ghost" data-a="close">${t('Fermer')}</button></footer>
+    <footer><button type="button" class="btn ghost" data-a="copy">${ico('link')} ${t('Copier le lien')}</button><span class="grow"></span><button type="button" class="btn ghost" data-a="close">${t('Fermer')}</button></footer>
   </div>`), { onClose: () => { clearInterval(timer); api('DELETE', '/api/auth/pairings').catch(() => {}); onDone?.(); } });
   $('[data-a=close]', el).onclick = close;
+  // For a phone without a camera at hand: the app takes the link as text too.
+  $('[data-a=copy]', el).onclick = async () => toast(...(await copyText(card.link) ? [t('Copié'), 'success'] : [t('Copie impossible.'), 'error']));
   const left = $('.pair-left', el);
   const tick = async () => {
     const s = Math.max(0, Math.round((card.expiresAt - Date.now()) / 1000));

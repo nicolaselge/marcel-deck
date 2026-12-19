@@ -1,0 +1,38 @@
+[package]
+name = "marcel-deck-mobile"
+# Not the app version: that one is read from server/package.json (see "version" in tauri.conf.json).
+version = "0.0.0"
+description = "Marcel Deck mobile app"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+
+[lib]
+name = "marcel_deck_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+# The key of this phone: ECDSA P-256, the curve of the secure chips of phones.
+p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+# Plain HTTP for now: the computer is reached on a trusted or private network (see SECURITY.md).
+ureq = { version = "2", default-features = false, features = ["json"] }
+# The key is kept in the keychain of the system.
+keyring = { version = "3", features = ["apple-native"] }
+# The camera of the phone reads the pairing QR code and opens the app with its link.
+tauri-plugin-deep-link = "2"
+
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-barcode-scanner = "2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

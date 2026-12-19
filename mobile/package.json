@@ -1,0 +1,16 @@
+{
+  "name": "marcel-deck-mobile",
+  "private": true,
+  "description": "Mobile app (Tauri 2) that shows the Marcel Deck of a paired computer",
+  "type": "module",
+  "scripts": {
+    "icons": "tauri icon ../desktop/src-tauri/icons/app-icon.svg -o src-tauri/icons",
+    "ios:init": "npm run icons && tauri ios init && npm run icons",
+    "ios:dev": "tauri ios dev",
+    "ios:build": "tauri ios build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}
