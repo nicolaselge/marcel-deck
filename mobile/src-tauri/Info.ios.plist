@@ -28,5 +28,8 @@
 		<key>NSAllowsArbitraryLoadsInWebContent</key>
 		<true/>
 	</dict>
+	<!-- The app signs a sign-in challenge (ECDSA) and nothing else: no export paperwork for the App Store. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

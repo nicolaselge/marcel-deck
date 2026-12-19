@@ -7,7 +7,8 @@
       "install": "Instalación",
       "config": "Configuración",
       "usage": "Uso",
-      "github": "Código fuente"
+      "github": "Código fuente",
+      "privacy": "Privacidad"
     },
     "menu": "Menú",
     "language": "Idioma",
@@ -818,6 +819,61 @@
               "El instalador de Windows todavía no está firmado.",
               "La app para iPhone aún no está en el App Store: se compila desde el código fuente. Todavía no hay app para Android."
             ]
+          }
+        ]
+      }
+    ]
+  },
+  "privacy": {
+    "title": "Privacidad",
+    "lead": "Marcel Deck no recoge ningún dato personal.",
+    "sections": [
+      {
+        "id": "desktop-app",
+        "title": "La app de escritorio",
+        "blocks": [
+          {
+            "ul": [
+              "Marcel Deck se ejecuta en tu equipo. Tus sesiones, tus archivos y tus ajustes se quedan en tu máquina.",
+              "No hay medición de audiencia, ni rastreadores, ni cuenta de Marcel Deck.",
+              "Claude Code se comunica con Anthropic, como en un terminal. Esos intercambios siguen las reglas de tu cuenta de Anthropic.",
+              "La app busca actualizaciones en GitHub. GitHub recibe entonces tu dirección IP, como en cualquier descarga."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "mobile-app",
+        "title": "La app móvil",
+        "blocks": [
+          {
+            "ul": [
+              "La app móvil solo se conecta a tu equipo, en tu red. No envía nada a un servidor de Marcel Deck: no existe ninguno.",
+              "Guarda en el teléfono el nombre y la dirección de tus equipos, y una clave de conexión. La clave no sale del teléfono.",
+              "La cámara solo sirve para leer el código de vinculación. La app no guarda ninguna imagen.",
+              "Face ID protege la clave. Marcel Deck no recibe ningún dato biométrico: el teléfono solo responde sí o no."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "website",
+        "title": "Este sitio",
+        "blocks": [
+          {
+            "ul": [
+              "Este sitio no usa cookies ni medición de audiencia.",
+              "GitHub aloja este sitio y las descargas. GitHub puede registrar tu dirección IP en sus registros técnicos."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "contact",
+        "title": "Contacto",
+        "blocks": [
+          {
+            "p": "Para una pregunta sobre privacidad, abre una issue en el repositorio de GitHub del proyecto."
           }
         ]
       }

@@ -7,7 +7,8 @@
       "install": "Installatie",
       "config": "Configuratie",
       "usage": "Gebruik",
-      "github": "Broncode"
+      "github": "Broncode",
+      "privacy": "Privacy"
     },
     "menu": "Menu",
     "language": "Taal",
@@ -818,6 +819,61 @@
               "Het Windows-installatieprogramma is nog niet ondertekend.",
               "De iPhone-app staat nog niet in de App Store: je bouwt hem uit de broncode. Er is nog geen Android-app."
             ]
+          }
+        ]
+      }
+    ]
+  },
+  "privacy": {
+    "title": "Privacy",
+    "lead": "Marcel Deck verzamelt geen persoonsgegevens.",
+    "sections": [
+      {
+        "id": "desktop-app",
+        "title": "De desktop-app",
+        "blocks": [
+          {
+            "ul": [
+              "Marcel Deck draait op je computer. Je sessies, je bestanden en je instellingen blijven op je machine.",
+              "Er is geen bezoekersmeting, geen tracker en geen Marcel Deck-account.",
+              "Claude Code communiceert met Anthropic, net als in een terminal. Daarvoor gelden de regels van je Anthropic-account.",
+              "De app zoekt updates op GitHub. GitHub ontvangt dan je IP-adres, zoals bij elke download."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "mobile-app",
+        "title": "De mobiele app",
+        "blocks": [
+          {
+            "ul": [
+              "De mobiele app maakt alleen verbinding met je computer, op je netwerk. Hij stuurt niets naar een server van Marcel Deck: die bestaat niet.",
+              "Hij bewaart op de telefoon de naam en het adres van je computers en een inlogsleutel. De sleutel verlaat de telefoon niet.",
+              "De camera dient alleen om de koppelcode te lezen. De app bewaart geen beeld.",
+              "Face ID beschermt de sleutel. Marcel Deck ontvangt geen biometrische gegevens: de telefoon antwoordt alleen ja of nee."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "website",
+        "title": "Deze website",
+        "blocks": [
+          {
+            "ul": [
+              "Deze website gebruikt geen cookies en geen bezoekersmeting.",
+              "GitHub host deze website en de downloads. GitHub kan je IP-adres in zijn technische logboeken vastleggen."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "contact",
+        "title": "Contact",
+        "blocks": [
+          {
+            "p": "Open voor een vraag over privacy een issue in de GitHub-repository van het project."
           }
         ]
       }

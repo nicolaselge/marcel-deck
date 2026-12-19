@@ -7,7 +7,8 @@
       "install": "Installation",
       "config": "Konfiguration",
       "usage": "Verwendung",
-      "github": "Quellcode"
+      "github": "Quellcode",
+      "privacy": "Datenschutz"
     },
     "menu": "Menü",
     "language": "Sprache",
@@ -818,6 +819,61 @@
               "Das Windows-Installationsprogramm ist noch nicht signiert.",
               "Die iPhone-App ist noch nicht im App Store: Du baust sie aus dem Quellcode. Eine Android-App gibt es noch nicht."
             ]
+          }
+        ]
+      }
+    ]
+  },
+  "privacy": {
+    "title": "Datenschutz",
+    "lead": "Marcel Deck erhebt keine personenbezogenen Daten.",
+    "sections": [
+      {
+        "id": "desktop-app",
+        "title": "Die Desktop-App",
+        "blocks": [
+          {
+            "ul": [
+              "Marcel Deck läuft auf deinem Computer. Deine Sitzungen, deine Dateien und deine Einstellungen bleiben auf deinem Rechner.",
+              "Es gibt keine Reichweitenmessung, keinen Tracker und kein Marcel-Deck-Konto.",
+              "Claude Code tauscht sich mit Anthropic aus, wie in einem Terminal. Dafür gelten die Regeln deines Anthropic-Kontos.",
+              "Die App sucht auf GitHub nach Updates. GitHub erhält dabei deine IP-Adresse, wie bei jedem Download."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "mobile-app",
+        "title": "Die mobile App",
+        "blocks": [
+          {
+            "ul": [
+              "Die mobile App verbindet sich nur mit deinem Computer, in deinem Netzwerk. Sie sendet nichts an einen Marcel-Deck-Server: Es gibt keinen.",
+              "Sie speichert auf dem Telefon den Namen und die Adresse deiner Computer und einen Anmeldeschlüssel. Der Schlüssel verlässt das Telefon nicht.",
+              "Die Kamera dient nur zum Lesen des Kopplungscodes. Die App speichert kein Bild.",
+              "Face ID schützt den Schlüssel. Marcel Deck erhält keine biometrischen Daten: Das Telefon antwortet nur mit Ja oder Nein."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "website",
+        "title": "Diese Website",
+        "blocks": [
+          {
+            "ul": [
+              "Diese Website verwendet weder Cookies noch Reichweitenmessung.",
+              "GitHub hostet diese Website und die Downloads. GitHub kann deine IP-Adresse in seinen technischen Protokollen speichern."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "contact",
+        "title": "Kontakt",
+        "blocks": [
+          {
+            "p": "Bei einer Frage zum Datenschutz eröffne ein Issue im GitHub-Repository des Projekts."
           }
         ]
       }

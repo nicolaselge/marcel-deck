@@ -34,9 +34,36 @@ for (const [lang, [camera, network, face]] of Object.entries(TEXTS)) {
   writeFileSync(join(dir, 'InfoPlist.strings'), `"NSCameraUsageDescription" = "${quote(camera)}";\n"NSLocalNetworkUsageDescription" = "${quote(network)}";\n"NSFaceIDUsageDescription" = "${quote(face)}";\n`);
 }
 
-// 3. The project lists these files, then Xcode's project is made again from that list.
+// 3. The privacy manifest the App Store asks for: the app collects nothing and tracks nothing. It names why the
+//    system APIs under it are used (the web view and the Rust runtime read file dates, free space, the uptime and the
+//    app's own preferences).
+const reason = (type, code) => `\t\t<dict>\n\t\t\t<key>NSPrivacyAccessedAPIType</key>\n\t\t\t<string>NSPrivacyAccessedAPICategory${type}</string>\n\t\t\t<key>NSPrivacyAccessedAPITypeReasons</key>\n\t\t\t<array>\n\t\t\t\t<string>${code}</string>\n\t\t\t</array>\n\t\t</dict>\n`;
+writeFileSync(join(apple, 'PrivacyInfo.xcprivacy'), `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+\t<key>NSPrivacyTracking</key>
+\t<false/>
+\t<key>NSPrivacyTrackingDomains</key>
+\t<array/>
+\t<key>NSPrivacyCollectedDataTypes</key>
+\t<array/>
+\t<key>NSPrivacyAccessedAPITypes</key>
+\t<array>
+${reason('FileTimestamp', 'C617.1')}${reason('DiskSpace', 'E174.1')}${reason('SystemBootTime', '35F9.1')}${reason('UserDefaults', 'CA92.1')}\t</array>
+</dict>
+</plist>
+`);
+
+// 4. The project lists these files, then Xcode's project is made again from that list.
 const yml = join(apple, 'project.yml');
 let project = readFileSync(yml, 'utf8');
+if (!project.includes('- path: PrivacyInfo.xcprivacy')) {
+  const at = '      - path: LaunchScreen.storyboard\n';
+  if (!project.includes(at)) { console.error('project.yml has changed: the launch screen entry is missing.'); process.exit(1); }
+  project = project.replace(at, `${at}      - path: PrivacyInfo.xcprivacy\n        buildPhase: resources\n`);
+  writeFileSync(yml, project);
+}
 if (!project.includes('- path: Localized')) {
   const at = '      - path: LaunchScreen.storyboard\n';
   if (!project.includes(at)) { console.error('project.yml has changed: the launch screen entry is missing.'); process.exit(1); }

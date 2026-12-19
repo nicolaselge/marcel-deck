@@ -7,7 +7,8 @@
       "install": "Installation",
       "config": "Configuration",
       "usage": "Usage",
-      "github": "Source code"
+      "github": "Source code",
+      "privacy": "Privacy"
     },
     "menu": "Menu",
     "language": "Language",
@@ -818,6 +819,61 @@
               "The Windows installer is not signed yet.",
               "The iPhone app is not on the App Store yet: you build it from the source code. There is no Android app yet."
             ]
+          }
+        ]
+      }
+    ]
+  },
+  "privacy": {
+    "title": "Privacy",
+    "lead": "Marcel Deck collects no personal data.",
+    "sections": [
+      {
+        "id": "desktop-app",
+        "title": "The desktop app",
+        "blocks": [
+          {
+            "ul": [
+              "Marcel Deck runs on your computer. Your sessions, your files and your settings stay on your machine.",
+              "There is no analytics, no tracker and no Marcel Deck account.",
+              "Claude Code talks to Anthropic, as it does in a terminal. These exchanges follow the rules of your Anthropic account.",
+              "The app looks for updates on GitHub. GitHub then receives your IP address, as for any download."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "mobile-app",
+        "title": "The mobile app",
+        "blocks": [
+          {
+            "ul": [
+              "The mobile app connects only to your computer, on your network. It sends nothing to a Marcel Deck server: there is none.",
+              "It keeps on the phone the name and the address of your computers, and a sign-in key. The key does not leave the phone.",
+              "The camera is used only to read the pairing code. The app saves no picture.",
+              "Face ID protects the key. Marcel Deck receives no biometric data: the phone only answers yes or no."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "website",
+        "title": "This website",
+        "blocks": [
+          {
+            "ul": [
+              "This website uses no cookie and no analytics.",
+              "GitHub hosts this website and the downloads. GitHub may record your IP address in its technical logs."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "contact",
+        "title": "Contact",
+        "blocks": [
+          {
+            "p": "For a question about privacy, open an issue on the GitHub repository of the project."
           }
         ]
       }

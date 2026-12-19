@@ -21,6 +21,7 @@ const LANGS = [
 const PAGES = [
   { id: 'home', file: 'index.html' }, { id: 'install', file: 'install.html' },
   { id: 'config', file: 'configuration.html' }, { id: 'usage', file: 'usage.html' },
+  { id: 'privacy', file: 'privacy.html', foot: true },   // linked from the footer, not from the menu
 ];
 const SHOT = { w: 2880, h: 1800 };
 
@@ -196,7 +197,7 @@ ${LANGS.map(l => `<link rel="alternate" hreflang="${l.tag}" href="${url(l.id, pa
 }
 
 function header(c, lang, page) {
-  const nav = PAGES.map(p => `<a href="${p.file === 'index.html' ? './' : p.file}"${p.id === page.id ? ' aria-current="page"' : ''}>${esc(c.site.nav[p.id])}</a>`).join('');
+  const nav = PAGES.filter(p => !p.foot).map(p => `<a href="${p.file === 'index.html' ? './' : p.file}"${p.id === page.id ? ' aria-current="page"' : ''}>${esc(c.site.nav[p.id])}</a>`).join('');
   const langs = LANGS.map(l => `<a href="../${l.id}/${page.file === 'index.html' ? '' : page.file}" lang="${l.tag}" hreflang="${l.tag}" data-lang="${l.id}"${l.id === lang ? ' aria-current="true"' : ''}><span>${l.name}</span>${l.id === lang ? ICON.check : ''}</a>`).join('');
   return `<body class="page-${page.id}">
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -223,7 +224,7 @@ function header(c, lang, page) {
 const footer = c => `<footer class="foot">
   <div class="foot-in">
     <div class="foot-brand">${LOGO}<span>Marcel Deck</span></div>
-    <p>${esc(c.site.footer.license)} ${esc(c.site.footer.local)}</p>
+    <p>${esc(c.site.footer.license)} ${esc(c.site.footer.local)} <a href="privacy.html">${esc(c.site.nav.privacy)}</a></p>
     <p class="small">${esc(c.site.footer.independent)}</p>
   </div>
 </footer>
@@ -300,7 +301,7 @@ function play(c, lang) {
 function doc(c, lang, page) {
   const d = c[page.id];
   const i = PAGES.findIndex(p => p.id === page.id);
-  const next = PAGES[i + 1];
+  const next = page.foot || PAGES[i + 1]?.foot ? null : PAGES[i + 1];
   return `<div class="doc">
 <nav class="toc" aria-label="${esc(c.site.onThisPage)}"><h2>${esc(c.site.onThisPage)}</h2><ul>${d.sections.map(s => `<li><a href="#${s.id}">${inline(s.title, c)}</a></li>`).join('')}</ul></nav>
 <main id="main" class="doc-body">

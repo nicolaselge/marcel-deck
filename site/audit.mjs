@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dist');
 const ALL = ['en', 'fr', 'es', 'de', 'it', 'pt', 'nl', 'ja', 'zh', 'ko'];
 const langs = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
-const PAGES = ['index.html', 'install.html', 'configuration.html', 'usage.html'];
+const PAGES = ['index.html', 'install.html', 'configuration.html', 'usage.html', 'privacy.html'];
 const SIZES = (process.env.SIZES || '320x640,375x812,768x1024,1024x768,1440x900,2560x1080,3440x1440,5120x1440').split(',').map(s => s.split('x').map(Number));
 const SHOTS = process.env.SHOTS;
 const THEME = process.env.THEME;   // audits the site with another theme of the playground (aurora, porcelain…)
