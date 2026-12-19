@@ -33,6 +33,8 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
+/* Touch screens: two quick taps must not zoom the page. Pinching still does. */
+html { touch-action: manipulation; }
 body {
   font: 14px/1.5 var(--font-ui); color: var(--text); overflow: hidden; -webkit-font-smoothing: antialiased;
   background:
