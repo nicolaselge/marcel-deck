@@ -352,6 +352,8 @@ pub fn run() {
             let dev = app.config().build.dev_url.clone();
             let window =
                 WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("index.html".into()))
+                    // The colour of the first page (--bg of ui/shell.css): no white flash before it paints.
+                    .background_color(tauri::webview::Color(13, 15, 36, 255))
                     .initialization_script(MARK)
                     .on_navigation(move |url| may_go(&nav, &origins, dev.as_ref(), url))
                     .build()?;

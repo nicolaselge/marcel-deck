@@ -1103,7 +1103,7 @@ export default {
   "Un dossier et une branche git pour cette session seule": "このセッション専用のフォルダーと git ブランチ",
   "Ajouter un prompt": "プロンプトを追加",
   "Supprimer ce prompt": "このプロンプトを削除",
-  "Nom, par exemple : Relire avant commit": "名前（例：コミット前のレビュー）",
+  "Nom, ex. Relire avant commit": "名前（例：コミット前のレビュー）",
   "Nom du prompt": "プロンプト名",
   "Le texte que Claude recevra": "Claude が受け取るテキスト",
   "Texte du prompt": "プロンプトのテキスト",

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "icons": "tauri icon ../desktop/src-tauri/icons/app-icon.svg -o src-tauri/icons",
-    "ios:init": "npm run icons && tauri ios init && npm run icons",
+    "ios:init": "npm run icons && tauri ios init && npm run icons && npm run ios:patch",
+    "ios:patch": "node scripts/ios-patch.mjs",
     "ios:dev": "tauri ios dev",
     "ios:build": "tauri ios build",
     "tauri": "tauri"

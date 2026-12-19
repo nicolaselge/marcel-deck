@@ -193,7 +193,7 @@ export function promptsEditor(list, { help }) {
   const box = $('.prompt-list', el);
   const row = (p, open) => {
     const r = x.h(`<details class="prompt-item" ${open ? 'open' : ''}><summary>${x.ico('caret-right')}<b></b><button type="button" class="ibtn sm" aria-label="${t('Supprimer ce prompt')}" data-tip="${t('Supprimer ce prompt')}">${x.ico('trash')}</button></summary>
-      <input class="field-input" placeholder="${t('Nom, par exemple : Relire avant commit')}" aria-label="${t('Nom du prompt')}"><textarea class="field-input" rows="5" placeholder="${t('Le texte que Claude recevra')}" aria-label="${t('Texte du prompt')}"></textarea></details>`);
+      <input class="field-input" placeholder="${t('Nom, ex. Relire avant commit')}" aria-label="${t('Nom du prompt')}"><textarea class="field-input" rows="5" placeholder="${t('Le texte que Claude recevra')}" aria-label="${t('Texte du prompt')}"></textarea></details>`);
     const name = $('input', r), text = $('textarea', r), title = $('summary b', r);
     const paint = () => { title.textContent = p.name || t('Sans nom'); };
     name.value = p.name; text.value = p.text; paint();

@@ -1103,7 +1103,7 @@ export default {
   "Un dossier et une branche git pour cette session seule": "Een map en een git-branch alleen voor deze sessie",
   "Ajouter un prompt": "Prompt toevoegen",
   "Supprimer ce prompt": "Deze prompt verwijderen",
-  "Nom, par exemple : Relire avant commit": "Naam, bijv. Nakijken voor de commit",
+  "Nom, ex. Relire avant commit": "Naam, bijv. Nakijken voor commit",
   "Nom du prompt": "Naam van de prompt",
   "Le texte que Claude recevra": "De tekst die Claude krijgt",
   "Texte du prompt": "Tekst van de prompt",

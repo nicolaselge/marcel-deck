@@ -1103,7 +1103,7 @@ export default {
   "Un dossier et une branche git pour cette session seule": "仅供此会话使用的文件夹和 git 分支",
   "Ajouter un prompt": "添加提示词",
   "Supprimer ce prompt": "删除此提示词",
-  "Nom, par exemple : Relire avant commit": "名称，例如：提交前审查",
+  "Nom, ex. Relire avant commit": "名称，例如：提交前审查",
   "Nom du prompt": "提示词名称",
   "Le texte que Claude recevra": "Claude 将收到的文本",
   "Texte du prompt": "提示词文本",

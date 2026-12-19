@@ -1103,7 +1103,7 @@ export default {
   "Un dossier et une branche git pour cette session seule": "Uma pasta e uma branch git só para esta sessão",
   "Ajouter un prompt": "Adicionar um prompt",
   "Supprimer ce prompt": "Excluir este prompt",
-  "Nom, par exemple : Relire avant commit": "Nome, ex.: Revisar antes do commit",
+  "Nom, ex. Relire avant commit": "Nome, ex.: Revisar o commit",
   "Nom du prompt": "Nome do prompt",
   "Le texte que Claude recevra": "O texto que o Claude vai receber",
   "Texte du prompt": "Texto do prompt",

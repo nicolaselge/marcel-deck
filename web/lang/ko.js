@@ -1103,7 +1103,7 @@ export default {
   "Un dossier et une branche git pour cette session seule": "이 세션만을 위한 폴더와 git 브랜치",
   "Ajouter un prompt": "프롬프트 추가",
   "Supprimer ce prompt": "이 프롬프트 삭제",
-  "Nom, par exemple : Relire avant commit": "이름, 예: 커밋 전 검토",
+  "Nom, ex. Relire avant commit": "이름, 예: 커밋 전 검토",
   "Nom du prompt": "프롬프트 이름",
   "Le texte que Claude recevra": "Claude가 받을 텍스트",
   "Texte du prompt": "프롬프트 텍스트",
