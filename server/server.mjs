@@ -866,7 +866,7 @@ const hostAllowed = host => typeof host === 'string' && LOCAL_HOSTS.has(host.tri
 // A request made on this machine passes as before. A request from another machine must come from a paired device
 // (auth.mjs). REMOTE_AUTH=off gives back the old rule (the Host name only), for a server behind a proxy that signs in itself.
 const REMOTE_AUTH = !/^(off|0|false|no)$/i.test(process.env.REMOTE_AUTH || '');
-const auth = createAuth({ file: path.join(DATA_DIR, 'devices.json'), onRevoke: id => { for (const ws of clients) if (ws.deviceId === id) ws.close(1008, 'Device removed'); } });
+const auth = createAuth({ file: path.join(DATA_DIR, 'devices.json'), onRevoke: id => { for (const ws of clients) if (ws.deviceId === id) ws.close(1008, 'Device removed'); if (/^[\w-]+$/.test(id)) fs.rm(path.join(DATA_DIR, `ui-${id}.json`), { force: true }, () => {}); } });
 /** { local: true }, { device, token } or null (refused). */
 function whoAsks(req) {
   if (!REMOTE_AUTH || isLocal(req)) return hostAllowed(req.headers.host) ? { local: true } : null;
@@ -1002,6 +1002,7 @@ const getSession = id => { const s = sessions.get(id); if (!s) throw new Error('
 
 app.get('/api/info', (req, res) => res.json({
   runtime: RUNTIME, browsers: installedBrowsers(), modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), sep: path.sep, orgs: store.orgs.map(publicOrg),
+  device: req.who?.device || null,   // set when a paired device asks, not this computer
 }));
 
 // Per-organization sounds, synthesized in the browser. Orgs saved before this have no `sound`:
@@ -1481,7 +1482,10 @@ app.get('/api/fs/dirs', wrap(async (req, res) => {
   });
 }));
 
-app.get('/api/ui', (req, res) => res.json(readJson(UI_FILE, {})));
+// Each paired device keeps its own layout (a phone shows one session, the desk a grid).
+// A device starts from the layout of this computer.
+const uiFile = req => { const id = req.who?.device?.id; return id && /^[\w-]+$/.test(id) ? path.join(DATA_DIR, `ui-${id}.json`) : UI_FILE; };
+app.get('/api/ui', (req, res) => { const f = uiFile(req); res.json(readJson(f !== UI_FILE && !fs.existsSync(f) ? UI_FILE : f, {})); });
 
 // The browsers installed on this machine, for the settings (they can change while the deck runs).
 app.get('/api/browsers', (req, res) => res.json(installedBrowsers()));
@@ -1491,7 +1495,7 @@ app.post('/api/open-url', wrap(async (req, res) => {
   await openUrl(req.body.url, org ? browserFor(org, getSpace(org, String(req.body.spaceId || ''))) : null);
   res.json({ ok: true });
 }));
-app.put('/api/ui', wrap(async (req, res) => { await fsp.writeFile(UI_FILE, JSON.stringify(req.body)); res.json({ ok: true }); }));
+app.put('/api/ui', wrap(async (req, res) => { await fsp.writeFile(uiFile(req), JSON.stringify(req.body)); res.json({ ok: true }); }));
 
 app.get('/api/orgs/:id/projects', wrap(async (req, res) => res.json(await listProjects(getOrg(req.params.id)))));
 // New folder inside an organization's folder. `parent`: absolute, or relative to the organization folder.

@@ -1253,4 +1253,8 @@ export default {
   "Retirer {name} ?": "{name} verwijderen?",
   "Cet appareil est déconnecté tout de suite. Pour revenir, il doit être appairé de nouveau.": "Dit apparaat wordt meteen losgekoppeld. Om terug te komen moet het opnieuw worden gekoppeld.",
   "Le port doit être un nombre entre 1024 et 65535.": "De poort moet een getal tussen 1024 en 65535 zijn.",
+  "Cet appareil n'est plus connecté à l'ordinateur.": "Dit apparaat is niet meer verbonden met de computer.",
+  "Cet appareil": "Dit apparaat",
+  "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "Dit apparaat blijft gekoppeld nadat je je afmeldt. Open deze instellingen op de computer om het te verwijderen.",
+  "Se déconnecter": "Afmelden",
 };

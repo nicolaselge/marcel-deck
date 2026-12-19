@@ -1253,4 +1253,8 @@ export default {
   "Retirer {name} ?": "移除 {name}？",
   "Cet appareil est déconnecté tout de suite. Pour revenir, il doit être appairé de nouveau.": "此设备会立即断开连接。要再次使用，必须重新配对。",
   "Le port doit être un nombre entre 1024 et 65535.": "端口必须是 1024 到 65535 之间的数字。",
+  "Cet appareil n'est plus connecté à l'ordinateur.": "此设备已不再连接到电脑。",
+  "Cet appareil": "此设备",
+  "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "退出登录后,此设备仍保持配对。要移除它,请在电脑上打开这些设置。",
+  "Se déconnecter": "退出登录",
 };

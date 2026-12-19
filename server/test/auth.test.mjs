@@ -195,6 +195,16 @@ test('the server: this machine passes, another machine needs a paired device', a
     assert.equal((await call(`${url}/api/auth/pairings`, { method: 'POST', headers: bearer })).status, 403);
     assert.equal((await call(`${url}/api/auth/devices/${id}`, { method: 'DELETE', headers: bearer })).status, 403);
 
+    // Its layout is its own: it starts from the layout of the computer, then the two no longer touch.
+    await call(`${url}/api/ui`, { method: 'PUT', body: { railHidden: true } });
+    assert.equal((await call(`${url}/api/info`)).json.device, null);
+    assert.equal((await call(`${url}/api/info`, { headers: bearer })).json.device.id, id);
+    assert.deepEqual((await call(`${url}/api/ui`, { headers: bearer })).json, { railHidden: true });
+    await call(`${url}/api/ui`, { method: 'PUT', headers: bearer, body: { railHidden: false, phone: 1 } });
+    assert.deepEqual((await call(`${url}/api/ui`)).json, { railHidden: true });
+    assert.deepEqual((await call(`${url}/api/ui`, { headers: bearer })).json, { railHidden: false, phone: 1 });
+    assert.equal(fs.existsSync(path.join(srv.dir, 'data', `ui-${id}.json`)), true);
+
     // The web view: a ticket becomes a cookie, once.
     const { ticket } = (await call(`${url}/api/auth/ticket`, { method: 'POST', headers: bearer })).json;
     const enter = await call(`${url}/api/auth/enter?ticket=${ticket}`, { headers: REMOTE });
@@ -214,6 +224,8 @@ test('the server: this machine passes, another machine needs a paired device', a
     assert.equal(await closed, 1008);
     assert.equal((await call(`${url}/api/sessions`, { headers: bearer })).status, 401);
     assert.deepEqual(await socket(port, withCookie), { ok: false, status: 401 });
+    await new Promise(r => setTimeout(r, 100));
+    assert.equal(fs.existsSync(path.join(srv.dir, 'data', `ui-${id}.json`)), false, 'its layout goes with it');
   } finally { await srv.stop(); }
 });
 

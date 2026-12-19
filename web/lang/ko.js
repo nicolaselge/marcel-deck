@@ -1253,4 +1253,8 @@ export default {
   "Retirer {name} ?": "{name}을(를) 제거할까요?",
   "Cet appareil est déconnecté tout de suite. Pour revenir, il doit être appairé de nouveau.": "이 기기는 즉시 연결이 끊깁니다. 다시 쓰려면 새로 페어링해야 합니다.",
   "Le port doit être un nombre entre 1024 et 65535.": "포트는 1024에서 65535 사이의 숫자여야 합니다.",
+  "Cet appareil n'est plus connecté à l'ordinateur.": "이 기기는 더 이상 컴퓨터에 연결되어 있지 않습니다.",
+  "Cet appareil": "이 기기",
+  "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "로그아웃해도 이 기기는 페어링된 상태로 남습니다. 제거하려면 컴퓨터에서 이 설정을 여세요.",
+  "Se déconnecter": "로그아웃",
 };

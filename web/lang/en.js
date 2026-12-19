@@ -1253,4 +1253,8 @@ export default {
   "Retirer {name} ?": "Remove {name}?",
   "Cet appareil est déconnecté tout de suite. Pour revenir, il doit être appairé de nouveau.": "This device is disconnected at once. To come back, it must be paired again.",
   "Le port doit être un nombre entre 1024 et 65535.": "The port must be a number between 1024 and 65535.",
+  "Cet appareil n'est plus connecté à l'ordinateur.": "This device is no longer connected to the computer.",
+  "Cet appareil": "This device",
+  "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "This device stays paired after you sign out. To remove it, open these settings on the computer.",
+  "Se déconnecter": "Sign out",
 };

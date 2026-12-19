@@ -1253,4 +1253,8 @@ export default {
   "Retirer {name} ?": "Rimuovere {name}?",
   "Cet appareil est déconnecté tout de suite. Pour revenir, il doit être appairé de nouveau.": "Questo dispositivo viene disconnesso subito. Per tornare, deve essere associato di nuovo.",
   "Le port doit être un nombre entre 1024 et 65535.": "La porta deve essere un numero tra 1024 e 65535.",
+  "Cet appareil n'est plus connecté à l'ordinateur.": "Questo dispositivo non è più connesso al computer.",
+  "Cet appareil": "Questo dispositivo",
+  "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "Questo dispositivo resta associato dopo la disconnessione. Per rimuoverlo, apri queste impostazioni sul computer.",
+  "Se déconnecter": "Disconnetti",
 };

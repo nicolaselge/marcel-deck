@@ -1253,4 +1253,8 @@ export default {
   "Retirer {name} ?": "{name} を削除しますか？",
   "Cet appareil est déconnecté tout de suite. Pour revenir, il doit être appairé de nouveau.": "このデバイスはすぐに切断されます。再び使うには、もう一度ペアリングが必要です。",
   "Le port doit être un nombre entre 1024 et 65535.": "ポートは 1024 から 65535 までの数値にしてください。",
+  "Cet appareil n'est plus connecté à l'ordinateur.": "このデバイスはコンピュータに接続されていません。",
+  "Cet appareil": "このデバイス",
+  "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "サインアウトしても、このデバイスはペアリングされたままです。削除するには、コンピュータでこの設定を開いてください。",
+  "Se déconnecter": "サインアウト",
 };

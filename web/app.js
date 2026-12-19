@@ -232,8 +232,22 @@ async function api(method, url, body) {
   const r = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));
   // `status` and `data` ride on the error: a 409 carries what the caller shows (a file conflict, running processes).
+  if (r.status === 401 && data.key === 'auth') { signedOut(); throw Object.assign(new Error(t("Cet appareil n'est plus connecté à l'ordinateur.")), { status: 401, data }); }
   if (!r.ok) throw Object.assign(new Error(data.key ? t(data.key, data.vars) : data.error ? t(data.error) : t('Erreur {status}', { status: r.status })), { status: r.status, data });
   return data;
+}
+// The interface runs on a paired device (a phone), not on the computer of the deck.
+const onDevice = () => !!state.info?.device;
+// The mobile app shows this interface in its own web view: its first page pairs and signs in.
+const inShell = /MarcelDeckMobile/.test(navigator.userAgent);
+const toShell = why => location.replace(`tauri://localhost/${why ? `?${why}` : ''}`);
+// The session of a device ends after a day, or when the computer removes the device.
+let signedOutShown = false;
+function signedOut() {
+  if (signedOutShown) return;
+  signedOutShown = true;
+  if (inShell) return toShell('ended');
+  toast(t("Cet appareil n'est plus connecté à l'ordinateur."), 'error');
 }
 
 // ---------- Theme ----------
@@ -1130,12 +1144,13 @@ function connect() {
     else if (msg.type.startsWith('term.')) onTermMessage(msg);
   };
   ws.onopen = () => { termSocket(); watchLimits(); paintQuota(); };   // open terminals join their shell again; the server learns which account is on screen
-  ws.onclose = () => { paintQuota(); setTimeout(connect, 1500); };   // no server: the rings say their figures are old
+  ws.onclose = () => { paintQuota(); if (onDevice()) api('GET', '/api/auth/me').catch(() => {}); if (!signedOutShown) setTimeout(connect, 1500); };   // no server: the rings say their figures are old
 }
 const send = msg => state.ws?.readyState === 1 ? state.ws.send(JSON.stringify(msg)) : toast(t('Connexion au serveur perdue. Nouvelle tentative…'), 'error');
 
 function onOrgs(list) {
   state.orgs = list;
+  list.forEach(learnSpaces);
   if (!org(state.ui.activeOrg)) state.ui.activeOrg = list[0].id;
   if (!state.draftTheme) applyTheme(activeOrg().theme);
   for (const id of state.limits.keys()) if (!org(id)) state.limits.delete(id);
@@ -1583,6 +1598,16 @@ async function createOrg() {
 function upsertOrg(o) {
   const i = state.orgs.findIndex(x => x.id === o.id);
   if (i >= 0) state.orgs[i] = o; else state.orgs.push(o);
+  learnSpaces(o);
+}
+// A paired device keeps its own layout: it learns here the spaces made on the computer since its last visit.
+function learnSpaces(o) {
+  if (!state.info?.device || !state.ui) return;
+  const own = (state.ui.orgs ||= {})[o.id] ||= {};
+  const boards = own.boards ||= [];
+  let added = false;
+  for (const sp of o.spaces || []) if (!boards.some(b => b.id === sp.id)) { boards.push({ id: sp.id, name: sp.name || t('Principal'), layout: '2', panes: [null, null] }); added = true; }
+  if (added) saveUi();
 }
 
 // ---------- Topbar ----------
@@ -3531,6 +3556,18 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
     },
     // Remote access and paired devices. Not part of the draft: each change is sent at once, and it is for the whole deck.
     devices() {
+      if (onDevice()) {
+        // On a paired device: who it is, and the way out. Devices are managed on the computer only.
+        const p = h(`<div class="tab-pane">
+          <div class="field"><span class="field-label">${t('Cet appareil')}</span>
+            <p class="this-device">${ico('device-mobile')} <b></b></p>
+            <span class="help">${t("Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.")}</span></div>
+          <div><button type="button" class="btn sm" data-a="signout">${ico('sign-out')} ${t('Se déconnecter')}</button></div>
+        </div>`);
+        $('.this-device b', p).textContent = state.info.device.name;
+        $('[data-a=signout]', p).onclick = () => api('POST', '/api/auth/signout').catch(() => {}).then(() => { signedOutShown = true; if (inShell) toShell('out'); else location.reload(); });
+        return p;
+      }
       const p = h(`<div class="tab-pane">
         <div class="field" data-slot="remote"><p class="mcp-load">${ico('circle-notch')} ${t('Chargement…')}</p></div>
         <div class="remote-sub" hidden>
@@ -3795,6 +3832,7 @@ async function boot() {
   if (u.boards && !u.orgs) u = { sound: u.sound, notify: u.notify, railHidden: u.railHidden, orgs: { [info.orgs[0].id]: { boards: u.boards, active: u.active, focus: u.focus, closed: u.closed } } };  // old format
   state.ui = { sound: true, notify: false, railHidden: false, ...u, orgs: u.orgs || {} };
   if (!org(state.ui.activeOrg)) state.ui.activeOrg = info.orgs[0].id;
+  info.orgs.forEach(learnSpaces);
   applyTheme(activeOrg().theme);
   applyPerf();
   setTimeout(() => scramble(sub, activeOrg().name, 450), 450);
@@ -3856,6 +3894,8 @@ async function boot() {
   setTimeout(() => $('#boot')?.remove(), 700);
   renderStage(true);
   connect();
+  // A phone opens on the session that waits for an answer.
+  if (onDevice() && innerWidth <= 760 && [...state.sessions.values()].some(s => status(s) === 'waiting')) jumpTo('waiting');
   setTimeout(measurePerf, 2500);   // the entrance is over
 }
 boot().catch(e => { $('#bootSub').textContent = t('Impossible de joindre le serveur : {message}', { message: e.message }); });
