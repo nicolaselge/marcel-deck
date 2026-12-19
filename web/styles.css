@@ -33,6 +33,8 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
+/* Touch screens: two quick taps must not zoom the page. Pinching still does. */
+html { touch-action: manipulation; }
 body {
   font: 14px/1.5 var(--font-ui); color: var(--text); overflow: hidden; -webkit-font-smoothing: antialiased;
   background:
@@ -75,7 +77,8 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { o
 
 /* ---------- App frame ---------- */
 
-.app { position: relative; z-index: 1; display: grid; grid-template-columns: var(--rail-w, 276px) 1fr; grid-template-rows: 58px 1fr; height: 100dvh; transition: grid-template-columns .35s var(--ease-out); }
+/* In the mobile app the page goes under the status bar and the camera notch: the deck starts below them. */
+.app { --safe-top: env(safe-area-inset-top, 0px); padding-top: var(--safe-top); position: relative; z-index: 1; display: grid; grid-template-columns: var(--rail-w, 276px) 1fr; grid-template-rows: 58px 1fr; height: 100dvh; transition: grid-template-columns .35s var(--ease-out); }
 .app.rail-collapsed { grid-template-columns: 0 1fr; }
 .app.rail-collapsed .rail { opacity: 0; pointer-events: none; transform: translateX(-12px); visibility: hidden; }
 
@@ -179,6 +182,7 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { o
 .rail-head { padding: 14px 14px 6px; display: flex; gap: 8px; }
 .field-input { height: 36px; width: 100%; min-width: 0; padding: 0 12px; border: 0; border-radius: 10px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .2s; }
 .field-input::placeholder, textarea::placeholder { color: var(--faint); }
+input.field-input:placeholder-shown { text-overflow: ellipsis; }
 .field-input:focus { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft); }
 .search-wrap { position: relative; flex: 1; min-width: 0; }
 .search-wrap .ph { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--faint); font-size: 15px; pointer-events: none; }
@@ -487,11 +491,13 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { o
 .toggle .tl { min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
 .toggle .tl small { display: block; color: var(--faint); font-size: 12px; }
 
-.seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 4px; border-radius: 12px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); }
+.seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); padding: 4px; border-radius: 12px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); }
 .seg button { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 10px; border-radius: 9px; color: var(--muted); font-weight: 600; font-size: 13px; white-space: nowrap; transition: color .2s; }
 .seg button .ph { font-size: 16px; }
 .seg button.on { color: var(--text); }
 .seg button.on .ph { color: var(--accent); }
+/* The narrowest phones: a labelled choice keeps its words and drops its icons. */
+@media (max-width: 340px) { .seg button:has(span) .ph { display: none; } .seg button { padding: 0 6px; } }
 .seg .thumb { position: absolute; top: 4px; bottom: 4px; border-radius: 9px; background: var(--deck2); box-shadow: inset 0 0 0 1px var(--line2), 0 4px 14px -6px var(--accent); transition: left .45s var(--spring), width .45s var(--spring); }
 
 .hue { position: relative; height: 26px; border-radius: 999px; cursor: pointer; touch-action: none; background: linear-gradient(90deg, hsl(0 90% 65%), hsl(60 90% 65%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 70%), hsl(300 90% 68%), hsl(360 90% 65%)); box-shadow: inset 0 0 0 1px color-mix(in oklab, black 25%, transparent); transition: opacity .25s, filter .25s; }
@@ -721,16 +727,21 @@ html[data-motion=calm] .org-tile::after { animation: none; }
 @media (max-width: 1100px) {
   /* The rail becomes a drawer */
   .app, .app.rail-collapsed { grid-template-columns: 0 1fr; }
-  .rail { position: fixed; top: 58px; bottom: 0; left: 0; z-index: 8; width: min(320px, 86vw); opacity: 1 !important; pointer-events: auto !important; transform: translateX(-105%) !important; background: color-mix(in oklab, var(--deck) 96%, transparent); box-shadow: var(--shadow); transition: transform .4s var(--ease-out), visibility .4s; }
+  .rail { position: fixed; top: calc(58px + var(--safe-top, 0px)); bottom: 0; left: 0; z-index: 8; width: min(320px, 86vw); opacity: 1 !important; pointer-events: auto !important; transform: translateX(-105%) !important; background: color-mix(in oklab, var(--deck) 96%, transparent); box-shadow: var(--shadow); transition: transform .4s var(--ease-out), visibility .4s; }
   .app.drawer-open .rail { transform: none !important; visibility: visible; }
   .app:not(.drawer-open) .rail { visibility: hidden; }
-  .drawer-scrim { position: fixed; inset: 58px 0 0 0; z-index: 7; background: color-mix(in oklab, var(--bg) 55%, transparent); backdrop-filter: blur(3px); animation: fade .25s; }
+  .drawer-scrim { position: fixed; inset: calc(58px + var(--safe-top, 0px)) 0 0 0; z-index: 7; background: color-mix(in oklab, var(--bg) 55%, transparent); backdrop-filter: blur(3px); animation: fade .25s; }
 }
 /* Below this width the top bar has no room for the folder tools: the drawer keeps them. */
 @media (max-width: 900px) { .org-tools { display: none; } }
 @media (max-width: 1100px) { .quota { gap: 3px; padding: 0 4px; } .quota.off { display: none; } }
 @media (max-width: 760px) {
   .topbar { gap: 4px; padding: 0 8px; }
+  /* Phone: nothing in the top bar may cost width while it shows nothing. */
+  .topbar .spacer { min-width: 0; }
+  .radar:not(:has(.chip:not(.zero))) { display: none; }
+  .composer { padding-inline: 8px; }
+  .dialog:has(.settings) header p { display: none; }
   .boards, .layout-pick, .radar .chip:not([data-k=waiting]), .hide-sm { display: none; }
   .org-switch { max-width: 56vw; }
   .quota .ring:not(.worst) { display: none; }
@@ -754,12 +765,13 @@ html[data-motion=calm] .org-tile::after { animation: none; }
   .scrim.closing .dialog { animation: sheet-out .2s ease-in forwards; }
   .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .settings-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 4px 12px 10px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .settings-nav button { flex-direction: column; justify-content: center; gap: 3px; height: 54px; padding: 0 4px; font-size: 11.5px; text-align: center; }
-  .settings-nav button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .settings-nav button { flex-direction: column; justify-content: center; gap: 3px; height: 54px; padding: 0 1px; font-size: 11.5px; text-align: center; }
+  .settings-nav button span { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.15; text-wrap: balance; hyphens: auto; overflow-wrap: anywhere; }
   /* Footer: the two main actions share one row; a destructive action sits apart, below. */
   .dialog footer { padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
   .dialog footer { flex-wrap: nowrap; }
   .dialog footer .btn { flex: 1 1 0; height: 44px; }
+  .dialog footer .grow { display: none; }
   /* A single row: actions with a universal icon shrink to just the icon. */
   .dialog footer .btn.iconable { flex: none; }
   .dialog footer:has(.iconable) .btn:not(.iconable) { flex: 0 1 auto; padding-inline: 20px; }
@@ -843,7 +855,7 @@ html[data-motion=calm] .org-tile::after { animation: none; }
 /* Settings on touch: fields, icons, segments and sliders grow to 44 px (the slider artwork does not change). */
 @media (pointer: coarse) {
   .field-input, .btn { height: 44px; }
-  .icon-grid { grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 8px; }
+  .icon-grid { grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 8px; padding: 2px; }
   .icon-grid button { height: 46px; }
   .seg button { height: 44px; }
   .toggle { min-height: 44px; }
@@ -1392,6 +1404,12 @@ html[data-motion=calm] :is(.update-box header :is(h2, .up-text, .up-vers), .up-g
 .rail-procs > .ph { flex: none; font-size: 15px; }
 .rail-procs > .ph-caret-right { font-size: 12px; color: var(--faint); }
 .rail-procs.quiet { color: var(--muted); }
+/* In the mobile app: back to the list of computers. */
+.rail-switch { display: flex; flex: none; align-items: center; gap: 8px; min-width: 0; min-height: 44px; margin: 0 10px 8px; padding: 6px 12px; border-radius: 12px; text-align: left; font-size: 12.5px; font-weight: 600; color: var(--muted); background: color-mix(in oklab, var(--deck2) 60%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+.rail-switch:hover { box-shadow: inset 0 0 0 1px var(--line2); background: var(--hover); }
+.rail-switch > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rail-switch > .ph { flex: none; font-size: 15px; }
+.rail-switch > .ph-caret-right { font-size: 12px; color: var(--faint); }
 .rail-procs.moved { color: var(--wait); }
 .app.procs-fold #procChip { display: none; }
 .app.procs-fold .rail-procs:not([hidden]) { display: flex; }

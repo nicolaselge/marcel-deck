@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The links that open the app (a pairing code read by the camera). Written here, and not only by the
+	     deep-link plugin, because the plugin writes it once and a regenerated Xcode project loses it. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>io.github.nicolaselge.marceldeck.mobile</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>marceldeck</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Marcel Deck reads the pairing code shown on your computer.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Marcel Deck checks that it is you before it opens your computer.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Marcel Deck connects to your computer on your network.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
+</dict>
+</plist>

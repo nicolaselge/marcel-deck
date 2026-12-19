@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "shell",
+  "description": "The first page of the app (pair, choose a computer). Local content only: the deck of a computer, shown later in the same web view, gets no command at all.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-shell-state",
+    "allow-shell-pending",
+    "allow-shell-pair",
+    "allow-shell-open",
+    "allow-shell-forget"
+  ]
+}

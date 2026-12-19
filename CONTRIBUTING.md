@@ -18,6 +18,8 @@ Then open http://localhost:3739.
 - `WORKSPACE` is the folder that holds your projects.
 - `DATA_DIR` keeps the test data apart from your real deck (`~/.marcel-deck`).
 - `ALLOWED_HOSTS` lists more host names the server answers to, separated by commas. Without it the server answers to `localhost`, `127.0.0.1` and `[::1]` only.
+- A request from another machine, or one relayed by a proxy (it carries `X-Forwarded-For`, `Forwarded` or `X-Real-IP`), needs a paired device: see `server/auth.mjs` and [SECURITY.md](SECURITY.md). `REMOTE_AUTH=off` turns that off.
+- `npm test` in `server/` runs the tests of this access rule.
 - The interface in `web/` has no build step. Reload the page to see a change.
 
 To build the desktop app you also need Rust 1.95 or newer, CMake, Ninja and the Tauri system dependencies; the first build downloads about 1 GB for Chromium. See [desktop/README.md](desktop/README.md).

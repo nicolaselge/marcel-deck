@@ -23,9 +23,9 @@
 .gg-act .cnt { min-width: 18px; padding: 2px 5px; border-radius: 7px; font: 700 10.5px/1.3 var(--font-code); text-align: center; color: var(--text); background: var(--accent-soft); }
 .gg.busy .gg-acts { opacity: .6; pointer-events: none; }
 .gg-end { display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: auto; }
-.gg-end .ibtn { color: var(--text); }
-.gg-end .ibtn[aria-pressed=false] { color: var(--muted); opacity: .55; }
-.gg-end [data-a=right] .ph { transform: scaleX(-1); }
+.gg-end .ibtn, .gg-top .ibtn[data-pan] { color: var(--text); }
+.gg-end .ibtn[aria-pressed=false], .gg-top .ibtn[data-pan][aria-pressed=false] { color: var(--muted); opacity: .55; }
+.gg [data-pan][data-a=right] .ph { transform: scaleX(-1); }
 .gg-who { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 280px; height: 32px; margin-right: 6px; padding: 0 6px 0 5px; border-radius: 10px; color: var(--text); font-size: 12.5px; font-weight: 600; transition: background .15s; }
 .gg-who:hover { background: var(--hover); }
 .gg-who > .ph { font-size: 18px; color: var(--muted); }
@@ -264,7 +264,13 @@
   .rf { max-width: 110px; }
   .gg-top .ibtn:disabled { display: none; }
   .gg-find .field-input { padding-right: 34px; }
+  /* Phone: the commits get the larger share, and nothing holds a row for itself. */
+  .gg .gg-body, .gg.no-left .gg-body { grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr); }
+  .gg.no-right .gg-body, .gg.no-left.no-right .gg-body { grid-template-rows: minmax(0, 1fr); }
+  .gg.pan-in .gg-end:has(> .gg-who[hidden]) { display: none; }
+  .gg .gg-head { display: none; }
 }
+@container gv (max-width: 340px) { .gg-top { padding-inline: 4px; } .gg-top .sepv { display: none; } }
 @media (pointer: coarse) {
   .gg-act, .gg-who, .gg-rf .field-input, .gg-find .field-input, .gg-sec, .gg-dir, .rr-m, .fr-m, .gg-sha, .gg-side .btn, .gg-op .btn, .gg-diff .btn { height: 44px; min-height: 44px; }
   .gg-act, .gg-who { min-width: 44px; justify-content: center; }

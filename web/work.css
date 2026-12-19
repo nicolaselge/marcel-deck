@@ -18,6 +18,11 @@
   .composer-meta { flex-wrap: wrap; row-gap: 8px; gap: 8px; }
   .composer-meta > .dd.compact, .composer-meta .agent-pill, .composer-meta .usage, .composer-meta .subs-pill, .pane-acts .git-chip { height: 44px; min-width: 44px; justify-content: center; }
   .pane-acts { gap: 8px; }
+  /* Phone: the whole bar on one row. The cost stays in the popover when the context ring is there. */
+  @container pane (max-width: 480px) {
+    .composer-meta .agent-pill .ph-cpu, .composer-meta .usage .cost .eq, .composer-meta .usage:has(.ctx) .cost { display: none; }
+    .composer-meta .agent-pill { flex: 1 1 56px; max-width: max-content; }
+  }
 }
 
 /* ---------- Panes: move them, show the messages only ---------- */
@@ -111,6 +116,31 @@ body.moving, body.moving * { cursor: grabbing !important; user-select: none; -we
 .mcp-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 12px; border-radius: 12px; background: var(--sunken); }
 .mcp-row .toggle { flex: 1; min-width: 0; }
 .mcp-row .tl { min-width: 0; overflow-wrap: anywhere; }
+/* Settings: remote access and paired devices */
+.remote-sub { display: grid; gap: inherit; }
+.remote-sub[hidden] { display: none; }
+.remote-addr { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.remote-addr code { padding: 7px 11px; border-radius: 10px; font: 500 13px/1.3 var(--font-code); color: var(--text); background: var(--sunken); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.remote-err { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--wait); }
+.remote-port { max-width: 140px; }
+.dev-row { align-items: center; }
+.dev-access { flex: none; }
+/* A device that only follows: what the server would refuse is not offered. */
+html[data-follow] :is(#newSession, #orgTools, button.add, .composer-box .attach, .pane-acts > .ibtn, .dialog:has(.settings) footer :is([data-a=save], [data-a=delete])) { display: none; }
+html[data-follow] :is(.composer-meta > .dd.compact, .composer-meta .agent-pill) { pointer-events: none; }
+html[data-follow] .composer-meta > .dd.compact .dd-c { display: none; }
+.dev-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.dev-name { width: 100%; min-width: 0; padding: 3px 6px; margin-left: -6px; border: 0; border-radius: 7px; font: 600 13.5px/1.3 var(--font-ui); color: var(--text); background: transparent; text-overflow: ellipsis; }
+.dev-name:hover { background: var(--hover); }
+.dev-name:focus-visible { background: var(--deck); outline: 2px solid var(--accent); outline-offset: 0; }
+.dev-main small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.pair-body { display: grid; justify-items: center; gap: 14px; padding: 8px 24px 4px; }
+.pair-qr { width: min(280px, 100%); height: auto; border-radius: 18px; box-shadow: 0 0 0 1px var(--line2), 0 18px 40px -18px color-mix(in oklab, black 60%, transparent); transition: opacity .3s, filter .3s; }
+.pair-old .pair-qr { opacity: .25; filter: blur(3px); }
+.pair-left { margin: 0; font: 500 13px/1.4 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--muted); }
+.pair-old .pair-left { color: var(--wait); }
+.pair-net { display: flex; align-items: flex-start; gap: 8px; max-width: 340px; margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); text-wrap: pretty; }
+.pair-net .ph { flex: none; margin-top: 2px; font-size: 15px; color: var(--accent); }
 .mcp-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--line2); }
 .mcp-row[data-s=ok] .mcp-dot { background: var(--done); }
 .mcp-row[data-s=warn] .mcp-dot { background: var(--wait); }
@@ -121,3 +151,6 @@ body.moving, body.moving * { cursor: grabbing !important; user-select: none; -we
 [data-perf=lite] *, [data-perf=lite] *::before, [data-perf=lite] *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; animation-iteration-count: 1 !important; animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; text-shadow: none !important; }
 [data-perf=lite] :is(.pane::after, .pane::before, .srow::after, .boot) { filter: none !important; }
 [data-perf=lite] #bg { display: none; }
+.this-device { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; min-width: 0; } .this-device b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.this-device-acts { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -98,11 +98,12 @@ export async function run({ layouts = true, only } = {}) {
   await closeDialogs(); await closeRail();
 
   await click($('#openSettings'), 700);
-  for (const t of ['general', 'context', 'work', 'prompts', 'mcp', 'auth', 'theme', 'alerts']) {
+  for (const t of ['general', 'context', 'work', 'prompts', 'mcp', 'auth', 'theme', 'alerts', 'devices']) {
     await check(`settings: ${t}`, () => click($(`.settings-nav button[data-t=${t}]`), 600));
     if (t === 'general') await check('settings: folder browser', async () => { const ok = await click($('.folder-field .btn'), 900); return ok; });
     if (t === 'prompts') await check('settings: a new prompt', () => click($('.dialog .prompts [data-a=add]'), 400));
     if (t === 'theme') await check('settings: end of the theme', async () => { for (let e = $('.dialog .tab-pane'); e; e = e.parentElement) if (e.scrollHeight > e.clientHeight) e.scrollTop = e.scrollHeight; await settle(300); });
+    if (t === 'devices') await check('settings: pair a device', async () => { const ok = await click($('.dialog [data-a=pair]:not(:disabled)'), 900); return ok; }); await click($('.dialog .pair-body ~ footer [data-a=close]'), 400);
     if (t === 'auth') await check('settings: API key login', () => click($$('.seg button').find(b => b.dataset.v === 'api')));
   }
   // Only offered when another organization remains.
