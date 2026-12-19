@@ -11,7 +11,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
-import { createAuth, challengeText, isLocal, tokenOf } from '../auth.mjs';
+import { createAuth, challengeText, isLocal, tokenOf, followMay, followMaySay } from '../auth.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'deck-auth-'));
@@ -119,6 +119,48 @@ test('a request is local only from this machine and without a proxy header', () 
   assert.equal(tokenOf(req('', { cookie: 'not_deck_session=xyz' })), null);
 });
 
+test('a device that follows reads and answers, and nothing else', () => {
+  // Reading the sessions and their changes, its own layout, writing to Claude.
+  for (const p of ['/api/sessions', '/api/info', '/api/pending', '/api/ui', '/api/sessions/abc/log', '/api/sessions/abc/git/diff', '/api/orgs/o1/limits', '/', '/app.js', '/vendor/xterm/lib/xterm.js'])
+    assert.equal(followMay('GET', p), true, p);
+  assert.equal(followMay('PUT', '/api/ui', {}), true);
+  assert.equal(followMay('POST', '/api/sessions/abc/tasks/t1/stop'), true);
+  for (const type of ['send', 'answer', 'stop']) assert.equal(followMaySay(type), true, type);
+  // Of a session, only what changes its display.
+  assert.equal(followMay('PATCH', '/api/sessions/abc', { unread: false }), true);
+  assert.equal(followMay('PATCH', '/api/sessions/abc', { title: 'x', pinned: true }), true);
+  for (const body of [{ permissionMode: 'bypassPermissions' }, { model: 'x' }, { title: 'x', permissionMode: 'acceptEdits' }, { context: 'x' }, { spaceId: 's' }, {}, null])
+    assert.equal(followMay('PATCH', '/api/sessions/abc', body), false, JSON.stringify(body));
+  // Everything else is closed: new sessions, settings, files, git actions, the terminal, and any route nobody listed.
+  for (const [m, p] of [['POST', '/api/sessions'], ['DELETE', '/api/sessions/abc'], ['POST', '/api/sessions/abc/fork'], ['POST', '/api/sessions/abc/rewind'], ['POST', '/api/sessions/abc/upload'],
+    ['POST', '/api/sessions/abc/git/act'], ['POST', '/api/sessions/abc/git/checkout'], ['GET', '/api/sessions/abc/fs/file'], ['PUT', '/api/sessions/abc/fs/file'], ['GET', '/api/fs/dirs'],
+    ['POST', '/api/orgs'], ['PATCH', '/api/orgs/o1'], ['GET', '/api/orgs/o1/mcp'], ['POST', '/api/open-url'], ['POST', '/api/procs/stop'], ['GET', '/api/auth/devices'], ['PATCH', '/api/auth/devices/d1'],
+    ['GET', '/api/something-new'], ['GET', '/API/sessions/abc/fs/file'], ['GET', '//api/fs/dirs'], ['GET', '/Api'], ['GET', '/api/sessions/abc/log/'], ['GET', '/api/sessions/a/b/log'], ['POST', '/app.js'], ['DELETE', '/']])
+    assert.equal(followMay(m, p, { title: 'x' }), false, `${m} ${p}`);
+  for (const type of ['term.open', 'term.input', 'proc.stop', 'anything', undefined]) assert.equal(followMaySay(type), false, String(type));
+});
+
+test('a new device follows; the computer gives full access, and takes it back', () => {
+  let t = 1e12;
+  const file = path.join(tmp(), 'devices.json');
+  const auth = createAuth({ file, now: () => t });
+  const phone = device();
+  const d = auth.pair({ code: auth.startPairing().code, name: 'Phone', publicKey: phone.publicKey });
+  assert.equal(d.access, 'follow');
+  const { nonce } = auth.challenge(d.id);
+  const { token } = auth.signIn({ deviceId: d.id, nonce, signature: phone.sign(d.id, nonce) });
+  assert.equal(auth.check(token).access, 'follow');
+  assert.equal(auth.setAccess(d.id, 'full').access, 'full');
+  assert.equal(auth.check(token).access, 'full', 'the open session follows at once');
+  assert.equal(createAuth({ file, now: () => t }).list()[0].access, 'full', 'kept on disk');
+  assert.throws(() => auth.setAccess(d.id, 'admin'), /Unknown access/);
+  assert.throws(() => auth.setAccess('nobody', 'full'), /Unknown device/);
+  // A device paired before this rule has no access written: it keeps full access.
+  const old = path.join(tmp(), 'devices.json');
+  fs.writeFileSync(old, JSON.stringify({ devices: [{ id: 'old', name: 'Old phone', publicKey: phone.publicKey, createdAt: 1, lastSeen: null }] }));
+  assert.equal(createAuth({ file: old, now: () => t }).list()[0].access, 'full');
+});
+
 // ---------- The real server ----------
 
 function startServer(env = {}) {
@@ -204,6 +246,28 @@ test('the server: this machine passes, another machine needs a paired device', a
     assert.deepEqual((await call(`${url}/api/ui`)).json, { railHidden: true });
     assert.deepEqual((await call(`${url}/api/ui`, { headers: bearer })).json, { railHidden: false, phone: 1 });
     assert.equal(fs.existsSync(path.join(srv.dir, 'data', `ui-${id}.json`)), true);
+
+    // A new device only follows: the server refuses the rest, whatever the interface shows.
+    assert.equal(paired.json.device.access, 'follow');
+    const refused = await call(`${url}/api/fs/dirs`, { headers: bearer });
+    assert.equal(refused.status, 403); assert.equal(refused.json.code, 'follow');
+    assert.equal((await call(`${url}/api/sessions`, { method: 'POST', headers: bearer, body: { orgId: 'x' } })).status, 403);
+    for (const p of ['/API/fs/dirs', '/Api/Fs/Dirs', '//api/fs/dirs', '/api/fs/dirs/', '/api//fs/dirs', '/%61pi/fs/dirs', '/api/fs/dirs%2F', '/./api/fs/dirs', '/x/../api/fs/dirs'])
+      assert.notEqual((await call(url + p, { headers: bearer })).status, 200, `no way around: ${p}`);
+    assert.equal((await call(`${url}/api/open-url`, { method: 'POST', headers: bearer, body: { url: 'https://example.com' } })).status, 403);
+    assert.equal((await call(`${url}/api/sessions/none`, { method: 'PATCH', headers: bearer, body: { permissionMode: 'bypassPermissions' } })).status, 403);
+    assert.notEqual((await call(`${url}/api/sessions/none`, { method: 'PATCH', headers: bearer, body: { unread: false } })).status, 403, 'its display is its own');
+    assert.equal((await call(`${url}/api/auth/devices/${id}`, { method: 'PATCH', headers: bearer, body: { access: 'full' } })).status, 403, 'a device cannot raise itself');
+    const follower = await socket(port, bearer);
+    const said = new Promise(r => follower.ws.on('message', raw => { const m = JSON.parse(raw); if (m.type === 'toast') r(m); }));
+    follower.ws.send(JSON.stringify({ type: 'term.open', id: 'x' }));
+    assert.equal((await said).code, 'follow', 'no terminal for a device that follows');
+    follower.ws.close();
+    // Full access is given on the computer, and taken back there.
+    assert.equal((await call(`${url}/api/auth/devices/${id}`, { method: 'PATCH', body: { access: 'full' } })).json.device.access, 'full');
+    assert.equal((await call(`${url}/api/fs/dirs`, { headers: bearer })).status, 200);
+    assert.equal((await call(`${url}/api/auth/devices/${id}`, { method: 'PATCH', body: { access: 'follow' } })).json.device.name, 'Test phone', 'the name stays');
+    assert.equal((await call(`${url}/api/fs/dirs`, { headers: bearer })).status, 403);
 
     // The web view: a ticket becomes a cookie, once.
     const { ticket } = (await call(`${url}/api/auth/ticket`, { method: 'POST', headers: bearer })).json;

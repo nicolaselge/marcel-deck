@@ -4,6 +4,7 @@
 // on the same computer. Every other request must come from a paired device:
 //   1. Pairing. The computer shows a one-time code (a QR code). The device sends it with a P-256 public key; its private
 //      key stays in the device (Secure Enclave, Android Keystore, or a non-extractable WebCrypto key).
+//      A new device may only follow the sessions (see followMay below); the computer can give it full access.
 //   2. Sign-in. The device asks for a challenge, signs it, and gets a session token that lives for a day.
 // No password and no secret of a device is stored here: only public keys, and the hash of live session tokens in memory.
 import crypto from 'node:crypto';
@@ -35,6 +36,39 @@ function readKey(spki) {
   return key;
 }
 
+// ---------- What a device may do ----------
+
+/** 'follow': read the sessions, write to Claude, answer its questions, stop a turn. 'full': everything but the devices. */
+export const ACCESS = ['follow', 'full'];
+// A device paired before this rule existed has no `access`: it keeps what it had, full access.
+const accessOf = d => d.access === 'follow' ? 'follow' : 'full';
+
+const ID = '[^/]+';
+const FOLLOW = {
+  GET: new RegExp(`^/api/(?:health|info|ui|browsers|sessions|pending|procs|rates|stats|auth/me|orgs/${ID}/(?:limits|models)|sessions/${ID}/(?:log|stats|git|git/(?:branches|graph|status|index-file|forge|diff|file)))$`),
+  POST: new RegExp(`^/api/(?:auth/(?:ticket|signout)|sessions/${ID}/(?:commands|tasks/${ID}/stop))$`),
+  PUT: /^\/api\/ui$/,              // its own layout, kept apart from the layout of the computer
+  PATCH: new RegExp(`^/api/sessions/${ID}$`),
+};
+// Of a session, a device that follows may change what only changes its display: not the model, the mode, the context or the space.
+const FOLLOW_PATCH = new Set(['unread', 'pinned', 'title', 'order', 'lightView']);
+const FOLLOW_SOCKET = new Set(['send', 'stop', 'unqueue', 'queue.resume', 'answer', 'limits.watch']);
+
+/**
+ * True when a device that only follows may make this request. Everything that is not listed is refused:
+ * a new route is closed to these devices until someone opens it here.
+ */
+export function followMay(method, pathname, body) {
+  const m = String(method).toUpperCase(), p = String(pathname);
+  // The files of the interface. The router does not mind the case of a path, so neither does this test: /API/... is the API.
+  if (!/^\/+api(?:\/|$)/i.test(p)) return m === 'GET' || m === 'HEAD';
+  if (!FOLLOW[m]?.test(p)) return false;
+  if (m === 'PATCH') { const keys = Object.keys(body && typeof body === 'object' ? body : {}); return keys.length > 0 && keys.every(k => FOLLOW_PATCH.has(k)); }
+  return true;
+}
+/** The same for a message of the live connection. */
+export const followMaySay = type => FOLLOW_SOCKET.has(type);
+
 const cleanName = name => String(name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 60) || 'Device';
 
 export function createAuth({ file, now = () => Date.now(), onRevoke = () => {} }) {
@@ -56,7 +90,7 @@ export function createAuth({ file, now = () => Date.now(), onRevoke = () => {} }
     for (const m of [pairings, challenges, sessions, tickets]) for (const [k, v] of m) if (v.exp <= t) m.delete(k);
   };
   const room = (m, what) => { sweep(); if (m.size >= MAX_PENDING) throw new AuthError(`Too many ${what} at once. Try again in a minute.`, 429); };
-  const view = d => ({ id: d.id, name: d.name, createdAt: d.createdAt, lastSeen: d.lastSeen || null, online: [...sessions.values()].some(s => s.deviceId === d.id && s.exp > now()) });
+  const view = d => ({ id: d.id, name: d.name, access: accessOf(d), createdAt: d.createdAt, lastSeen: d.lastSeen || null, online: [...sessions.values()].some(s => s.deviceId === d.id && s.exp > now()) });
   const find = id => devices.find(d => d.id === id);
 
   return {
@@ -78,7 +112,7 @@ export function createAuth({ file, now = () => Date.now(), onRevoke = () => {} }
       readKey(publicKey);
       if (devices.some(d => d.publicKey === publicKey)) throw new AuthError('This device is already paired.', 409);
       if (devices.length >= MAX_DEVICES) throw new AuthError('Too many paired devices. Remove one on the computer first.', 409);
-      const d = { id: rand(9), name: cleanName(name), publicKey: String(publicKey), createdAt: now(), lastSeen: null };
+      const d = { id: rand(9), name: cleanName(name), publicKey: String(publicKey), access: 'follow', createdAt: now(), lastSeen: null };
       devices.push(d); save();
       return view(d);
     },
@@ -117,7 +151,7 @@ export function createAuth({ file, now = () => Date.now(), onRevoke = () => {} }
       const s = sessions.get(sha(String(token)));
       if (!s || s.exp <= now()) return null;
       const d = find(s.deviceId);
-      return d ? { id: d.id, name: d.name } : null;
+      return d ? { id: d.id, name: d.name, access: accessOf(d) } : null;
     },
     signOut(token) { if (token) sessions.delete(sha(String(token))); },
 
@@ -142,6 +176,13 @@ export function createAuth({ file, now = () => Date.now(), onRevoke = () => {} }
     rename(id, name) {
       const d = find(id); if (!d) throw new AuthError('Unknown device', 404);
       d.name = cleanName(name); save();
+      return view(d);
+    },
+    /** What a device may do from now on. Its open sessions follow at once: each request reads this again. */
+    setAccess(id, access) {
+      const d = find(id); if (!d) throw new AuthError('Unknown device', 404);
+      if (!ACCESS.includes(access)) throw new AuthError('Unknown access', 400);
+      d.access = access; save();
       return view(d);
     },
     /** Removes a device: its sessions end now, and its open connections are closed by the caller (onRevoke). */

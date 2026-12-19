@@ -23,7 +23,7 @@ import { GIT_ACTIONS, WORKTREE_DEFAULT, gitGraph, gitStatus, gitIndexPatch, gitA
 import { termMessage, termDetach, killTerminalsWhere, killAllTerminals, terminalAvailable, sessionTerminals, terminalText, terminalRun, setProcsListener, terminalJobs, hasJobs, terminalCwd, stopJob } from './terminal.mjs';
 import { commandRisks } from './guard.mjs';
 import qrcode from 'qrcode-generator';
-import { createAuth, isLocal, tokenOf, sessionCookie, COOKIE } from './auth.mjs';
+import { createAuth, isLocal, tokenOf, sessionCookie, COOKIE, followMay, followMaySay } from './auth.mjs';
 import { fsTree, fsFind, fsRead, fsWrite, watchSession, unwatchSession, closeWatch, cleanEditor } from './files.mjs';
 import { initUsage, ledgerSeed, repairStats, repairLedger, flushLedger, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, DECK_AGENTS, COST_POLICY, family, TZ } from './usage.mjs';
 
@@ -908,6 +908,10 @@ app.use((req, res, next) => {
 });
 app.get('/api/health', (req, res) => res.json({ ok: true, runtime: RUNTIME, version: VERSION, pid: process.pid }));
 app.use(express.json({ limit: '2mb' }));
+// A device that only follows: every request that is not on its list stops here (see followMay in auth.mjs).
+// `key` is the sentence the interface translates; `code` is for programs.
+const FOLLOW_ONLY = { error: 'This device only follows the sessions. Give it full access on the computer: Settings, Devices.', key: "Cet appareil suit seulement les sessions. Donnez-lui l'accès complet sur l'ordinateur : Réglages, Appareils.", code: 'follow' };
+app.use((req, res, next) => req.who.device?.access === 'follow' && !followMay(req.method, req.path, req.body) ? res.status(403).json(FOLLOW_ONLY) : next());
 // A signed-in device: its own session.
 app.get('/api/auth/me', authRoute(req => ({ local: !!req.who.local, device: req.who.device || null })));
 app.post('/api/auth/ticket', authRoute(req => auth.ticket(req.who.token)));
@@ -985,7 +989,13 @@ app.put('/api/auth/remote', localOnly, async (req, res) => {
 });
 app.post('/api/auth/pairings', localOnly, authRoute(() => { const p = auth.startPairing(); return { ...p, ...pairingCard(p.code), addresses: lanAddresses() }; }));
 app.delete('/api/auth/pairings', localOnly, authRoute(() => auth.cancelPairings()));
-app.patch('/api/auth/devices/:id', localOnly, authRoute(req => ({ device: auth.rename(req.params.id, req.body?.name) })));
+app.patch('/api/auth/devices/:id', localOnly, authRoute(req => {
+  const { name, access } = req.body || {};
+  let device;
+  if (access !== undefined) device = auth.setAccess(req.params.id, access);
+  if (name !== undefined || !device) device = auth.rename(req.params.id, name);
+  return { device };
+}));
 app.delete('/api/auth/devices/:id', localOnly, authRoute(req => auth.revoke(req.params.id)));
 app.use(express.static(PUBLIC_DIR));
 // Icons and fonts are served locally: no CDN, works offline.
@@ -1982,7 +1992,9 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => { clients.delete(ws); limitsClock(); termDetach(ws); });
   ws.on('message', async raw => {
     let msg; try { msg = JSON.parse(raw); } catch { return; }
-    if (token && !auth.check(token)) { ws.close(1008, 'Session ended'); return; }
+    const device = token ? auth.check(token) : null;
+    if (token && !device) { ws.close(1008, 'Session ended'); return; }
+    if (device?.access === 'follow' && !followMaySay(msg.type)) { ws.send(JSON.stringify({ type: 'toast', level: 'error', text: FOLLOW_ONLY.error, key: FOLLOW_ONLY.key, code: FOLLOW_ONLY.code })); return; }
     try {
       if (msg.type === 'send') {
         const s = getSession(msg.sessionId);

@@ -238,6 +238,8 @@ async function api(method, url, body) {
 }
 // The interface runs on a paired device (a phone), not on the computer of the deck.
 const onDevice = () => !!state.info?.device;
+// A device that only follows: the server refuses what is not reading the sessions and answering Claude (server/auth.mjs).
+const following = () => state.info?.device?.access === 'follow';
 // The mobile app shows this interface in its own web view: its first page pairs and signs in.
 const inShell = !!window.__MARCEL_DECK_MOBILE__;   // set by the app on every page (mobile/src-tauri/src/lib.rs)
 const toShell = why => { location.href = `marceldeck://shell${why ? `?${why}` : ''}`; };   // the app catches this link
@@ -3059,6 +3061,7 @@ function loadCommands(id) {
 
 /** A folder of a session: `preset.cwd` preselects one. The folder is chosen inside the folder of the active space. */
 async function newSessionDialog(preset, paneIdx) {
+  if (following()) return toast(t("Cet appareil suit seulement les sessions. Donnez-lui l'accès complet sur l'ordinateur : Réglages, Appareils."), 'error');   // the shortcut and the palette lead here too
   const o = activeOrg(), b = board();
   const base = spaceBase(o, b.id);
   const last = JSON.parse(localStorage.getItem('deck.last.' + o.id) || '{}');
@@ -3385,7 +3388,8 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   $('.dn', shell).textContent = draft.name;
   const { el, close } = dialog(shell, { className: 'wide', onClose: () => { state.draftTheme = null; state.draftSound = null; if (!saved) applyTheme(activeOrg().theme); } });
   const body = $('.settings .body', el), nav = $('.settings-nav', el);
-  const tabs = [['general', t('Général'), 'buildings'], ['context', t('Contexte'), 'note-pencil'], ['work', t('Sessions'), 'git-branch'], ['prompts', t('Prompts'), 'chat-text'], ['mcp', t('Serveurs MCP'), 'plugs'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing'], ['devices', t('Appareils'), 'device-mobile']];
+  const tabs = [['general', t('Général'), 'buildings'], ['context', t('Contexte'), 'note-pencil'], ['work', t('Sessions'), 'git-branch'], ['prompts', t('Prompts'), 'chat-text'], ['mcp', t('Serveurs MCP'), 'plugs'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing'], ['devices', t('Appareils'), 'device-mobile']]
+    .filter(([id]) => !following() || id === 'devices');   // the settings of the computer are not for a device that follows
   for (const [id, label, icon] of tabs) {
     const b = h(`<button type="button" data-t="${id}">${ico(icon)}<span>${label}</span></button>`);
     b.onclick = () => show(id);
@@ -3570,6 +3574,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
           <div class="this-device-acts">${inShell ? `<button type="button" class="btn sm" data-a="switch">${ico('swap')} ${t("Changer d'ordinateur")}</button>` : ''}<button type="button" class="btn sm" data-a="signout">${ico('sign-out')} ${t('Se déconnecter')}</button></div>
         </div>`);
         $('.this-device b', p).textContent = state.info.device.name;
+        if (following()) $('.field', p).append(h(`<span class="help">${t("Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses demandes. L'accès complet se donne sur l'ordinateur.")}</span>`));
         if (inShell) $('[data-a=switch]', p).onclick = () => toShell('switch');
         $('[data-a=signout]', p).onclick = () => api('POST', '/api/auth/signout').catch(() => {}).then(() => { signedOutShown = true; if (inShell) toShell('out'); else location.reload(); });
         return p;
@@ -3584,7 +3589,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
         </div>
         <div class="field"><span class="field-label">${t('Appareils appairés')}</span><div class="mcp-list dev-list"></div>
           <div><button type="button" class="btn sm" data-a="pair" disabled>${ico('qr-code')} ${t('Appairer un appareil')}</button></div>
-          <span class="help">${t('Un appareil appairé peut tout faire dans ce deck, comme cet ordinateur. Ces réglages valent pour toutes les organisations.')}</span></div>
+          <span class="help">${t("Suivi : lire les sessions, écrire à Claude et répondre à ses demandes. Complet : tout, comme sur cet ordinateur. Ces réglages valent pour toutes les organisations.")}</span></div>
       </div>`);
       const list = $('.dev-list', p), sub = $('.remote-sub', p), addr = $('.remote-addr', p), port = $('.remote-port', p), pairBtn = $('[data-a=pair]', p);
       const day = at => new Date(at).toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -3614,10 +3619,16 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
           const row = h(`<div class="mcp-row dev-row" data-s="${d.online ? 'ok' : ''}"><span class="mcp-dot" data-tip="${d.online ? t('Connecté') : t('Hors ligne')}"></span>
             <div class="dev-main"><input class="dev-name" autocomplete="off" spellcheck="false" maxlength="60" aria-label="${t("Nom de l'appareil")}">
               <small>${t('Appairé le {date}', { date: esc(day(d.createdAt)) })}${d.lastSeen ? ` · ${t('Dernière connexion le {date}', { date: esc(day(d.lastSeen)) })}` : ''}</small></div>
-            <button type="button" class="ibtn sm" data-a="remove" aria-label="${t('Retirer cet appareil')}" data-tip="${t('Retirer cet appareil')}">${ico('trash')}</button></div>`);
+            <span data-slot="access"></span><button type="button" class="ibtn sm" data-a="remove" aria-label="${t('Retirer cet appareil')}" data-tip="${t('Retirer cet appareil')}">${ico('trash')}</button></div>`);
           const name = $('.dev-name', row); name.value = d.name;
           name.onchange = () => api('PATCH', `/api/auth/devices/${d.id}`, { name: name.value }).then(r => { d.name = name.value = r.device.name; }).catch(e => { name.value = d.name; fail(e); });
           name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
+          // Full access opens the terminal, the settings and the files to this device: the computer asks first.
+          $('[data-slot=access]', row).replaceWith(dropdown({ value: d.access, className: 'compact dev-access', label: t("Accès de {name}", { name: d.name }), options: [{ value: 'follow', label: t("Suivi") }, { value: 'full', label: t("Complet") }],
+            onChange: async v => {
+              if (v === 'full' && !(await confirmBox({ title: t("Donner l'accès complet à {name} ?", { name: d.name }), text: t("Cet appareil pourra ouvrir un terminal, changer les réglages et modifier des fichiers sur cet ordinateur."), ok: t("Donner l'accès complet"), danger: true, icon: 'device-mobile' }))) return load();
+              api('PATCH', `/api/auth/devices/${d.id}`, { access: v }).then(load).catch(e => { fail(e); load(); });
+            } }));
           $('[data-a=remove]', row).onclick = async () => {
             if (!(await confirmBox({ title: t('Retirer {name} ?', { name: d.name }), text: t('Cet appareil est déconnecté tout de suite. Pour revenir, il doit être appairé de nouveau.'), ok: t('Retirer'), danger: true, icon: 'device-mobile-slash' }))) return;
             api('DELETE', `/api/auth/devices/${d.id}`).then(load).catch(fail);
@@ -3697,7 +3708,8 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
     body.innerHTML = '';
     body.append(panes[id]());
   }
-  show(tab);
+  show(following() ? 'devices' : tab);
+  if (following()) $('footer [data-a=cancel]', el).textContent = t('Fermer');   // nothing to save here
 
   async function save(closeAfter = true) {
     const patch = { name: draft.name.trim() || o.name, icon: draft.icon, root: draft.root, auth: draft.auth, configDir: draft.configDir.trim(), smartAgents: draft.smartAgents, claudeLang: draft.claudeLang, currency: draft.currency, context: draft.context, editor: draft.editor.kind === 'custom' ? { kind: 'custom', template: draft.editor.template.trim() } : { kind: draft.editor.kind }, browser: draft.browser.id || draft.browser.newWindow ? { ...draft.browser } : null, theme: draft.theme, sound: draft.sound, lightView: draft.lightView, worktree: draft.worktree, prompts: draft.prompts, mcpOff: draft.mcpOff, ...secrets };
@@ -3832,6 +3844,7 @@ async function boot() {
   scramble(sub, t('Connexion au moteur Claude Code'), 700);
   const [info, ui] = await Promise.all([api('GET', '/api/info'), api('GET', '/api/ui').catch(() => ({}))]);
   state.info = info;
+  document.documentElement.toggleAttribute('data-follow', following());   // work.css hides what this device may not do
   state.orgs = info.orgs;
   const local = JSON.parse(localStorage.getItem('deck.ui') || 'null');
   let u = ui && Object.keys(ui).length ? ui : (local || {});
