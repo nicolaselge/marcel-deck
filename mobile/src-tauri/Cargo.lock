@@ -1835,9 +1835,12 @@ name = "marcel-deck-mobile"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "core-foundation 0.10.1",
  "keyring",
  "p256",
  "rand_core",
+ "security-framework 3.7.0",
+ "security-framework-sys",
  "serde",
  "serde_json",
  "tauri",

@@ -36,6 +36,9 @@ struct Computer {
     id: String,
     name: String,
     urls: Vec<String>,
+    /// Name of the key in the secure chip of the phone. Without it the key is a plain one, in the keychain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    chip: Option<String>,
 }
 
 /// What the QR code of the computer holds (`pairingCard` in server/server.mjs).
@@ -100,6 +103,121 @@ fn key_of(id: &str) -> Result<SigningKey, String> {
         .get_secret()
         .map_err(|_| "refused".to_string())?;
     SigningKey::from_slice(&secret).map_err(|_| "refused".to_string())
+}
+
+/// The key of this phone in its secure chip (Secure Enclave). The private key cannot leave the chip,
+/// and each signature asks for Face ID, Touch ID or the code of the phone.
+#[cfg(target_os = "ios")]
+mod chip {
+    use core_foundation::{
+        base::ToVoid, boolean::CFBoolean, dictionary::CFMutableDictionary, number::CFNumber,
+        string::CFString,
+    };
+    use security_framework::{
+        access_control::{ProtectionMode, SecAccessControl},
+        item::{ItemClass, ItemSearchOptions, KeyClass, Reference, SearchResult},
+        key::{Algorithm, SecKey},
+    };
+    use security_framework_sys::{
+        access_control::{kSecAccessControlPrivateKeyUsage, kSecAccessControlUserPresence},
+        item::{
+            kSecAttrAccessControl, kSecAttrIsPermanent, kSecAttrKeySizeInBits, kSecAttrKeyType,
+            kSecAttrKeyTypeECSECPrimeRandom, kSecAttrLabel, kSecAttrTokenID,
+            kSecAttrTokenIDSecureEnclave, kSecPrivateKeyAttrs,
+        },
+    };
+
+    /// Makes a key under `label`. `None` when the phone has no chip or no code: the caller falls back to a plain key.
+    #[allow(deprecated)] // `SecKey::new` leaves out the access rule on iOS: the attributes are written here.
+    pub fn create(label: &str) -> Option<SecKey> {
+        let access = SecAccessControl::create_with_protection(
+            Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly),
+            kSecAccessControlPrivateKeyUsage | kSecAccessControlUserPresence,
+        )
+        .ok()?;
+        let name = CFString::new(label);
+        let bits = CFNumber::from(256i32);
+        unsafe {
+            let private = CFMutableDictionary::from_CFType_pairs(&[
+                (kSecAttrIsPermanent.to_void(), CFBoolean::true_value().to_void()),
+                (kSecAttrAccessControl.to_void(), access.to_void()),
+            ]);
+            let attributes = CFMutableDictionary::from_CFType_pairs(&[
+                (kSecAttrKeyType.to_void(), kSecAttrKeyTypeECSECPrimeRandom.to_void()),
+                (kSecAttrKeySizeInBits.to_void(), bits.to_void()),
+                (kSecAttrTokenID.to_void(), kSecAttrTokenIDSecureEnclave.to_void()),
+                (kSecAttrLabel.to_void(), name.to_void()),
+                (kSecPrivateKeyAttrs.to_void(), private.to_void()),
+            ]);
+            SecKey::generate(attributes.to_immutable()).ok()
+        }
+    }
+
+    pub fn find(label: &str) -> Option<SecKey> {
+        let found = ItemSearchOptions::new()
+            .class(ItemClass::key())
+            .key_class(KeyClass::private())
+            .label(label)
+            .load_refs(true)
+            .limit(1)
+            .search()
+            .ok()?;
+        found.into_iter().find_map(|item| match item {
+            SearchResult::Ref(Reference::Key(key)) => Some(key),
+            _ => None,
+        })
+    }
+
+    /// The public key, as an uncompressed point (X9.63).
+    pub fn public(key: &SecKey) -> Option<Vec<u8>> {
+        Some(key.public_key()?.external_representation()?.to_vec())
+    }
+
+    /// Signs with SHA-256; the phone asks its owner first. The signature is in DER, which the computer takes too.
+    pub fn sign(key: &SecKey, message: &[u8]) -> Option<Vec<u8>> {
+        key.create_signature(Algorithm::ECDSASignatureMessageX962SHA256, message).ok()
+    }
+
+    pub fn forget(label: &str) {
+        if let Some(key) = find(label) {
+            let _ = key.delete();
+        }
+    }
+}
+
+/// A new key for a new computer: in the secure chip when the phone has one. Gives the name of the key
+/// in the chip (if any) and the public key, as the computer reads it (SPKI, DER).
+fn new_key() -> Result<(Option<String>, Option<SigningKey>, Vec<u8>), String> {
+    #[cfg(target_os = "ios")]
+    {
+        use rand_core::RngCore;
+        let mut random = [0u8; 8];
+        rand_core::OsRng.fill_bytes(&mut random);
+        let label = format!("{KEYCHAIN}.{}", random.iter().map(|b| format!("{b:02x}")).collect::<String>());
+        // Used only if the key can be found again by its name: a key the app cannot find later would lock the phone out.
+        if let Some(point) = chip::create(&label).and_then(|_| chip::find(&label)).and_then(|key| chip::public(&key)) {
+            let der = p256::PublicKey::from_sec1_bytes(&point)
+                .map_err(|e| e.to_string())?
+                .to_public_key_der()
+                .map_err(|e| e.to_string())?;
+            return Ok((Some(label), None, der.as_bytes().to_vec()));
+        }
+        chip::forget(&label);
+    }
+    let key = SigningKey::random(&mut rand_core::OsRng);
+    let der = key.verifying_key().to_public_key_der().map_err(|e| e.to_string())?;
+    Ok((None, Some(key), der.as_bytes().to_vec()))
+}
+
+/// Signs the challenge of a computer. "locked": the owner of the phone did not unlock the key.
+fn sign(computer: &Computer, message: &[u8]) -> Result<Vec<u8>, String> {
+    #[cfg(target_os = "ios")]
+    if let Some(label) = &computer.chip {
+        let key = chip::find(label).ok_or("refused")?;
+        return chip::sign(&key, message).ok_or_else(|| "locked".to_string());
+    }
+    let signature: Signature = key_of(&computer.id)?.sign(message);
+    Ok(signature.to_bytes().to_vec())
 }
 
 // ---------- Talking to a computer ----------
@@ -201,26 +319,34 @@ fn shell_state(app: AppHandle) -> Vec<Computer> {
 fn shell_pair(app: AppHandle, link: String, device_name: String) -> Result<Computer, String> {
     let card = parse_link(&link)?;
     let url = reach(&card.urls).ok_or("unreachable")?;
-    let key = SigningKey::random(&mut rand_core::OsRng);
-    let public = key
-        .verifying_key()
-        .to_public_key_der()
-        .map_err(|e| e.to_string())?;
+    let (chip, key, public) = new_key()?;
+    let forget_chip = || {
+        #[cfg(target_os = "ios")]
+        if let Some(label) = &chip {
+            chip::forget(label);
+        }
+    };
     let name: String = device_name.trim().chars().take(60).collect();
     let answer = post(
         &format!("{url}/api/auth/pair"),
-        json!({ "code": card.code, "name": if name.is_empty() { "Phone".into() } else { name }, "publicKey": B64.encode(public.as_bytes()) }),
+        json!({ "code": card.code, "name": if name.is_empty() { "Phone".into() } else { name }, "publicKey": B64.encode(&public) }),
         None,
     )
-    .map_err(|e| if e == "refused" { "pair-failed".to_string() } else { e })?;
+    .map_err(|e| {
+        forget_chip(); // no computer knows this key: it would stay in the chip for nothing
+        if e == "refused" { "pair-failed".to_string() } else { e }
+    })?;
     let id = text(&answer["device"], "id")?;
-    key_entry(&id)?
-        .set_secret(&key.to_bytes())
-        .map_err(|e| e.to_string())?;
+    if let Some(key) = &key {
+        key_entry(&id)?
+            .set_secret(&key.to_bytes())
+            .map_err(|e| e.to_string())?;
+    }
     let computer = Computer {
         id,
         name: card.name.chars().take(80).collect(),
         urls: card.urls,
+        chip,
     };
     let mut list = computers(&app);
     list.push(computer.clone());
@@ -235,7 +361,6 @@ fn shell_open(app: AppHandle, id: String) -> Result<(), String> {
         .into_iter()
         .find(|c| c.id == id)
         .ok_or("refused")?;
-    let key = key_of(&id)?;
     let url = reach(&computer.urls).ok_or("unreachable")?;
     let nonce = text(
         &post(
@@ -245,10 +370,10 @@ fn shell_open(app: AppHandle, id: String) -> Result<(), String> {
         )?,
         "nonce",
     )?;
-    let signature: Signature = key.sign(format!("marcel-deck-auth-v1\n{id}\n{nonce}").as_bytes());
+    let signature = sign(&computer, format!("marcel-deck-auth-v1\n{id}\n{nonce}").as_bytes())?;
     let session = post(
         &format!("{url}/api/auth/session"),
-        json!({ "deviceId": id, "nonce": nonce, "signature": B64.encode(signature.to_bytes()) }),
+        json!({ "deviceId": id, "nonce": nonce, "signature": B64.encode(&signature) }),
         None,
     )?;
     let token = text(&session, "token")?;
@@ -273,8 +398,13 @@ fn shell_pending(shell: State<Shell>) -> Option<String> {
 /// Forgets a computer on this phone. The computer still lists the phone until the user removes it there.
 #[tauri::command]
 fn shell_forget(app: AppHandle, id: String) -> Result<Vec<Computer>, String> {
-    let list: Vec<Computer> = computers(&app).into_iter().filter(|c| c.id != id).collect();
+    let (gone, list): (Vec<Computer>, Vec<Computer>) = computers(&app).into_iter().partition(|c| c.id == id);
     save_computers(&app, &list)?;
+    #[cfg(target_os = "ios")]
+    for label in gone.iter().filter_map(|c| c.chip.as_ref()) {
+        chip::forget(label);
+    }
+    let _ = &gone;
     if let Ok(entry) = key_entry(&id) {
         let _ = entry.delete_credential();
     }

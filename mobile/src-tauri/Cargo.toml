@@ -29,6 +29,12 @@ keyring = { version = "3", features = ["apple-native"] }
 # The camera of the phone reads the pairing QR code and opens the app with its link.
 tauri-plugin-deep-link = "2"
 
+# The secure chip of the iPhone (Secure Enclave) holds the key of the phone.
+[target.'cfg(target_os = "ios")'.dependencies]
+security-framework = "3"
+security-framework-sys = "2"
+core-foundation = "0.10"
+
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-barcode-scanner = "2"
 
