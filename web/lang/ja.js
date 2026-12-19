@@ -1257,4 +1257,5 @@ export default {
   "Cet appareil": "このデバイス",
   "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "サインアウトしても、このデバイスはペアリングされたままです。削除するには、コンピュータでこの設定を開いてください。",
   "Se déconnecter": "サインアウト",
+  "Changer d'ordinateur": "コンピュータを切り替える",
 };

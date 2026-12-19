@@ -140,3 +140,5 @@ body.moving, body.moving * { cursor: grabbing !important; user-select: none; -we
 [data-perf=lite] :is(.pane::after, .pane::before, .srow::after, .boot) { filter: none !important; }
 [data-perf=lite] #bg { display: none; }
 .this-device { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; min-width: 0; } .this-device b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.this-device-acts { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -1257,4 +1257,5 @@ export default {
   "Cet appareil": "This device",
   "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "This device stays paired after you sign out. To remove it, open these settings on the computer.",
   "Se déconnecter": "Sign out",
+  "Changer d'ordinateur": "Switch computer",
 };

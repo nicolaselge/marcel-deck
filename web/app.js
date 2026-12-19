@@ -3564,9 +3564,10 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
           <div class="field"><span class="field-label">${t('Cet appareil')}</span>
             <p class="this-device">${ico('device-mobile')} <b></b></p>
             <span class="help">${t("Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.")}</span></div>
-          <div><button type="button" class="btn sm" data-a="signout">${ico('sign-out')} ${t('Se déconnecter')}</button></div>
+          <div class="this-device-acts">${inShell ? `<button type="button" class="btn sm" data-a="switch">${ico('swap')} ${t("Changer d'ordinateur")}</button>` : ''}<button type="button" class="btn sm" data-a="signout">${ico('sign-out')} ${t('Se déconnecter')}</button></div>
         </div>`);
         $('.this-device b', p).textContent = state.info.device.name;
+        if (inShell) $('[data-a=switch]', p).onclick = () => toShell('switch');
         $('[data-a=signout]', p).onclick = () => api('POST', '/api/auth/signout').catch(() => {}).then(() => { signedOutShown = true; if (inShell) toShell('out'); else location.reload(); });
         return p;
       }
@@ -3896,6 +3897,12 @@ async function boot() {
   setTimeout(() => $('#boot')?.remove(), 700);
   renderStage(true);
   connect();
+  // In the mobile app: the way back to the list of computers, at the foot of the session list.
+  if (inShell) {
+    const sw = h(`<button type="button" class="rail-switch">${ico('swap')}<span>${t("Changer d'ordinateur")}</span>${ico('caret-right')}</button>`);
+    sw.onclick = () => toShell('switch');
+    $('#railFoot').before(sw);
+  }
   // A phone opens on the session that waits for an answer.
   if (onDevice() && innerWidth <= 760 && [...state.sessions.values()].some(s => status(s) === 'waiting')) jumpTo('waiting');
   setTimeout(measurePerf, 2500);   // the entrance is over

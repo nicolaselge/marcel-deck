@@ -1,55 +1,99 @@
 /* First page of the mobile app. Same colours as the deck's default theme (see desktop/ui/startup.css). */
-:root { --bg: #0d0f24; --panel: #15183a; --line: #2a2e5c; --text: #e9eaf6; --dim: #a3a7c7; --accent: #a68bff; --accent2: #67e4ff; --err: #ff6f92; }
+:root {
+  --bg: #0d0f24; --panel: #15183a; --line: #2a2e5c; --text: #e9eaf6; --dim: #a3a7c7; --accent: #a68bff; --accent2: #67e4ff; --err: #ff6f92;
+  --side-l: calc(20px + env(safe-area-inset-left)); --side-r: calc(20px + env(safe-area-inset-right));
+}
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body {
-  background: radial-gradient(900px 600px at 50% 20%, #171a40 0%, var(--bg) 62%) fixed;
-  color: var(--text);
+  background: var(--bg); color: var(--text);
   font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
   -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 }
-main {
-  min-height: 100%; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px;
-  padding: calc(28px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
-}
 [hidden] { display: none !important; }
-header { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding-top: 6vh; }
-.mark { width: 84px; height: 84px; }
-.sat { transform-origin: 50px 50px; }
-main[data-busy] .sat { animation: orbit 2.4s linear infinite; }
-@keyframes orbit { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { main[data-busy] .sat { animation: none; } }
-h1 { margin: 4px 0 0; font-size: 24px; font-weight: 650; letter-spacing: .01em; }
-h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--dim); }
+main { min-height: 100%; display: flex; flex-direction: column; }
+/* The sky goes from edge to edge; the words and the controls keep a readable width. */
+.body { width: 100%; max-width: 560px; margin-inline: auto; }
+
+/* The sky: it grows with the free room and never pushes the content off a small screen. */
+header {
+  position: relative; flex: 1 1 0; min-height: calc(132px + env(safe-area-inset-top)); overflow: hidden;
+  display: flex; flex-direction: column; justify-content: flex-end;
+}
+.sky { position: absolute; inset: 0; width: 100%; height: 100%; -webkit-mask-image: linear-gradient(#000 55%, transparent 96%); mask-image: linear-gradient(#000 55%, transparent 96%); }
+.brand { position: relative; padding: 36px max(var(--side-r), 50% - 260px) 14px max(var(--side-l), 50% - 260px); background: linear-gradient(transparent, var(--bg) 70%); }
+h1 { margin: 0; font-size: 30px; line-height: 1.1; font-weight: 720; letter-spacing: -.02em; }
+#status { min-height: 1.45em; margin-top: 4px; color: var(--text); opacity: .78; }
+
+/* A planet goes round its orbit: a sine along the long axis and a sine along the short one, a quarter of a turn
+   apart, draw the ellipse (--a by --b). A third one, in step with the short axis, makes the planet smaller at the
+   back of its orbit and larger at the front. --t is half a turn, --d where the planet is when the page opens.
+   The page speeds the turn up while the app works (see busy() in shell.js). */
+.p .ox { animation: orbit-x var(--t) cubic-bezier(.37, 0, .63, 1) var(--d) infinite alternate; }
+.p .oy { animation: orbit-y var(--t) cubic-bezier(.37, 0, .63, 1) calc(var(--d) - var(--t) / 2) infinite alternate; }
+.p .oz { animation: orbit-z var(--t) cubic-bezier(.37, 0, .63, 1) calc(var(--d) - var(--t) / 2) infinite alternate; }
+@keyframes orbit-x { from { transform: translateX(var(--a)); } to { transform: translateX(calc(-1 * var(--a))); } }
+@keyframes orbit-y { from { transform: translateY(calc(-1 * var(--b))); } to { transform: translateY(var(--b)); } }
+@keyframes orbit-z { from { transform: scale(.72); } to { transform: scale(1.22); } }
+/* Less movement asked: the planets stay where they are. */
+@media (prefers-reduced-motion: reduce) { .p .ox, .p .oy, .p .oz { animation-play-state: paused; } }
+
+.body { flex: none; display: flex; flex-direction: column; gap: 14px; padding: 6px var(--side-r) calc(20px + env(safe-area-inset-bottom)) var(--side-l); }
+h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--dim); }
 p { margin: 0; color: var(--dim); text-wrap: pretty; overflow-wrap: anywhere; }
-#status { min-height: 1.45em; }
-section { display: flex; flex-direction: column; gap: 12px; }
+section { display: flex; flex-direction: column; gap: 10px; }
 main[data-view=list] #pair, main[data-view=pair] #list { display: none; }
-label { font-size: 13px; font-weight: 600; color: var(--dim); margin-bottom: -6px; }
+label { font-size: 13px; font-weight: 600; color: var(--dim); margin: 4px 0 -4px; }
 input, textarea {
-  width: 100%; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px;
+  width: 100%; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 13px 14px;
 }
 /* 16px at least in a field: below that, iOS zooms the page when the field takes the focus. */
 textarea { font: 16px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; resize: none; overflow-wrap: anywhere; }
+
 button {
-  font: inherit; font-weight: 600; color: #0d0f24; background: var(--accent); border: 1px solid transparent;
-  border-radius: 14px; padding: 14px 18px; min-height: 54px; width: 100%; cursor: pointer;
-  transition: transform .1s ease-out, filter .1s ease-out;
+  font: inherit; font-weight: 600; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 16px; padding: 12px 18px; min-height: 52px; width: 100%; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  transition: transform .1s ease-out, filter .1s ease-out, opacity .15s ease-out;
 }
-button.ghost { color: var(--text); background: transparent; border-color: var(--line); }
+button svg { flex: none; width: 22px; height: 22px; }
+button.main {
+  color: #0d0f24; border-color: transparent; background: linear-gradient(120deg, var(--accent), var(--accent2));
+  box-shadow: 0 10px 28px -12px rgba(103, 228, 255, .7), inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+button.ghost { background: transparent; }
+button.quiet { background: transparent; border-color: transparent; color: var(--dim); min-height: 44px; padding: 8px 18px; }
 button:active { transform: scale(.98); filter: brightness(1.12); }
-button:disabled { opacity: .5; }
+button:disabled { opacity: .45; }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
-#pasteBox { display: flex; flex-direction: column; gap: 12px; }
-ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+#pasteBox { display: flex; flex-direction: column; gap: 10px; }
+/* The link is there: "Pair" is the one main action, scanning steps back. */
+#pair:has(#pasteBox:not([hidden])) #scan { color: var(--text); background: transparent; border-color: var(--line); box-shadow: none; }
+
+/* A computer: what it is, its name, where it answers; beside it, the way to forget it. */
+ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 li { display: flex; gap: 8px; align-items: stretch; }
 li .open {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
-  color: var(--text); background: var(--panel); border-color: var(--line); min-height: 66px;
+  flex: 1; min-width: 0; justify-content: flex-start; gap: 12px; text-align: left; padding: 10px 12px 10px 10px; min-height: 64px;
+  background: linear-gradient(135deg, color-mix(in oklab, var(--accent) 13%, var(--panel)), var(--panel) 60%);
 }
-li .open b { font-size: 17px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-li .open small { font: 12.5px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-li .forget { flex: none; width: 54px; padding: 0; display: grid; place-items: center; color: var(--dim); background: transparent; border-color: var(--line); }
-li .forget svg { width: 22px; height: 22px; }
+li .open .pc { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: #0d0f24; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+li .open .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+li .open b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+li .open small { font: 12.5px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+li[data-going] .open { opacity: 1; border-color: var(--accent2); }
+li .forget { flex: none; width: 48px; padding: 0; color: var(--dim); background: transparent; }
 li .forget[data-sure] { color: #0d0f24; background: var(--err); border-color: transparent; width: auto; padding: 0 14px; }
-#error { color: var(--err); background: color-mix(in oklab, var(--err) 12%, transparent); border: 1px solid color-mix(in oklab, var(--err) 40%, transparent); border-radius: 12px; padding: 12px 14px; }
+#error { color: var(--err); background: color-mix(in oklab, var(--err) 12%, transparent); border: 1px solid color-mix(in oklab, var(--err) 40%, transparent); border-radius: 14px; padding: 12px 14px; }
+
+/* A phone held sideways: the sky on the left, the content on the right. */
+@media (max-height: 480px) and (min-width: 600px) {
+  main { flex-direction: row; }
+  .body { max-width: none; margin-inline: 0; }
+  header {
+    flex: 1 1 0; min-height: 0; height: 100vh; height: 100dvh; position: sticky; top: 0;
+  }
+  .sky { -webkit-mask-image: linear-gradient(to right, #000 70%, transparent); mask-image: linear-gradient(to right, #000 70%, transparent); }
+  .brand { padding: 36px 12px calc(20px + env(safe-area-inset-bottom)) var(--side-l); }
+  .body { flex: 1.15 1 0; min-width: 0; justify-content: center; padding-top: calc(16px + env(safe-area-inset-top)); padding-left: 12px; }
+}

@@ -1257,4 +1257,5 @@ export default {
   "Cet appareil": "Dieses Gerät",
   "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "Dieses Gerät bleibt nach dem Abmelden gekoppelt. Um es zu entfernen, öffne diese Einstellungen auf dem Computer.",
   "Se déconnecter": "Abmelden",
+  "Changer d'ordinateur": "Computer wechseln",
 };

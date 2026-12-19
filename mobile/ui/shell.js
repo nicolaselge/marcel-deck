@@ -11,9 +11,9 @@
       intro: 'On your computer, open Marcel Deck, then Settings, Devices, “Pair a device”.',
       device_name: 'Name of this phone', scan: 'Scan the code', paste: 'Paste the link instead', link_label: 'Pairing link', pair: 'Pair',
       computers: 'Your computers', add: 'Pair another computer', back: 'Back',
-      connecting: 'Connecting to {name}…', pairing: 'Pairing…',
-      unreachable: '{name} does not answer. Check that the computer is on, that remote access is on, and that this phone is on the same network.',
-      unreachable_any: 'The computer does not answer. Check that this phone is on the same network.',
+      tagline: 'Your sessions, from this phone.', connecting: 'Connecting to {name}…', pairing: 'Pairing…',
+      unreachable: '{name} does not answer. Check that the computer is on, that remote access is on, and that this phone is on the same network or the same private network (VPN).',
+      unreachable_any: 'The computer does not answer. Check that this phone is on the same network or the same private network (VPN).',
       refused: '{name} no longer knows this phone. Forget it here, then pair again.',
       bad_link: 'This is not a Marcel Deck pairing link.',
       pair_failed: 'The pairing failed. A code works once, for 5 minutes: show a new one on the computer.',
@@ -21,25 +21,25 @@
       forget: 'Forget {name}', sure: 'Forget?', error: 'Something went wrong: {detail}',
     },
     fr: {
-      intro: 'Sur votre ordinateur, ouvrez Marcel Deck, puis Réglages, Appareils, « Appairer un appareil ».',
+      intro: 'Sur votre ordinateur, ouvrez Marcel Deck, puis Réglages, Appareils, «\u00A0Appairer un appareil\u00A0».',
       device_name: 'Nom de ce téléphone', scan: 'Scanner le code', paste: 'Coller le lien à la place', link_label: "Lien d'appairage", pair: 'Appairer',
       computers: 'Vos ordinateurs', add: 'Appairer un autre ordinateur', back: 'Retour',
-      connecting: 'Connexion à {name}…', pairing: 'Appairage…',
-      unreachable: "{name} ne répond pas. Vérifiez que l'ordinateur est allumé, que l'accès à distance est actif et que ce téléphone est sur le même réseau.",
-      unreachable_any: "L'ordinateur ne répond pas. Vérifiez que ce téléphone est sur le même réseau.",
+      tagline: 'Vos sessions, depuis ce téléphone.', connecting: 'Connexion à {name}…', pairing: 'Appairage…',
+      unreachable: "{name} ne répond pas. Vérifiez que l'ordinateur est allumé, que l'accès à distance est actif et que ce téléphone est sur le même réseau ou le même réseau privé (VPN).",
+      unreachable_any: "L'ordinateur ne répond pas. Vérifiez que ce téléphone est sur le même réseau ou le même réseau privé (VPN).",
       refused: '{name} ne connaît plus ce téléphone. Oubliez-le ici, puis appairez de nouveau.',
       bad_link: "Ce n'est pas un lien d'appairage Marcel Deck.",
-      pair_failed: "L'appairage a échoué. Un code sert une seule fois, pendant 5 minutes : affichez-en un nouveau sur l'ordinateur.",
+      pair_failed: "L'appairage a échoué. Un code sert une seule fois, pendant 5 minutes\u00A0: affichez-en un nouveau sur l'ordinateur.",
       no_camera: "L'appareil photo n'est pas disponible. Collez le lien à la place.",
-      forget: 'Oublier {name}', sure: 'Oublier ?', error: 'Une erreur est survenue : {detail}',
+      forget: 'Oublier {name}', sure: 'Oublier\u00A0?', error: 'Une erreur est survenue\u00A0: {detail}',
     },
     de: {
       intro: 'Öffne Marcel Deck auf deinem Computer, dann Einstellungen, Geräte, „Gerät koppeln“.',
       device_name: 'Name dieses Telefons', scan: 'Code scannen', paste: 'Stattdessen den Link einfügen', link_label: 'Kopplungslink', pair: 'Koppeln',
       computers: 'Deine Computer', add: 'Weiteren Computer koppeln', back: 'Zurück',
-      connecting: 'Verbindung zu {name}…', pairing: 'Kopplung…',
-      unreachable: '{name} antwortet nicht. Prüfe, ob der Computer eingeschaltet ist, der Fernzugriff aktiv ist und dieses Telefon im selben Netzwerk ist.',
-      unreachable_any: 'Der Computer antwortet nicht. Prüfe, ob dieses Telefon im selben Netzwerk ist.',
+      tagline: 'Deine Sitzungen, von diesem Telefon aus.', connecting: 'Verbindung zu {name}…', pairing: 'Kopplung…',
+      unreachable: '{name} antwortet nicht. Prüfe, ob der Computer eingeschaltet ist, der Fernzugriff aktiv ist und dieses Telefon im selben Netzwerk oder im selben privaten Netzwerk (VPN) ist.',
+      unreachable_any: 'Der Computer antwortet nicht. Prüfe, ob dieses Telefon im selben Netzwerk oder im selben privaten Netzwerk (VPN) ist.',
       refused: '{name} kennt dieses Telefon nicht mehr. Vergiss ihn hier und kopple dann neu.',
       bad_link: 'Das ist kein Kopplungslink von Marcel Deck.',
       pair_failed: 'Die Kopplung ist fehlgeschlagen. Ein Code gilt einmal, 5 Minuten lang: Zeige auf dem Computer einen neuen an.',
@@ -50,9 +50,9 @@
       intro: 'En tu equipo, abre Marcel Deck, luego Ajustes, Dispositivos, «Vincular un dispositivo».',
       device_name: 'Nombre de este teléfono', scan: 'Escanear el código', paste: 'Pegar el enlace en su lugar', link_label: 'Enlace de vinculación', pair: 'Vincular',
       computers: 'Tus equipos', add: 'Vincular otro equipo', back: 'Volver',
-      connecting: 'Conectando con {name}…', pairing: 'Vinculando…',
-      unreachable: '{name} no responde. Comprueba que el equipo está encendido, que el acceso remoto está activo y que este teléfono está en la misma red.',
-      unreachable_any: 'El equipo no responde. Comprueba que este teléfono está en la misma red.',
+      tagline: 'Tus sesiones, desde este teléfono.', connecting: 'Conectando con {name}…', pairing: 'Vinculando…',
+      unreachable: '{name} no responde. Comprueba que el equipo está encendido, que el acceso remoto está activo y que este teléfono está en la misma red o en la misma red privada (VPN).',
+      unreachable_any: 'El equipo no responde. Comprueba que este teléfono está en la misma red o en la misma red privada (VPN).',
       refused: '{name} ya no conoce este teléfono. Olvídalo aquí y vincúlalo de nuevo.',
       bad_link: 'Esto no es un enlace de vinculación de Marcel Deck.',
       pair_failed: 'La vinculación ha fallado. Un código sirve una vez, durante 5 minutos: muestra uno nuevo en el equipo.',
@@ -63,9 +63,9 @@
       intro: 'Sul tuo computer, apri Marcel Deck, poi Impostazioni, Dispositivi, «Associa un dispositivo».',
       device_name: 'Nome di questo telefono', scan: 'Scansiona il codice', paste: 'Incolla invece il link', link_label: 'Link di associazione', pair: 'Associa',
       computers: 'I tuoi computer', add: 'Associa un altro computer', back: 'Indietro',
-      connecting: 'Connessione a {name}…', pairing: 'Associazione…',
-      unreachable: "{name} non risponde. Controlla che il computer sia acceso, che l'accesso remoto sia attivo e che questo telefono sia sulla stessa rete.",
-      unreachable_any: 'Il computer non risponde. Controlla che questo telefono sia sulla stessa rete.',
+      tagline: 'Le tue sessioni, da questo telefono.', connecting: 'Connessione a {name}…', pairing: 'Associazione…',
+      unreachable: "{name} non risponde. Controlla che il computer sia acceso, che l'accesso remoto sia attivo e che questo telefono sia sulla stessa rete o sulla stessa rete privata (VPN).",
+      unreachable_any: 'Il computer non risponde. Controlla che questo telefono sia sulla stessa rete o sulla stessa rete privata (VPN).',
       refused: '{name} non conosce più questo telefono. Dimenticalo qui, poi associalo di nuovo.',
       bad_link: 'Questo non è un link di associazione di Marcel Deck.',
       pair_failed: "L'associazione non è riuscita. Un codice vale una volta, per 5 minuti: mostrane uno nuovo sul computer.",
@@ -76,9 +76,9 @@
       intro: 'Open Marcel Deck op je computer, dan Instellingen, Apparaten, “Een apparaat koppelen”.',
       device_name: 'Naam van deze telefoon', scan: 'Code scannen', paste: 'In plaats daarvan de link plakken', link_label: 'Koppellink', pair: 'Koppelen',
       computers: 'Je computers', add: 'Nog een computer koppelen', back: 'Terug',
-      connecting: 'Verbinden met {name}…', pairing: 'Koppelen…',
-      unreachable: '{name} antwoordt niet. Controleer of de computer aan staat, of toegang op afstand aan staat en of deze telefoon op hetzelfde netwerk zit.',
-      unreachable_any: 'De computer antwoordt niet. Controleer of deze telefoon op hetzelfde netwerk zit.',
+      tagline: 'Je sessies, vanaf deze telefoon.', connecting: 'Verbinden met {name}…', pairing: 'Koppelen…',
+      unreachable: '{name} antwoordt niet. Controleer of de computer aan staat, of toegang op afstand aan staat en of deze telefoon op hetzelfde netwerk of hetzelfde privénetwerk (VPN) zit.',
+      unreachable_any: 'De computer antwoordt niet. Controleer of deze telefoon op hetzelfde netwerk of hetzelfde privénetwerk (VPN) zit.',
       refused: '{name} kent deze telefoon niet meer. Vergeet hem hier en koppel dan opnieuw.',
       bad_link: 'Dit is geen koppellink van Marcel Deck.',
       pair_failed: 'Het koppelen is mislukt. Een code werkt één keer, 5 minuten lang: toon een nieuwe op de computer.',
@@ -89,9 +89,9 @@
       intro: 'No seu computador, abra o Marcel Deck, depois Ajustes, Dispositivos, “Parear um dispositivo”.',
       device_name: 'Nome deste telefone', scan: 'Escanear o código', paste: 'Colar o link em vez disso', link_label: 'Link de pareamento', pair: 'Parear',
       computers: 'Seus computadores', add: 'Parear outro computador', back: 'Voltar',
-      connecting: 'Conectando a {name}…', pairing: 'Pareando…',
-      unreachable: '{name} não responde. Verifique se o computador está ligado, se o acesso remoto está ativo e se este telefone está na mesma rede.',
-      unreachable_any: 'O computador não responde. Verifique se este telefone está na mesma rede.',
+      tagline: 'Suas sessões, neste telefone.', connecting: 'Conectando a {name}…', pairing: 'Pareando…',
+      unreachable: '{name} não responde. Verifique se o computador está ligado, se o acesso remoto está ativo e se este telefone está na mesma rede ou na mesma rede privada (VPN).',
+      unreachable_any: 'O computador não responde. Verifique se este telefone está na mesma rede ou na mesma rede privada (VPN).',
       refused: '{name} não conhece mais este telefone. Esqueça-o aqui e pareie de novo.',
       bad_link: 'Isto não é um link de pareamento do Marcel Deck.',
       pair_failed: 'O pareamento falhou. Um código vale uma vez, por 5 minutos: mostre um novo no computador.',
@@ -102,9 +102,9 @@
       intro: 'コンピュータで Marcel Deck を開き、設定、デバイス、「デバイスをペアリング」の順に進みます。',
       device_name: 'このスマートフォンの名前', scan: 'コードをスキャン', paste: '代わりにリンクを貼り付ける', link_label: 'ペアリングリンク', pair: 'ペアリング',
       computers: 'コンピュータ', add: '別のコンピュータをペアリング', back: '戻る',
-      connecting: '{name} に接続中…', pairing: 'ペアリング中…',
-      unreachable: '{name} が応答しません。コンピュータの電源、リモートアクセスの設定、このスマートフォンが同じネットワークにあることを確認してください。',
-      unreachable_any: 'コンピュータが応答しません。このスマートフォンが同じネットワークにあることを確認してください。',
+      tagline: 'このスマートフォンからセッションを操作。', connecting: '{name} に接続中…', pairing: 'ペアリング中…',
+      unreachable: '{name} が応答しません。コンピュータの電源、リモートアクセスの設定、このスマートフォンが同じネットワークまたは同じプライベートネットワーク(VPN)にあることを確認してください。',
+      unreachable_any: 'コンピュータが応答しません。このスマートフォンが同じネットワークまたは同じプライベートネットワーク(VPN)にあることを確認してください。',
       refused: '{name} はこのスマートフォンを認識していません。ここで削除してから、もう一度ペアリングしてください。',
       bad_link: 'これは Marcel Deck のペアリングリンクではありません。',
       pair_failed: 'ペアリングに失敗しました。コードは 1 回のみ、5 分間有効です。コンピュータで新しいコードを表示してください。',
@@ -115,9 +115,9 @@
       intro: '컴퓨터에서 Marcel Deck을 열고 설정, 기기, “기기 페어링”을 차례로 선택하세요.',
       device_name: '이 휴대전화의 이름', scan: '코드 스캔', paste: '대신 링크 붙여넣기', link_label: '페어링 링크', pair: '페어링',
       computers: '내 컴퓨터', add: '다른 컴퓨터 페어링', back: '뒤로',
-      connecting: '{name}에 연결하는 중…', pairing: '페어링하는 중…',
-      unreachable: '{name}이(가) 응답하지 않습니다. 컴퓨터가 켜져 있는지, 원격 접속이 켜져 있는지, 이 휴대전화가 같은 네트워크에 있는지 확인하세요.',
-      unreachable_any: '컴퓨터가 응답하지 않습니다. 이 휴대전화가 같은 네트워크에 있는지 확인하세요.',
+      tagline: '이 휴대전화에서 세션을 확인하세요.', connecting: '{name}에 연결하는 중…', pairing: '페어링하는 중…',
+      unreachable: '{name}이(가) 응답하지 않습니다. 컴퓨터가 켜져 있는지, 원격 접속이 켜져 있는지, 이 휴대전화가 같은 네트워크 또는 같은 사설 네트워크(VPN)에 있는지 확인하세요.',
+      unreachable_any: '컴퓨터가 응답하지 않습니다. 이 휴대전화가 같은 네트워크 또는 같은 사설 네트워크(VPN)에 있는지 확인하세요.',
       refused: '{name}이(가) 이 휴대전화를 더 이상 알지 못합니다. 여기에서 삭제한 뒤 다시 페어링하세요.',
       bad_link: 'Marcel Deck 페어링 링크가 아닙니다.',
       pair_failed: '페어링에 실패했습니다. 코드는 한 번만, 5분 동안 유효합니다. 컴퓨터에서 새 코드를 표시하세요.',
@@ -128,9 +128,9 @@
       intro: '在电脑上打开 Marcel Deck,然后依次进入设置、设备、“配对设备”。',
       device_name: '这部手机的名称', scan: '扫描二维码', paste: '改为粘贴链接', link_label: '配对链接', pair: '配对',
       computers: '你的电脑', add: '配对另一台电脑', back: '返回',
-      connecting: '正在连接 {name}…', pairing: '正在配对…',
-      unreachable: '{name} 没有响应。请检查电脑是否开机、远程访问是否开启,以及这部手机是否在同一网络。',
-      unreachable_any: '电脑没有响应。请检查这部手机是否在同一网络。',
+      tagline: '在这部手机上查看你的会话。', connecting: '正在连接 {name}…', pairing: '正在配对…',
+      unreachable: '{name} 没有响应。请检查电脑是否开机、远程访问是否开启,以及这部手机是否在同一网络或同一专用网络(VPN)。',
+      unreachable_any: '电脑没有响应。请检查这部手机是否在同一网络或同一专用网络(VPN)。',
       refused: '{name} 已不认识这部手机。请在这里忘记它,然后重新配对。',
       bad_link: '这不是 Marcel Deck 的配对链接。',
       pair_failed: '配对失败。配对码只能使用一次,5 分钟内有效:请在电脑上显示新的配对码。',
@@ -144,9 +144,12 @@
   document.documentElement.lang = STRINGS[lang] ? lang : 'en';
 
   const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/></svg>';
+  const PC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
   let computers = [];
 
-  const busy = text => { page.toggleAttribute('data-busy', !!text); $('status').textContent = text || ''; for (const b of page.querySelectorAll('button')) b.disabled = !!text; };
+  // While the app works, the planets turn faster; the change of speed is smooth, no planet jumps.
+  const pace = rate => { for (const a of page.querySelector('.sky').getAnimations?.({ subtree: true }) || []) a.updatePlaybackRate(rate); };
+  const busy = text => { page.toggleAttribute('data-busy', !!text); pace(text ? 5 : 1); $('status').textContent = text || t('tagline'); if (!text) page.querySelector('li[data-going]')?.removeAttribute('data-going'); for (const b of page.querySelectorAll('button')) b.disabled = !!text; };
   const fail = text => { $('error').textContent = text; $('error').hidden = !text; };
   // The native side answers with a short word; anything else is an unexpected error, shown as it is.
   const say = (err, name) => {
@@ -170,10 +173,12 @@
     for (const c of computers) {
       const li = document.createElement('li');
       const open = document.createElement('button'); open.type = 'button'; open.className = 'open';
-      const b = document.createElement('b'); b.textContent = c.name;
-      const small = document.createElement('small'); small.textContent = c.urls.map(u => u.replace(/^https?:\/\//, '')).join(' · ');
-      open.append(b, small);
-      open.onclick = () => connect(c);
+      open.innerHTML = `<span class="pc">${PC}</span><span class="who"><b></b><small></small></span>`;
+      open.querySelector('b').textContent = c.name;
+      // The first address, and how many others the app will try.
+      const urls = c.urls.map(u => u.replace(/^https?:\/\//, ''));
+      open.querySelector('small').textContent = urls[0] + (urls.length > 1 ? ` · +${urls.length - 1}` : '');
+      open.onclick = () => connect(c, li);
       const forget = document.createElement('button'); forget.type = 'button'; forget.className = 'forget';
       forget.innerHTML = TRASH; forget.setAttribute('aria-label', t('forget', { name: c.name }));
       // Two taps: the first one asks, the second one forgets.
@@ -185,8 +190,8 @@
     }
   }
 
-  async function connect(c) {
-    fail(''); busy(t('connecting', { name: c.name }));
+  async function connect(c, li) {
+    fail(''); busy(t('connecting', { name: c.name })); li?.setAttribute('data-going', '');
     try { await invoke('shell_open', { id: c.id }); }   // the native side loads the deck: this page goes away
     catch (e) { busy(''); fail(say(e, c.name)); }
   }
@@ -196,7 +201,7 @@
     try {
       const c = await invoke('shell_pair', { link, deviceName: $('deviceName').value });
       computers.push(c); paint(); show('list');
-      await connect(c);
+      await connect(c, $('computers').lastElementChild);
     } catch (e) { busy(''); fail(say(e)); }
   }
 
@@ -213,13 +218,14 @@
     $('intro').textContent = t('intro');
     $('deviceNameLabel').textContent = t('device_name');
     $('deviceName').value = /iPad/.test(navigator.userAgent) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Phone';
-    $('scan').textContent = t('scan'); $('scan').onclick = scan;
+    $('scanLabel').textContent = t('scan'); $('scan').onclick = scan;
     $('showPaste').textContent = t('paste'); $('showPaste').onclick = () => { $('pasteBox').hidden = false; $('showPaste').hidden = true; $('link').focus(); };
     $('linkLabel').textContent = t('link_label');
     $('pairLink').textContent = t('pair'); $('pairLink').onclick = () => pair($('link').value);
     $('listTitle').textContent = t('computers');
     $('add').textContent = t('add'); $('add').onclick = () => { fail(''); show('pair'); };
     $('back').textContent = t('back'); $('back').onclick = () => { fail(''); show('list'); };
+    $('status').textContent = t('tagline');
     if (!invoke) return fail(t('error', { detail: 'no native side' }));
     computers = await invoke('shell_state');
     paint();
@@ -227,8 +233,8 @@
     const link = await invoke('shell_pending');
     if (link) { show('pair'); $('pasteBox').hidden = false; $('showPaste').hidden = true; $('link').value = link; $('pairLink').focus(); return; }
     show(computers.length ? 'list' : 'pair');
-    // One computer: go straight to it, unless the user just signed out of it.
-    if (computers.length === 1 && location.search !== '?out') connect(computers[0]);
+    // One computer: go straight to it, unless the user just signed out of it or asked for this page.
+    if (computers.length === 1 && !['?out', '?switch'].includes(location.search)) connect(computers[0], $('computers').firstElementChild);
   }
   start().catch(e => fail(String(e?.message || e)));
 })();

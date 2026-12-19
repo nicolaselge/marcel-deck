@@ -1257,4 +1257,5 @@ export default {
   "Cet appareil": "이 기기",
   "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "로그아웃해도 이 기기는 페어링된 상태로 남습니다. 제거하려면 컴퓨터에서 이 설정을 여세요.",
   "Se déconnecter": "로그아웃",
+  "Changer d'ordinateur": "컴퓨터 전환",
 };

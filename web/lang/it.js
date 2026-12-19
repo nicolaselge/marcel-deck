@@ -1257,4 +1257,5 @@ export default {
   "Cet appareil": "Questo dispositivo",
   "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "Questo dispositivo resta associato dopo la disconnessione. Per rimuoverlo, apri queste impostazioni sul computer.",
   "Se déconnecter": "Disconnetti",
+  "Changer d'ordinateur": "Cambia computer",
 };

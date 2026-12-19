@@ -1393,6 +1393,12 @@ html[data-motion=calm] :is(.update-box header :is(h2, .up-text, .up-vers), .up-g
 .rail-procs > .ph { flex: none; font-size: 15px; }
 .rail-procs > .ph-caret-right { font-size: 12px; color: var(--faint); }
 .rail-procs.quiet { color: var(--muted); }
+/* In the mobile app: back to the list of computers. */
+.rail-switch { display: flex; flex: none; align-items: center; gap: 8px; min-width: 0; min-height: 44px; margin: 0 10px 8px; padding: 6px 12px; border-radius: 12px; text-align: left; font-size: 12.5px; font-weight: 600; color: var(--muted); background: color-mix(in oklab, var(--deck2) 60%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+.rail-switch:hover { box-shadow: inset 0 0 0 1px var(--line2); background: var(--hover); }
+.rail-switch > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rail-switch > .ph { flex: none; font-size: 15px; }
+.rail-switch > .ph-caret-right { font-size: 12px; color: var(--faint); }
 .rail-procs.moved { color: var(--wait); }
 .app.procs-fold #procChip { display: none; }
 .app.procs-fold .rail-procs:not([hidden]) { display: flex; }

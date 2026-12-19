@@ -1257,4 +1257,5 @@ export default {
   "Cet appareil": "Dit apparaat",
   "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "Dit apparaat blijft gekoppeld nadat je je afmeldt. Open deze instellingen op de computer om het te verwijderen.",
   "Se déconnecter": "Afmelden",
+  "Changer d'ordinateur": "Van computer wisselen",
 };

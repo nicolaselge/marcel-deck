@@ -1257,4 +1257,5 @@ export default {
   "Cet appareil": "此设备",
   "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "退出登录后,此设备仍保持配对。要移除它,请在电脑上打开这些设置。",
   "Se déconnecter": "退出登录",
+  "Changer d'ordinateur": "切换电脑",
 };
