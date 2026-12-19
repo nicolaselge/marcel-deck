@@ -119,7 +119,10 @@ export function createAuth({ file, now = () => Date.now(), onRevoke = () => {} }
 
     /** First half of a sign-in. An unknown device gets a challenge too: the answer never says which ids exist. */
     challenge(deviceId) {
-      room(challenges, 'sign-ins');
+      // Anyone on the network may ask: a full list drops its oldest entry rather than refuse, or a stranger could
+      // keep every device out by asking all the time.
+      sweep();
+      while (challenges.size >= MAX_PENDING) challenges.delete(challenges.keys().next().value);
       const nonce = rand();
       challenges.set(nonce, { deviceId: String(deviceId || ''), exp: now() + CHALLENGE_TTL });
       return { nonce, expiresAt: now() + CHALLENGE_TTL };

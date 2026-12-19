@@ -873,6 +873,8 @@ function whoAsks(req) {
   const token = tokenOf(req), device = auth.check(token);
   return device ? { device, token } : null;
 }
+// A socket of a device ends with its session, even when the device only listens (a message is checked when it comes).
+setInterval(() => { for (const ws of clients) if (ws.token && !auth.check(ws.token)) ws.close(1008, 'Session ended'); }, 60e3).unref();
 const authFail = (res, e) => res.status(e.status || 400).json({ error: e.message });
 const authRoute = fn => (req, res) => { try { res.json(fn(req, res) ?? { ok: true }); } catch (e) { authFail(res, e); } };
 // The doors a device without a session may knock at: few, small, and slowed down for each address.
@@ -907,6 +909,14 @@ app.use((req, res, next) => {
   res.status(403).type('text/plain').send('Forbidden: unknown Host header. See ALLOWED_HOSTS in CONTRIBUTING.md.\n');
 });
 app.get('/api/health', (req, res) => res.json({ ok: true, runtime: RUNTIME, version: VERSION, pid: process.pid }));
+// Another site open in a browser can send a request here (a form, no script needed). The browser says where it comes
+// from: a request that changes something is refused when that is not this server. Programs send no Origin and pass.
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (!origin || req.method === 'GET' || req.method === 'HEAD') return next();
+  let host = null; try { host = new URL(origin).host; } catch { /* "null" or broken: refused */ }
+  host === req.headers.host ? next() : res.status(403).json({ error: 'Forbidden: this request comes from another site.' });
+});
 app.use(express.json({ limit: '2mb' }));
 // A device that only follows: every request that is not on its list stops here (see followMay in auth.mjs).
 // `key` is the sentence the interface translates; `code` is for programs.
@@ -992,7 +1002,11 @@ app.delete('/api/auth/pairings', localOnly, authRoute(() => auth.cancelPairings(
 app.patch('/api/auth/devices/:id', localOnly, authRoute(req => {
   const { name, access } = req.body || {};
   let device;
-  if (access !== undefined) device = auth.setAccess(req.params.id, access);
+  if (access !== undefined) {
+    device = auth.setAccess(req.params.id, access);
+    // Fewer rights: what the device had opened (a terminal) must not go on. Its page connects again, with the new rights.
+    if (device.access === 'follow') for (const ws of clients) if (ws.deviceId === device.id) ws.close(1012, 'Access changed');
+  }
   if (name !== undefined || !device) device = auth.rename(req.params.id, name);
   return { device };
 }));
@@ -1984,7 +1998,7 @@ wss.on('connection', (ws, req) => {
   if (origin && originHost !== req.headers.host) { ws.close(1008, 'Bad origin'); return; }
   // A paired device: the socket ends with its session (a day at most, or when the device is removed).
   ws.deviceId = req.who?.device?.id || null;
-  const token = req.who?.token || null;
+  const token = ws.token = req.who?.token || null;
   clients.add(ws); limitsClock();
   ws.send(JSON.stringify({ type: 'sessions', sessions: allSessions() }));
   ws.send(JSON.stringify(procSnapshot()));
@@ -1992,6 +2006,7 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => { clients.delete(ws); limitsClock(); termDetach(ws); });
   ws.on('message', async raw => {
     let msg; try { msg = JSON.parse(raw); } catch { return; }
+    if (!msg || typeof msg !== 'object') return;   // `null` or a number is valid JSON: nothing below may read a field of it
     const device = token ? auth.check(token) : null;
     if (token && !device) { ws.close(1008, 'Session ended'); return; }
     if (device?.access === 'follow' && !followMaySay(msg.type)) { ws.send(JSON.stringify({ type: 'toast', level: 'error', text: FOLLOW_ONLY.error, key: FOLLOW_ONLY.key, code: FOLLOW_ONLY.code })); return; }

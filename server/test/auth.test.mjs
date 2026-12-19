@@ -65,6 +65,15 @@ test('a device pairs once, signs in, and is refused after it is removed', () => 
   assert.throws(() => auth.signIn({ deviceId: d.id, nonce: late.nonce, signature: phone.sign(d.id, late.nonce) }), /refused/);
 });
 
+test('a flood of sign-in requests does not keep a paired device out', () => {
+  const auth = createAuth({ file: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-auth-')), 'devices.json') });
+  const phone = device();
+  const d = auth.pair({ code: auth.startPairing().code, name: 'Phone', publicKey: phone.publicKey });
+  for (let i = 0; i < 500; i++) auth.challenge('stranger');
+  const c = auth.challenge(d.id);
+  assert.ok(auth.signIn({ deviceId: d.id, nonce: c.nonce, signature: phone.sign(d.id, c.nonce) }).token);
+});
+
 test('wrong keys, wrong signatures and old codes are refused', () => {
   let t = 1e12;
   const auth = createAuth({ file: path.join(tmp(), 'devices.json'), now: () => t });
@@ -262,11 +271,23 @@ test('the server: this machine passes, another machine needs a paired device', a
     const said = new Promise(r => follower.ws.on('message', raw => { const m = JSON.parse(raw); if (m.type === 'toast') r(m); }));
     follower.ws.send(JSON.stringify({ type: 'term.open', id: 'x' }));
     assert.equal((await said).code, 'follow', 'no terminal for a device that follows');
+    // A message that is valid JSON but not an object does not stop the server.
+    for (const odd of ['null', '7', '"x"', '[]']) follower.ws.send(odd);
+    await new Promise(r => setTimeout(r, 150));
+    assert.equal((await call(`${url}/api/health`)).status, 200, 'the server is still there');
     follower.ws.close();
+    // A page of another site cannot act through the browser of the user: the browser names its origin.
+    assert.equal((await call(`${url}/api/ui`, { method: 'PUT', headers: { origin: 'https://evil.example' }, body: { stolen: 1 } })).status, 403);
+    assert.equal((await call(`${url}/api/ui`, { method: 'PUT', headers: { origin: 'null' }, body: { stolen: 1 } })).status, 403);
+    assert.equal((await call(`${url}/api/ui`, { method: 'PUT', headers: { origin: url }, body: { railHidden: true } })).status, 200, 'its own pages pass');
     // Full access is given on the computer, and taken back there.
     assert.equal((await call(`${url}/api/auth/devices/${id}`, { method: 'PATCH', body: { access: 'full' } })).json.device.access, 'full');
     assert.equal((await call(`${url}/api/fs/dirs`, { headers: bearer })).status, 200);
+    // Taking rights back closes what the device had open.
+    const stillOpen = await socket(port, bearer);
+    const lowered = new Promise(r => stillOpen.ws.on('close', code => r(code)));
     assert.equal((await call(`${url}/api/auth/devices/${id}`, { method: 'PATCH', body: { access: 'follow' } })).json.device.name, 'Test phone', 'the name stays');
+    assert.equal(await lowered, 1012, 'its connection ends when its rights go down');
     assert.equal((await call(`${url}/api/fs/dirs`, { headers: bearer })).status, 403);
 
     // The web view: a ticket becomes a cookie, once.
