@@ -113,7 +113,7 @@ export function mountGraph(ctx) {
   const ib = (a, icon, label, more = '') => `<button type="button" class="ibtn sm" data-a="${a}" aria-label="${esc(label)}" data-tip="${esc(label)}" ${more}>${ico(icon)}</button>`;
   const el = x.h(`<div class="gg">
     <div class="gg-bar"><div class="gg-acts" role="toolbar" aria-label="${t('Actions git')}">${bar.map(b => b ? `<button type="button" class="gg-act" data-act="${b[0]}" aria-label="${esc(b[2])}" data-tip="${esc(b[3])}">${ico(b[1])}<span>${esc(b[2])}</span><i class="cnt" hidden></i></button>` : '<span class="sepv"></span>').join('')}</div>
-      <div class="gg-end"><button type="button" class="gg-who" data-a="who" hidden></button>${ib('left', 'sidebar-simple', t('Afficher ou masquer la liste des branches'), 'aria-pressed="true"')}${ib('right', 'sidebar-simple', t('Afficher ou masquer les détails'), 'aria-pressed="true"')}</div></div>
+      <div class="gg-end"><button type="button" class="gg-who" data-a="who" hidden></button>${ib('left', 'sidebar-simple', t('Afficher ou masquer la liste des branches'), 'aria-pressed="true" data-pan')}${ib('right', 'sidebar-simple', t('Afficher ou masquer les détails'), 'aria-pressed="true" data-pan')}</div></div>
     <div class="gg-op" hidden></div>
     <div class="gg-body">
       <nav class="gg-refs" aria-label="${t('Branches et étiquettes')}">
@@ -946,16 +946,19 @@ export function mountGraph(ctx) {
   function paintPanels() {
     for (const [k, [, , v, off]] of Object.entries(PANELS)) {
       el.classList.toggle(`no-${k}`, !!ui[off]);
-      $(`.gg-end [data-a=${k}]`, el).setAttribute('aria-pressed', String(!ui[off]));
+      $(`[data-pan][data-a=${k}]`, el).setAttribute('aria-pressed', String(!ui[off]));
       if (ui[k]) el.style.setProperty(v, ui[k] + 'px');
     }
   }
-  for (const [k, [, , , off]] of Object.entries(PANELS)) $(`.gg-end [data-a=${k}]`, el).onclick = () => { ui[off] = !ui[off]; save(); paintPanels(); };
+  for (const [k, [, , , off]] of Object.entries(PANELS)) $(`[data-pan][data-a=${k}]`, el).onclick = () => { ui[off] = !ui[off]; save(); paintPanels(); };
   paintPanels();
 
   // ---------- Life ----------
 
-  const size = new ResizeObserver(() => { if (!dead && g) { layoutCols(); draw(true); } }); size.observe(list);
+  // On a phone the details toggle would hold a row of its own: it joins the search row instead.
+  const panBtn = $('[data-pan][data-a=right]', el), panHome = $('.gg-end', el), panRow = $('.gg-top', el);
+  const placePan = () => { const inRow = el.offsetWidth <= 520; if (inRow === (panBtn.parentNode === panRow)) return; (inRow ? panRow : panHome).append(panBtn); el.classList.toggle('pan-in', inRow); };
+  const size = new ResizeObserver(() => { if (dead) return; placePan(); if (g) { layoutCols(); draw(true); } }); size.observe(list);
   const timer = setInterval(() => { if (!document.hidden && !busy) refresh(); }, LIVE);
   inner.innerHTML = `<p class="gv-note">${ico('circle-notch')} ${t('Lecture du dépôt…')}</p>`;
   layoutCols(); search(false);

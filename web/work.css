@@ -18,6 +18,11 @@
   .composer-meta { flex-wrap: wrap; row-gap: 8px; gap: 8px; }
   .composer-meta > .dd.compact, .composer-meta .agent-pill, .composer-meta .usage, .composer-meta .subs-pill, .pane-acts .git-chip { height: 44px; min-width: 44px; justify-content: center; }
   .pane-acts { gap: 8px; }
+  /* Phone: the whole bar on one row. The cost stays in the popover when the context ring is there. */
+  @container pane (max-width: 480px) {
+    .composer-meta .agent-pill .ph-cpu, .composer-meta .usage .cost .eq, .composer-meta .usage:has(.ctx) .cost { display: none; }
+    .composer-meta .agent-pill { flex: 1 1 56px; max-width: max-content; }
+  }
 }
 
 /* ---------- Panes: move them, show the messages only ---------- */
