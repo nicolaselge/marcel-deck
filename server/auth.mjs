@@ -1,0 +1,181 @@
+// Who may talk to the server from another machine.
+//
+// A request from this machine itself (loopback, with no proxy header) passes as before: it is the desktop app or a browser
+// on the same computer. Every other request must come from a paired device:
+//   1. Pairing. The computer shows a one-time code (a QR code). The device sends it with a P-256 public key; its private
+//      key stays in the device (Secure Enclave, Android Keystore, or a non-extractable WebCrypto key).
+//   2. Sign-in. The device asks for a challenge, signs it, and gets a session token that lives for a day.
+// No password and no secret of a device is stored here: only public keys, and the hash of live session tokens in memory.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const PAIR_TTL = 5 * 60e3, CHALLENGE_TTL = 60e3, SESSION_TTL = 24 * 3600e3, TICKET_TTL = 30e3;
+const MAX_DEVICES = 20, MAX_PENDING = 200;
+const CONTEXT = 'marcel-deck-auth-v1';
+export const COOKIE = 'deck_session';
+
+const b64u = buf => Buffer.from(buf).toString('base64url');
+const rand = (n = 32) => b64u(crypto.randomBytes(n));
+const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+
+class AuthError extends Error {
+  constructor(message, status = 401) { super(message); this.status = status; }
+}
+
+/** The text a device signs to sign in. */
+export const challengeText = (deviceId, nonce) => `${CONTEXT}\n${deviceId}\n${nonce}`;
+
+/** Reads a P-256 public key sent as SPKI (DER, base64url). Throws on anything else. */
+function readKey(spki) {
+  let key;
+  try { key = crypto.createPublicKey({ key: Buffer.from(String(spki), 'base64url'), format: 'der', type: 'spki' }); }
+  catch { throw new AuthError('Unreadable public key', 400); }
+  if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') throw new AuthError('The key must be a P-256 key', 400);
+  return key;
+}
+
+const cleanName = name => String(name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 60) || 'Device';
+
+export function createAuth({ file, now = () => Date.now(), onRevoke = () => {} }) {
+  let devices = [];
+  try { devices = JSON.parse(fs.readFileSync(file, 'utf8')).devices || []; } catch { /* first start, or a broken file: no device */ }
+  const pairings = new Map();     // sha(code) -> { exp }
+  const challenges = new Map();   // nonce -> { deviceId, exp }
+  const sessions = new Map();     // sha(token) -> { deviceId, exp }
+  const tickets = new Map();      // sha(ticket) -> { token, exp }
+
+  const save = () => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify({ devices }, null, 1), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  };
+  const sweep = () => {
+    const t = now();
+    for (const m of [pairings, challenges, sessions, tickets]) for (const [k, v] of m) if (v.exp <= t) m.delete(k);
+  };
+  const room = (m, what) => { sweep(); if (m.size >= MAX_PENDING) throw new AuthError(`Too many ${what} at once. Try again in a minute.`, 429); };
+  const view = d => ({ id: d.id, name: d.name, createdAt: d.createdAt, lastSeen: d.lastSeen || null, online: [...sessions.values()].some(s => s.deviceId === d.id && s.exp > now()) });
+  const find = id => devices.find(d => d.id === id);
+
+  return {
+    /** A one-time code for a new device. Only the computer itself may ask for one. */
+    startPairing() {
+      room(pairings, 'pairing codes');
+      const code = rand();
+      pairings.set(sha(code), { exp: now() + PAIR_TTL });
+      return { code, expiresAt: now() + PAIR_TTL };
+    },
+    cancelPairings() { pairings.clear(); },
+
+    /** A device answers a pairing code with its name and its public key. */
+    pair({ code, name, publicKey }) {
+      sweep();
+      const k = sha(String(code || ''));
+      if (!pairings.has(k)) throw new AuthError('This pairing code is unknown or too old. Show a new one on the computer.');
+      pairings.delete(k);   // one use, whatever comes next
+      readKey(publicKey);
+      if (devices.some(d => d.publicKey === publicKey)) throw new AuthError('This device is already paired.', 409);
+      if (devices.length >= MAX_DEVICES) throw new AuthError('Too many paired devices. Remove one on the computer first.', 409);
+      const d = { id: rand(9), name: cleanName(name), publicKey: String(publicKey), createdAt: now(), lastSeen: null };
+      devices.push(d); save();
+      return view(d);
+    },
+
+    /** First half of a sign-in. An unknown device gets a challenge too: the answer never says which ids exist. */
+    challenge(deviceId) {
+      room(challenges, 'sign-ins');
+      const nonce = rand();
+      challenges.set(nonce, { deviceId: String(deviceId || ''), exp: now() + CHALLENGE_TTL });
+      return { nonce, expiresAt: now() + CHALLENGE_TTL };
+    },
+
+    /** Second half: the signature of challengeText(deviceId, nonce), DER or raw (r||s), base64url. */
+    signIn({ deviceId, nonce, signature }) {
+      sweep();
+      const c = challenges.get(String(nonce || ''));
+      challenges.delete(String(nonce || ''));
+      const d = find(String(deviceId || ''));
+      const bad = new AuthError('Sign-in refused.');
+      if (!c || c.deviceId !== String(deviceId || '') || !d) throw bad;
+      let ok = false;
+      try {
+        const sig = Buffer.from(String(signature || ''), 'base64url');
+        ok = crypto.verify('sha256', Buffer.from(challengeText(d.id, nonce)), { key: readKey(d.publicKey), dsaEncoding: sig.length === 64 ? 'ieee-p1363' : 'der' }, sig);
+      } catch { ok = false; }
+      if (!ok) throw bad;
+      const token = rand();
+      sessions.set(sha(token), { deviceId: d.id, exp: now() + SESSION_TTL });
+      d.lastSeen = now(); save();
+      return { token, expiresAt: now() + SESSION_TTL, device: view(d) };
+    },
+
+    /** The device behind a session token, or null. */
+    check(token) {
+      if (!token) return null;
+      const s = sessions.get(sha(String(token)));
+      if (!s || s.exp <= now()) return null;
+      const d = find(s.deviceId);
+      return d ? { id: d.id, name: d.name } : null;
+    },
+    signOut(token) { if (token) sessions.delete(sha(String(token))); },
+
+    /** A code that works once, for 30 s: it lets a web view of the device open the interface with its session (see /api/auth/enter). */
+    ticket(token) {
+      if (!this.check(token)) throw new AuthError('Sign in first.');
+      room(tickets, 'tickets');
+      const t = rand();
+      tickets.set(sha(t), { token: String(token), exp: now() + TICKET_TTL });
+      return { ticket: t, expiresAt: now() + TICKET_TTL };
+    },
+    redeem(ticket) {
+      sweep();
+      const k = sha(String(ticket || '')), t = tickets.get(k);
+      tickets.delete(k);
+      if (!t || !this.check(t.token)) throw new AuthError('This link is too old. Open the app again.');
+      const s = sessions.get(sha(t.token));
+      return { token: t.token, maxAge: Math.max(0, Math.floor((s.exp - now()) / 1000)) };
+    },
+
+    list: () => devices.map(view),
+    rename(id, name) {
+      const d = find(id); if (!d) throw new AuthError('Unknown device', 404);
+      d.name = cleanName(name); save();
+      return view(d);
+    },
+    /** Removes a device: its sessions end now, and its open connections are closed by the caller (onRevoke). */
+    revoke(id) {
+      if (!find(id)) throw new AuthError('Unknown device', 404);
+      devices = devices.filter(d => d.id !== id); save();
+      for (const [k, s] of sessions) if (s.deviceId === id) sessions.delete(k);
+      for (const [k, c] of challenges) if (c.deviceId === id) challenges.delete(k);
+      onRevoke(id);
+    },
+  };
+}
+
+// ---------- Reading a request ----------
+
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+const PROXY_HEADERS = ['x-forwarded-for', 'forwarded', 'x-real-ip', 'x-forwarded-host'];
+/**
+ * True when the request was made on this machine and no proxy relayed it. A local reverse proxy (a tunnel, `tailscale serve`)
+ * connects from 127.0.0.1 too, but it adds one of these headers: what it relays is a remote request.
+ */
+export const isLocal = req => LOOPBACK.has(req.socket?.remoteAddress || '') && !PROXY_HEADERS.some(h => req.headers[h] !== undefined);
+
+/** The session token of a request: `Authorization: Bearer`, or the cookie the interface got from /api/auth/enter. */
+export function tokenOf(req) {
+  const h = req.headers.authorization;
+  if (typeof h === 'string' && /^Bearer\s+\S+$/i.test(h)) return h.replace(/^Bearer\s+/i, '').trim();
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === COOKIE) return part.slice(i + 1).trim();
+  }
+  return null;
+}
+
+export const isHttps = req => !!req.socket?.encrypted || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+export const sessionCookie = (req, token, maxAge) =>
+  `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${isHttps(req) ? '; Secure' : ''}`;

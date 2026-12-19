@@ -74,7 +74,7 @@ async function download(url, dest) {
 
 // web/dev is the interface audit, for development only: the app does not load it.
 const WEB_SKIP = new Set(['dev']);
-const SERVER_SKIP = new Set(['node_modules']);
+const SERVER_SKIP = new Set(['node_modules', 'test']);
 function listFiles(dir, skip, base = dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (e.name === '.DS_Store' || (dir === base && skip.has(e.name))) continue;

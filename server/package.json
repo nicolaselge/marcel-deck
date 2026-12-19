@@ -5,7 +5,8 @@
   "description": "Interface multi-sessions pour Claude Code",
   "main": "server.mjs",
   "scripts": {
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs"
   },
   "type": "module",
   "dependencies": {

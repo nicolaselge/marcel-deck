@@ -21,6 +21,7 @@ import { gitHost, hostBrief, gitForge, setIdentity, openPullRequest } from './fo
 import { GIT_ACTIONS, WORKTREE_DEFAULT, gitGraph, gitStatus, gitIndexPatch, gitAction, commitSource, worktreePlan, worktreeAdd, worktreeRemove } from './gitops.mjs';
 import { termMessage, termDetach, killTerminalsWhere, killAllTerminals, terminalAvailable, sessionTerminals, terminalText, terminalRun, setProcsListener, terminalJobs, hasJobs, terminalCwd, stopJob } from './terminal.mjs';
 import { commandRisks } from './guard.mjs';
+import { createAuth, isLocal, tokenOf, sessionCookie, COOKIE } from './auth.mjs';
 import { fsTree, fsFind, fsRead, fsWrite, watchSession, unwatchSession, closeWatch, cleanEditor } from './files.mjs';
 import { initUsage, ledgerSeed, repairStats, repairLedger, flushLedger, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, DECK_AGENTS, COST_POLICY, family, TZ } from './usage.mjs';
 
@@ -858,9 +859,68 @@ const app = express();
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]',
   ...String(process.env.ALLOWED_HOSTS || '').split(/[\s,]+/).filter(Boolean).map(h => h.toLowerCase().replace(/:\d+$/, ''))]);
 const hostAllowed = host => typeof host === 'string' && LOCAL_HOSTS.has(host.trim().toLowerCase().replace(/:\d+$/, ''));
-app.use((req, res, next) => hostAllowed(req.headers.host) ? next() : res.status(403).type('text/plain').send('Forbidden: unknown Host header. See ALLOWED_HOSTS in CONTRIBUTING.md.\n'));
+
+// ---------- Who is asking ----------
+// A request made on this machine passes as before. A request from another machine must come from a paired device
+// (auth.mjs). REMOTE_AUTH=off gives back the old rule (the Host name only), for a server behind a proxy that signs in itself.
+const REMOTE_AUTH = !/^(off|0|false|no)$/i.test(process.env.REMOTE_AUTH || '');
+const auth = createAuth({ file: path.join(DATA_DIR, 'devices.json'), onRevoke: id => { for (const ws of clients) if (ws.deviceId === id) ws.close(1008, 'Device removed'); } });
+/** { local: true }, { device, token } or null (refused). */
+function whoAsks(req) {
+  if (!REMOTE_AUTH || isLocal(req)) return hostAllowed(req.headers.host) ? { local: true } : null;
+  const token = tokenOf(req), device = auth.check(token);
+  return device ? { device, token } : null;
+}
+const authFail = (res, e) => res.status(e.status || 400).json({ error: e.message });
+const authRoute = fn => (req, res) => { try { res.json(fn(req, res) ?? { ok: true }); } catch (e) { authFail(res, e); } };
+// The doors a device without a session may knock at: few, small, and slowed down for each address.
+const knocks = new Map();
+const slow = (req, res, next) => {
+  const t = Date.now(), ip = req.socket.remoteAddress || '', k = knocks.get(ip);
+  if (!k || t - k.at > 60e3) knocks.set(ip, { at: t, n: 1 }); else if (++k.n > 30) return res.status(429).json({ error: 'Too many tries. Wait a minute.' });
+  if (knocks.size > 5000) knocks.clear();
+  next();
+};
+const small = express.json({ limit: '8kb' });
+app.get('/api/auth/hello', slow, (req, res) => res.json({ app: 'marcel-deck', version: VERSION, auth: REMOTE_AUTH }));
+app.post('/api/auth/pair', slow, small, authRoute(req => ({ device: auth.pair(req.body || {}) })));
+app.post('/api/auth/challenge', slow, small, authRoute(req => auth.challenge(req.body?.deviceId)));
+app.post('/api/auth/session', slow, small, authRoute(req => auth.signIn(req.body || {})));
+// The web view of a device opens the interface with a one-time ticket: it gets the session as a cookie that scripts cannot read.
+app.get('/api/auth/enter', slow, (req, res) => {
+  try {
+    const { token, maxAge } = auth.redeem(req.query.ticket);
+    res.setHeader('Set-Cookie', sessionCookie(req, token, maxAge));
+    res.setHeader('Cache-Control', 'no-store'); res.setHeader('Referrer-Policy', 'no-referrer');
+    res.redirect(303, '/');
+  } catch (e) { res.status(e.status || 401).type('text/plain').send(`${e.message}\n`); }
+});
+
+app.use((req, res, next) => {
+  const who = whoAsks(req);
+  if (who) { req.who = who; return next(); }
+  if (REMOTE_AUTH && !isLocal(req)) return req.path.startsWith('/api/') ? res.status(401).json({ error: 'Sign in with a paired device.', key: 'auth' }) : res.status(401).type('text/plain').send('Marcel Deck: sign in with a paired device.\n');
+  res.status(403).type('text/plain').send('Forbidden: unknown Host header. See ALLOWED_HOSTS in CONTRIBUTING.md.\n');
+});
 app.get('/api/health', (req, res) => res.json({ ok: true, runtime: RUNTIME, version: VERSION, pid: process.pid }));
 app.use(express.json({ limit: '2mb' }));
+// A signed-in device: its own session.
+app.get('/api/auth/me', authRoute(req => ({ local: !!req.who.local, device: req.who.device || null })));
+app.post('/api/auth/ticket', authRoute(req => auth.ticket(req.who.token)));
+app.post('/api/auth/signout', authRoute((req, res) => { auth.signOut(req.who.token); if (req.who.device) res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`); }));
+// Pairing and the list of devices: on the computer only. A device cannot add or remove a device.
+const localOnly = (req, res, next) => req.who.local ? next() : res.status(403).json({ error: 'Do this on the computer.' });
+/** The addresses a device of the same network can reach this server at. Empty while the server listens on this machine only. */
+function lanAddresses() {
+  if (['127.0.0.1', 'localhost', '::1'].includes(HOST)) return [];
+  const port = server.address()?.port;
+  return Object.values(os.networkInterfaces()).flat().filter(i => i && !i.internal && i.family === 'IPv4' && (HOST === '0.0.0.0' || HOST === '::' || HOST === i.address)).map(i => `http://${i.address}:${port}`);
+}
+app.get('/api/auth/devices', localOnly, authRoute(() => ({ devices: auth.list(), remote: REMOTE_AUTH, addresses: lanAddresses() })));
+app.post('/api/auth/pairings', localOnly, authRoute(() => ({ ...auth.startPairing(), addresses: lanAddresses() })));
+app.delete('/api/auth/pairings', localOnly, authRoute(() => auth.cancelPairings()));
+app.patch('/api/auth/devices/:id', localOnly, authRoute(req => ({ device: auth.rename(req.params.id, req.body?.name) })));
+app.delete('/api/auth/devices/:id', localOnly, authRoute(req => auth.revoke(req.params.id)));
 app.use(express.static(PUBLIC_DIR));
 // Icons and fonts are served locally: no CDN, works offline.
 const NM = path.join(__dirname, 'node_modules');
@@ -1833,7 +1893,7 @@ function termTarget(id) {
 const server = createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws',
   // Same Host rule as HTTP, before the upgrade.
-  verifyClient: (info, done) => hostAllowed(info.req.headers.host) ? done(true) : done(false, 403, 'Forbidden') });
+  verifyClient: (info, done) => { const who = whoAsks(info.req); info.req.who = who; who ? done(true) : done(false, REMOTE_AUTH && !isLocal(info.req) ? 401 : 403, 'Forbidden'); } });
 
 wss.on('connection', (ws, req) => {
   // Refuse pages from other sites: this server runs shell commands.
@@ -1842,6 +1902,9 @@ wss.on('connection', (ws, req) => {
   let originHost = null;
   try { originHost = origin ? new URL(origin).host : null; } catch { /* not a URL */ }
   if (origin && originHost !== req.headers.host) { ws.close(1008, 'Bad origin'); return; }
+  // A paired device: the socket ends with its session (a day at most, or when the device is removed).
+  ws.deviceId = req.who?.device?.id || null;
+  const token = req.who?.token || null;
   clients.add(ws); limitsClock();
   ws.send(JSON.stringify({ type: 'sessions', sessions: allSessions() }));
   ws.send(JSON.stringify(procSnapshot()));
@@ -1849,6 +1912,7 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => { clients.delete(ws); limitsClock(); termDetach(ws); });
   ws.on('message', async raw => {
     let msg; try { msg = JSON.parse(raw); } catch { return; }
+    if (token && !auth.check(token)) { ws.close(1008, 'Session ended'); return; }
     try {
       if (msg.type === 'send') {
         const s = getSession(msg.sessionId);

@@ -1,0 +1,226 @@
+// Tests of the access rule: `node --test` in server/.
+// The first part tests auth.mjs alone. The second part starts the real server on a throwaway data folder and talks to it
+// as the computer itself, then as another machine (a proxy header makes a request "remote").
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import WebSocket from 'ws';
+import { createAuth, challengeText, isLocal, tokenOf } from '../auth.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'deck-auth-'));
+
+/** A device: a P-256 key pair, as a phone keeps one. */
+function device() {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  return {
+    publicKey: publicKey.export({ type: 'spki', format: 'der' }).toString('base64url'),
+    sign: (id, nonce, dsaEncoding = 'der') => crypto.sign('sha256', Buffer.from(challengeText(id, nonce)), { key: privateKey, dsaEncoding }).toString('base64url'),
+  };
+}
+
+// ---------- auth.mjs ----------
+
+test('a device pairs once, signs in, and is refused after it is removed', () => {
+  let t = 1e12; const gone = [];
+  const file = path.join(tmp(), 'devices.json');
+  const auth = createAuth({ file, now: () => t, onRevoke: id => gone.push(id) });
+  const phone = device();
+
+  const { code } = auth.startPairing();
+  const d = auth.pair({ code, name: '  My\nphone ', publicKey: phone.publicKey });
+  assert.equal(d.name, 'My phone');
+  assert.throws(() => auth.pair({ code, name: 'again', publicKey: device().publicKey }), /unknown or too old/);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.ok(!fs.readFileSync(file, 'utf8').includes(code));
+
+  for (const enc of ['der', 'ieee-p1363']) {
+    const { nonce } = auth.challenge(d.id);
+    const { token } = auth.signIn({ deviceId: d.id, nonce, signature: phone.sign(d.id, nonce, enc) });
+    assert.equal(auth.check(token).id, d.id);
+    // A challenge works once.
+    assert.throws(() => auth.signIn({ deviceId: d.id, nonce, signature: phone.sign(d.id, nonce, enc) }), /refused/);
+  }
+
+  // The list is read again from the file by a new start: sessions are not kept, devices are.
+  const again = createAuth({ file, now: () => t });
+  assert.equal(again.list().length, 1);
+  const c = again.challenge(d.id);
+  const s = again.signIn({ deviceId: d.id, nonce: c.nonce, signature: phone.sign(d.id, c.nonce) });
+  t += 25 * 3600e3;
+  assert.equal(again.check(s.token), null, 'a session ends after a day');
+
+  const live = auth.challenge(d.id);
+  const { token } = auth.signIn({ deviceId: d.id, nonce: live.nonce, signature: phone.sign(d.id, live.nonce) });
+  auth.revoke(d.id);
+  assert.deepEqual(gone, [d.id]);
+  assert.equal(auth.check(token), null);
+  const late = auth.challenge(d.id);
+  assert.throws(() => auth.signIn({ deviceId: d.id, nonce: late.nonce, signature: phone.sign(d.id, late.nonce) }), /refused/);
+});
+
+test('wrong keys, wrong signatures and old codes are refused', () => {
+  let t = 1e12;
+  const auth = createAuth({ file: path.join(tmp(), 'devices.json'), now: () => t });
+  const phone = device(), thief = device();
+
+  assert.throws(() => auth.pair({ code: 'guess', name: 'x', publicKey: phone.publicKey }), /unknown or too old/);
+  const old = auth.startPairing(); t += 6 * 60e3;
+  assert.throws(() => auth.pair({ code: old.code, name: 'x', publicKey: phone.publicKey }), /unknown or too old/);
+
+  const rsa = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64url');
+  assert.throws(() => auth.pair({ code: auth.startPairing().code, name: 'x', publicKey: rsa }), /P-256/);
+  assert.throws(() => auth.pair({ code: auth.startPairing().code, name: 'x', publicKey: 'not a key' }), /Unreadable/);
+
+  const d = auth.pair({ code: auth.startPairing().code, name: 'phone', publicKey: phone.publicKey });
+  assert.throws(() => auth.pair({ code: auth.startPairing().code, name: 'twice', publicKey: phone.publicKey }), /already paired/);
+
+  const a = auth.challenge(d.id);
+  assert.throws(() => auth.signIn({ deviceId: d.id, nonce: a.nonce, signature: thief.sign(d.id, a.nonce) }), /refused/);
+  const b = auth.challenge('someone-else');
+  assert.throws(() => auth.signIn({ deviceId: d.id, nonce: b.nonce, signature: phone.sign(d.id, b.nonce) }), /refused/, 'a challenge belongs to one device');
+  const c = auth.challenge(d.id); t += 61e3;
+  assert.throws(() => auth.signIn({ deviceId: d.id, nonce: c.nonce, signature: phone.sign(d.id, c.nonce) }), /refused/, 'a challenge lives a minute');
+  assert.equal(auth.check('nothing'), null);
+  assert.equal(auth.check(null), null);
+});
+
+test('a ticket opens the interface once', () => {
+  let t = 1e12;
+  const auth = createAuth({ file: path.join(tmp(), 'devices.json'), now: () => t });
+  const phone = device();
+  const d = auth.pair({ code: auth.startPairing().code, name: 'phone', publicKey: phone.publicKey });
+  const { nonce } = auth.challenge(d.id);
+  const { token } = auth.signIn({ deviceId: d.id, nonce, signature: phone.sign(d.id, nonce) });
+  assert.throws(() => auth.ticket('nothing'), /Sign in first/);
+  const { ticket } = auth.ticket(token);
+  assert.equal(auth.redeem(ticket).token, token);
+  assert.throws(() => auth.redeem(ticket), /too old/);
+  const late = auth.ticket(token); t += 31e3;
+  assert.throws(() => auth.redeem(late.ticket), /too old/);
+});
+
+test('a request is local only from this machine and without a proxy header', () => {
+  const req = (remoteAddress, headers = {}) => ({ socket: { remoteAddress }, headers });
+  assert.equal(isLocal(req('127.0.0.1')), true);
+  assert.equal(isLocal(req('::1')), true);
+  assert.equal(isLocal(req('::ffff:127.0.0.1')), true);
+  assert.equal(isLocal(req('192.168.1.20')), false);
+  assert.equal(isLocal(req('127.0.0.1', { 'x-forwarded-for': '203.0.113.9' })), false);
+  assert.equal(isLocal(req('127.0.0.1', { forwarded: 'for=203.0.113.9' })), false);
+  assert.equal(tokenOf(req('', { authorization: 'Bearer abc' })), 'abc');
+  assert.equal(tokenOf(req('', { cookie: 'a=1; deck_session=xyz; b=2' })), 'xyz');
+  assert.equal(tokenOf(req('', { cookie: 'not_deck_session=xyz' })), null);
+});
+
+// ---------- The real server ----------
+
+function startServer(env = {}) {
+  const dir = tmp();
+  const child = spawn(process.execPath, [path.join(HERE, '..', 'server.mjs')], {
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', DATA_DIR: path.join(dir, 'data'), WORKSPACE: dir, HOME: dir, ALLOWED_HOSTS: '', REMOTE_AUTH: '', ...env },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  return new Promise((resolve, reject) => {
+    let out = '';
+    const timer = setTimeout(() => { child.kill(); reject(new Error(`the server did not start:\n${out}`)); }, 20e3);
+    const read = chunk => {
+      out += chunk;
+      const m = out.match(/"port":(\d+)/);
+      if (m) { clearTimeout(timer); resolve({ url: `http://127.0.0.1:${m[1]}`, port: m[1], stop: () => new Promise(r => { child.once('exit', r); child.kill(); }) }); }
+    };
+    child.stdout.on('data', read); child.stderr.on('data', read);
+    child.once('exit', code => { clearTimeout(timer); reject(new Error(`the server stopped (${code}):\n${out}`)); });
+  });
+}
+const REMOTE = { 'x-forwarded-for': '203.0.113.9' };
+// node:http, not fetch: fetch does not let a test choose the Host header.
+const call = (url, { method = 'GET', headers = {}, body } = {}) => new Promise((resolve, reject) => {
+  const data = body ? JSON.stringify(body) : null;
+  const req = http.request(url, { method, headers: { ...(data ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) } : {}), ...headers } }, res => {
+    let text = ''; res.setEncoding('utf8'); res.on('data', c => { text += c; });
+    res.on('end', () => { let json = null; try { json = JSON.parse(text); } catch { /* not JSON */ } resolve({ status: res.statusCode, json, text, headers: { get: k => [].concat(res.headers[k] || []).join(', ') || null } }); });
+  });
+  req.on('error', reject); req.end(data || undefined);
+});
+const socket = (port, headers) => new Promise(resolve => {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers });
+  ws.once('message', () => resolve({ ok: true, ws }));
+  ws.once('unexpected-response', (req, res) => resolve({ ok: false, status: res.statusCode }));
+  ws.once('error', () => resolve({ ok: false, status: 0 }));
+});
+
+test('the server: this machine passes, another machine needs a paired device', async () => {
+  const srv = await startServer();
+  try {
+    const { url, port } = srv;
+    // This machine: as before.
+    assert.equal((await call(`${url}/api/health`)).status, 200);
+    assert.equal((await call(`${url}/api/sessions`)).status, 200);
+    assert.equal((await call(`${url}/`)).status, 200);
+    assert.equal((await call(`${url}/api/health`, { headers: { host: 'evil.example' } })).status, 403, 'the DNS rebinding guard stays');
+    const local = await socket(port); assert.equal(local.ok, true); local.ws.close();
+
+    // Another machine, no session: nothing but the auth doors.
+    for (const p of ['/api/health', '/api/sessions', '/api/ui', '/api/auth/devices', '/api/auth/me', '/', '/app.js', '/vendor/xterm/lib/xterm.js'])
+      assert.equal((await call(url + p, { headers: REMOTE })).status, 401, p);
+    assert.equal((await call(`${url}/api/auth/pairings`, { method: 'POST', headers: REMOTE })).status, 401, 'a remote machine cannot start a pairing');
+    assert.deepEqual(await socket(port, REMOTE), { ok: false, status: 401 });
+    assert.equal((await call(`${url}/api/auth/hello`, { headers: REMOTE })).json.app, 'marcel-deck');
+    assert.equal((await call(`${url}/api/sessions`, { headers: { ...REMOTE, authorization: 'Bearer guess' } })).status, 401);
+
+    // Pair, on the computer then on the device.
+    const phone = device();
+    const { code } = (await call(`${url}/api/auth/pairings`, { method: 'POST' })).json;
+    const paired = await call(`${url}/api/auth/pair`, { method: 'POST', headers: REMOTE, body: { code, name: 'Test phone', publicKey: phone.publicKey } });
+    assert.equal(paired.status, 200);
+    const id = paired.json.device.id;
+    const { nonce } = (await call(`${url}/api/auth/challenge`, { method: 'POST', headers: REMOTE, body: { deviceId: id } })).json;
+    const signed = await call(`${url}/api/auth/session`, { method: 'POST', headers: REMOTE, body: { deviceId: id, nonce, signature: phone.sign(id, nonce) } });
+    assert.equal(signed.status, 200);
+    const bearer = { ...REMOTE, authorization: `Bearer ${signed.json.token}` };
+
+    // The device is in.
+    assert.equal((await call(`${url}/api/sessions`, { headers: bearer })).status, 200);
+    assert.equal((await call(`${url}/api/auth/me`, { headers: bearer })).json.device.name, 'Test phone');
+    assert.equal((await call(`${url}/api/sessions`, { headers: { ...bearer, host: '192.168.1.5:3737' } })).status, 200, 'a device reaches the computer by its network address');
+    // It cannot manage devices.
+    assert.equal((await call(`${url}/api/auth/devices`, { headers: bearer })).status, 403);
+    assert.equal((await call(`${url}/api/auth/pairings`, { method: 'POST', headers: bearer })).status, 403);
+    assert.equal((await call(`${url}/api/auth/devices/${id}`, { method: 'DELETE', headers: bearer })).status, 403);
+
+    // The web view: a ticket becomes a cookie, once.
+    const { ticket } = (await call(`${url}/api/auth/ticket`, { method: 'POST', headers: bearer })).json;
+    const enter = await call(`${url}/api/auth/enter?ticket=${ticket}`, { headers: REMOTE });
+    assert.equal(enter.status, 303);
+    const cookie = enter.headers.get('set-cookie');
+    assert.match(cookie, /^deck_session=[\w-]+; Path=\/; HttpOnly; SameSite=Strict; Max-Age=\d+$/);
+    assert.equal((await call(`${url}/api/auth/enter?ticket=${ticket}`, { headers: REMOTE })).status, 401);
+    const withCookie = { ...REMOTE, cookie: cookie.split(';')[0] };
+    assert.equal((await call(`${url}/`, { headers: withCookie })).status, 200);
+    const live = await socket(port, withCookie);
+    assert.equal(live.ok, true);
+
+    // Removed on the computer: the session ends and the open socket is closed.
+    const closed = new Promise(r => live.ws.once('close', code => r(code)));
+    assert.equal((await call(`${url}/api/auth/devices`)).json.devices.length, 1);
+    assert.equal((await call(`${url}/api/auth/devices/${id}`, { method: 'DELETE' })).status, 200);
+    assert.equal(await closed, 1008);
+    assert.equal((await call(`${url}/api/sessions`, { headers: bearer })).status, 401);
+    assert.deepEqual(await socket(port, withCookie), { ok: false, status: 401 });
+  } finally { await srv.stop(); }
+});
+
+test('the server: REMOTE_AUTH=off keeps the old rule', async () => {
+  const srv = await startServer({ REMOTE_AUTH: 'off' });
+  try {
+    assert.equal((await call(`${srv.url}/api/sessions`, { headers: REMOTE })).status, 200);
+    assert.equal((await call(`${srv.url}/api/sessions`, { headers: { ...REMOTE, host: 'evil.example' } })).status, 403);
+  } finally { await srv.stop(); }
+});
