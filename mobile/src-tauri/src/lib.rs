@@ -18,7 +18,7 @@ use std::{
     path::PathBuf,
     sync::{mpsc, Arc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -128,22 +128,36 @@ fn post(url: &str, body: Value, bearer: Option<&str>) -> Result<Value, String> {
 
 /// The first address that answers as a Marcel Deck. All are tried at once: a phone on the
 /// home network and a phone on a private network do not reach the same one.
+///
+/// It tries again for a while: the first time, iOS asks the user to allow the local network,
+/// and every connection fails until the user answers.
 fn reach(urls: &[String]) -> Option<String> {
-    let (tx, rx) = mpsc::channel();
-    for url in urls.iter().cloned() {
-        let tx = tx.clone();
-        thread::spawn(move || {
-            let ok = agent(4)
-                .get(&format!("{url}/api/auth/hello"))
-                .call()
-                .ok()
-                .and_then(|r| r.into_json::<Value>().ok())
-                .is_some_and(|v| v["app"] == "marcel-deck");
-            let _ = tx.send(ok.then_some(url));
-        });
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        let started = Instant::now();
+        let (tx, rx) = mpsc::channel();
+        for url in urls.iter().cloned() {
+            let tx = tx.clone();
+            thread::spawn(move || {
+                let ok = agent(4)
+                    .get(&format!("{url}/api/auth/hello"))
+                    .call()
+                    .ok()
+                    .and_then(|r| r.into_json::<Value>().ok())
+                    .is_some_and(|v| v["app"] == "marcel-deck");
+                let _ = tx.send(ok.then_some(url));
+            });
+        }
+        drop(tx);
+        if let Some(url) = rx.iter().flatten().next() {
+            return Some(url);
+        }
+        if Instant::now() >= until {
+            return None;
+        }
+        // A refusal comes back at once: wait a little, not to spin.
+        thread::sleep(Duration::from_millis(1500).saturating_sub(started.elapsed()));
     }
-    drop(tx);
-    rx.iter().flatten().next()
 }
 
 fn text(v: &Value, key: &str) -> Result<String, String> {
