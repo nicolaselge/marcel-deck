@@ -29,6 +29,11 @@ h1 { margin: 0; font-size: 30px; line-height: 1.1; font-weight: 720; letter-spac
    apart, draw the ellipse (--a by --b). A third one, in step with the short axis, makes the planet smaller at the
    back of its orbit and larger at the front. --t is half a turn, --d where the planet is when the page opens.
    The page speeds the turn up while the app works (see busy() in shell.js). */
+/* The four planets, from the closest to the farthest. The page's security rule forbids styles written in the HTML. */
+.p1 { --a: 72px; --b: 24.2px; --t: 3.5s; --d: -1.2s; }
+.p2 { --a: 112px; --b: 37.6px; --t: 6s; --d: -7.9s; }
+.p3 { --a: 160px; --b: 53.8px; --t: 10.5s; --d: -3.4s; }
+.p4 { --a: 215px; --b: 72.2px; --t: 17s; --d: -25s; }
 .p .ox { animation: orbit-x var(--t) cubic-bezier(.37, 0, .63, 1) var(--d) infinite alternate; }
 .p .oy { animation: orbit-y var(--t) cubic-bezier(.37, 0, .63, 1) calc(var(--d) - var(--t) / 2) infinite alternate; }
 .p .oz { animation: orbit-z var(--t) cubic-bezier(.37, 0, .63, 1) calc(var(--d) - var(--t) / 2) infinite alternate; }
