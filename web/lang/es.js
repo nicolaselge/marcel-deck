@@ -1258,4 +1258,6 @@ export default {
   "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "Este dispositivo sigue vinculado después de cerrar sesión. Para quitarlo, abre estos ajustes en el equipo.",
   "Se déconnecter": "Cerrar sesión",
   "Changer d'ordinateur": "Cambiar de equipo",
+  "Réseau privé détecté : le téléphone pourra aussi se connecter hors de votre Wi‑Fi.": "Red privada detectada: el teléfono también podrá conectarse fuera de tu Wi‑Fi.",
+  "Ce code fonctionne sur le même Wi‑Fi. Ailleurs, installez un réseau privé comme Tailscale sur les deux appareils, puis affichez un nouveau code.": "Este código funciona en la misma Wi‑Fi. En otro lugar, instala una red privada como Tailscale en los dos dispositivos y muestra un código nuevo.",
 };

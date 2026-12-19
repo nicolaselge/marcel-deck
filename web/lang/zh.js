@@ -1258,4 +1258,6 @@ export default {
   "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "退出登录后,此设备仍保持配对。要移除它,请在电脑上打开这些设置。",
   "Se déconnecter": "退出登录",
   "Changer d'ordinateur": "切换电脑",
+  "Réseau privé détecté : le téléphone pourra aussi se connecter hors de votre Wi‑Fi.": "已检测到专用网络:手机在 Wi‑Fi 之外也能连接。",
+  "Ce code fonctionne sur le même Wi‑Fi. Ailleurs, installez un réseau privé comme Tailscale sur les deux appareils, puis affichez un nouveau code.": "此代码在同一个 Wi‑Fi 下有效。在其他地方,请在两台设备上安装 Tailscale 等专用网络,然后显示新的代码。",
 };

@@ -50,6 +50,16 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--dim); }
 p { margin: 0; color: var(--dim); text-wrap: pretty; overflow-wrap: anywhere; }
 section { display: flex; flex-direction: column; gap: 10px; }
 main[data-view=list] #pair, main[data-view=pair] #list { display: none; }
+/* The guide takes the place of everything else. */
+main:not([data-view=guide]) #guide, main[data-view=guide] :is(#list, #pair, #help, #error) { display: none; }
+#guide h2 { font-size: 17px; color: var(--text); outline: none; }
+#guide .case { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; }
+#guide h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
+#guide ol { margin: 4px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; color: var(--text); }
+#guide ol li { display: list-item; }
+#guide ol li::marker { color: var(--accent2); font-weight: 600; }
+#guide_note { font-size: 13px; }
+#help[data-hint] { color: var(--accent2); border-color: color-mix(in oklab, var(--accent2) 45%, transparent); }
 label { font-size: 13px; font-weight: 600; color: var(--dim); margin: 4px 0 -4px; }
 input, textarea {
   width: 100%; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 13px 14px;

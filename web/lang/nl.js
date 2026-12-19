@@ -1258,4 +1258,6 @@ export default {
   "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "Dit apparaat blijft gekoppeld nadat je je afmeldt. Open deze instellingen op de computer om het te verwijderen.",
   "Se déconnecter": "Afmelden",
   "Changer d'ordinateur": "Van computer wisselen",
+  "Réseau privé détecté : le téléphone pourra aussi se connecter hors de votre Wi‑Fi.": "Privénetwerk gevonden: de telefoon kan ook buiten je wifi verbinden.",
+  "Ce code fonctionne sur le même Wi‑Fi. Ailleurs, installez un réseau privé comme Tailscale sur les deux appareils, puis affichez un nouveau code.": "Deze code werkt op dezelfde wifi. Installeer voor elders een privénetwerk zoals Tailscale op beide apparaten en toon daarna een nieuwe code.",
 };

@@ -8,6 +8,7 @@
   // English is the source here; the deck itself has its own translations.
   const STRINGS = {
     en: {
+      help: 'Connection help', help_title: 'Reach your computer', help_same_t: 'On the same Wi‑Fi', help_same: 'Nothing to install. The phone and the computer must be on the same network.', help_away_t: 'Elsewhere, or on mobile data', help_away: 'You need a private network between your two devices, for example Tailscale.', help_s1: 'Install Tailscale on the computer and on this phone.', help_s2: 'Sign in to the same account on both.', help_s3: 'Forget the computer in this app if it is already listed.', help_s4: 'On the computer, show a new code and scan it.', help_note: 'Marcel Deck has no server: this phone talks directly to your computer.',
       intro: 'On your computer, open Marcel Deck, then Settings, Devices, “Pair a device”.',
       device_name: 'Name of this phone', scan: 'Scan the code', paste: 'Paste the link instead', link_label: 'Pairing link', pair: 'Pair',
       computers: 'Your computers', add: 'Pair another computer', back: 'Back',
@@ -21,6 +22,7 @@
       forget: 'Forget {name}', sure: 'Forget?', error: 'Something went wrong: {detail}',
     },
     fr: {
+      help: 'Aide à la connexion', help_title: 'Joindre votre ordinateur', help_same_t: 'Sur le même Wi‑Fi', help_same: 'Rien à installer. Le téléphone et l\'ordinateur doivent être sur le même réseau.', help_away_t: 'Ailleurs, ou en 4G/5G', help_away: 'Il faut un réseau privé entre vos deux appareils, par exemple Tailscale.', help_s1: 'Installez Tailscale sur l\'ordinateur et sur ce téléphone.', help_s2: 'Connectez-vous au même compte sur les deux.', help_s3: 'Oubliez l\'ordinateur dans cette app s\'il y est déjà.', help_s4: 'Sur l\'ordinateur, affichez un nouveau code et scannez-le.', help_note: 'Marcel Deck n\'a aucun serveur\u00A0: ce téléphone parle directement à votre ordinateur.',
       intro: 'Sur votre ordinateur, ouvrez Marcel Deck, puis Réglages, Appareils, «\u00A0Appairer un appareil\u00A0».',
       device_name: 'Nom de ce téléphone', scan: 'Scanner le code', paste: 'Coller le lien à la place', link_label: "Lien d'appairage", pair: 'Appairer',
       computers: 'Vos ordinateurs', add: 'Appairer un autre ordinateur', back: 'Retour',
@@ -34,6 +36,7 @@
       forget: 'Oublier {name}', sure: 'Oublier\u00A0?', error: 'Une erreur est survenue\u00A0: {detail}',
     },
     de: {
+      help: 'Hilfe zur Verbindung', help_title: 'Deinen Computer erreichen', help_same_t: 'Im selben WLAN', help_same: 'Nichts zu installieren. Telefon und Computer müssen im selben Netzwerk sein.', help_away_t: 'Unterwegs oder mit mobilen Daten', help_away: 'Du brauchst ein privates Netzwerk zwischen deinen beiden Geräten, zum Beispiel Tailscale.', help_s1: 'Installiere Tailscale auf dem Computer und auf diesem Telefon.', help_s2: 'Melde dich auf beiden mit demselben Konto an.', help_s3: 'Vergiss den Computer in dieser App, falls er schon in der Liste steht.', help_s4: 'Zeige auf dem Computer einen neuen Code an und scanne ihn.', help_note: 'Marcel Deck hat keinen Server: Dieses Telefon spricht direkt mit deinem Computer.',
       intro: 'Öffne Marcel Deck auf deinem Computer, dann Einstellungen, Geräte, „Gerät koppeln“.',
       device_name: 'Name dieses Telefons', scan: 'Code scannen', paste: 'Stattdessen den Link einfügen', link_label: 'Kopplungslink', pair: 'Koppeln',
       computers: 'Deine Computer', add: 'Weiteren Computer koppeln', back: 'Zurück',
@@ -47,6 +50,7 @@
       forget: '{name} vergessen', sure: 'Vergessen?', error: 'Ein Fehler ist aufgetreten: {detail}',
     },
     es: {
+      help: 'Ayuda para conectar', help_title: 'Llegar a tu equipo', help_same_t: 'En la misma Wi‑Fi', help_same: 'No hay nada que instalar. El teléfono y el equipo deben estar en la misma red.', help_away_t: 'En otro lugar o con datos móviles', help_away: 'Necesitas una red privada entre tus dos dispositivos, por ejemplo Tailscale.', help_s1: 'Instala Tailscale en el equipo y en este teléfono.', help_s2: 'Inicia sesión con la misma cuenta en los dos.', help_s3: 'Olvida el equipo en esta app si ya está en la lista.', help_s4: 'En el equipo, muestra un código nuevo y escanéalo.', help_note: 'Marcel Deck no tiene servidor: este teléfono habla directamente con tu equipo.',
       intro: 'En tu equipo, abre Marcel Deck, luego Ajustes, Dispositivos, «Vincular un dispositivo».',
       device_name: 'Nombre de este teléfono', scan: 'Escanear el código', paste: 'Pegar el enlace en su lugar', link_label: 'Enlace de vinculación', pair: 'Vincular',
       computers: 'Tus equipos', add: 'Vincular otro equipo', back: 'Volver',
@@ -60,6 +64,7 @@
       forget: 'Olvidar {name}', sure: '¿Olvidar?', error: 'Se ha producido un error: {detail}',
     },
     it: {
+      help: 'Aiuto per la connessione', help_title: 'Raggiungere il tuo computer', help_same_t: 'Sulla stessa Wi‑Fi', help_same: 'Niente da installare. Il telefono e il computer devono essere sulla stessa rete.', help_away_t: 'Altrove o con i dati mobili', help_away: 'Serve una rete privata tra i tuoi due dispositivi, per esempio Tailscale.', help_s1: 'Installa Tailscale sul computer e su questo telefono.', help_s2: 'Accedi con lo stesso account su entrambi.', help_s3: 'Dimentica il computer in questa app se è già nell\'elenco.', help_s4: 'Sul computer, mostra un nuovo codice e scansionalo.', help_note: 'Marcel Deck non ha server: questo telefono parla direttamente con il tuo computer.',
       intro: 'Sul tuo computer, apri Marcel Deck, poi Impostazioni, Dispositivi, «Associa un dispositivo».',
       device_name: 'Nome di questo telefono', scan: 'Scansiona il codice', paste: 'Incolla invece il link', link_label: 'Link di associazione', pair: 'Associa',
       computers: 'I tuoi computer', add: 'Associa un altro computer', back: 'Indietro',
@@ -73,6 +78,7 @@
       forget: 'Dimentica {name}', sure: 'Dimenticare?', error: 'Si è verificato un errore: {detail}',
     },
     nl: {
+      help: 'Hulp bij verbinden', help_title: 'Je computer bereiken', help_same_t: 'Op dezelfde wifi', help_same: 'Niets te installeren. De telefoon en de computer moeten op hetzelfde netwerk zitten.', help_away_t: 'Ergens anders of via mobiele data', help_away: 'Je hebt een privénetwerk tussen je twee apparaten nodig, bijvoorbeeld Tailscale.', help_s1: 'Installeer Tailscale op de computer en op deze telefoon.', help_s2: 'Log op beide in met hetzelfde account.', help_s3: 'Vergeet de computer in deze app als hij al in de lijst staat.', help_s4: 'Toon op de computer een nieuwe code en scan die.', help_note: 'Marcel Deck heeft geen server: deze telefoon praat rechtstreeks met je computer.',
       intro: 'Open Marcel Deck op je computer, dan Instellingen, Apparaten, “Een apparaat koppelen”.',
       device_name: 'Naam van deze telefoon', scan: 'Code scannen', paste: 'In plaats daarvan de link plakken', link_label: 'Koppellink', pair: 'Koppelen',
       computers: 'Je computers', add: 'Nog een computer koppelen', back: 'Terug',
@@ -86,6 +92,7 @@
       forget: '{name} vergeten', sure: 'Vergeten?', error: 'Er ging iets mis: {detail}',
     },
     pt: {
+      help: 'Ajuda para conectar', help_title: 'Alcançar seu computador', help_same_t: 'No mesmo Wi‑Fi', help_same: 'Nada para instalar. O telefone e o computador precisam estar na mesma rede.', help_away_t: 'Em outro lugar ou com dados móveis', help_away: 'É preciso uma rede privada entre seus dois dispositivos, por exemplo o Tailscale.', help_s1: 'Instale o Tailscale no computador e neste telefone.', help_s2: 'Entre com a mesma conta nos dois.', help_s3: 'Esqueça o computador neste app se ele já estiver na lista.', help_s4: 'No computador, mostre um novo código e escaneie.', help_note: 'O Marcel Deck não tem servidor: este telefone fala diretamente com seu computador.',
       intro: 'No seu computador, abra o Marcel Deck, depois Ajustes, Dispositivos, “Parear um dispositivo”.',
       device_name: 'Nome deste telefone', scan: 'Escanear o código', paste: 'Colar o link em vez disso', link_label: 'Link de pareamento', pair: 'Parear',
       computers: 'Seus computadores', add: 'Parear outro computador', back: 'Voltar',
@@ -99,6 +106,7 @@
       forget: 'Esquecer {name}', sure: 'Esquecer?', error: 'Ocorreu um erro: {detail}',
     },
     ja: {
+      help: '接続のヘルプ', help_title: 'コンピュータに接続する', help_same_t: '同じ Wi‑Fi の場合', help_same: 'インストールは不要です。スマートフォンとコンピュータが同じネットワークにある必要があります。', help_away_t: '外出先やモバイル通信の場合', help_away: '2 台のデバイスの間にプライベートネットワークが必要です。たとえば Tailscale です。', help_s1: 'コンピュータとこのスマートフォンに Tailscale をインストールします。', help_s2: '両方で同じアカウントにサインインします。', help_s3: 'コンピュータがすでに一覧にある場合は、このアプリで削除します。', help_s4: 'コンピュータで新しいコードを表示し、スキャンします。', help_note: 'Marcel Deck にサーバーはありません。このスマートフォンはコンピュータと直接通信します。',
       intro: 'コンピュータで Marcel Deck を開き、設定、デバイス、「デバイスをペアリング」の順に進みます。',
       device_name: 'このスマートフォンの名前', scan: 'コードをスキャン', paste: '代わりにリンクを貼り付ける', link_label: 'ペアリングリンク', pair: 'ペアリング',
       computers: 'コンピュータ', add: '別のコンピュータをペアリング', back: '戻る',
@@ -112,6 +120,7 @@
       forget: '{name} を削除', sure: '削除しますか?', error: 'エラーが発生しました: {detail}',
     },
     ko: {
+      help: '연결 도움말', help_title: '컴퓨터에 연결하기', help_same_t: '같은 Wi‑Fi에서', help_same: '설치할 것이 없습니다. 휴대전화와 컴퓨터가 같은 네트워크에 있어야 합니다.', help_away_t: '다른 곳이나 모바일 데이터에서', help_away: '두 기기 사이에 사설 네트워크가 필요합니다. 예: Tailscale.', help_s1: '컴퓨터와 이 휴대전화에 Tailscale을 설치하세요.', help_s2: '두 기기에서 같은 계정으로 로그인하세요.', help_s3: '컴퓨터가 이미 목록에 있으면 이 앱에서 삭제하세요.', help_s4: '컴퓨터에서 새 코드를 표시하고 스캔하세요.', help_note: 'Marcel Deck에는 서버가 없습니다. 이 휴대전화는 컴퓨터와 직접 통신합니다.',
       intro: '컴퓨터에서 Marcel Deck을 열고 설정, 기기, “기기 페어링”을 차례로 선택하세요.',
       device_name: '이 휴대전화의 이름', scan: '코드 스캔', paste: '대신 링크 붙여넣기', link_label: '페어링 링크', pair: '페어링',
       computers: '내 컴퓨터', add: '다른 컴퓨터 페어링', back: '뒤로',
@@ -125,6 +134,7 @@
       forget: '{name} 삭제', sure: '삭제할까요?', error: '오류가 발생했습니다: {detail}',
     },
     zh: {
+      help: '连接帮助', help_title: '连接到你的电脑', help_same_t: '在同一个 Wi‑Fi 下', help_same: '无需安装任何东西。手机和电脑必须在同一网络。', help_away_t: '在其他地方或使用移动数据', help_away: '两台设备之间需要一个专用网络,例如 Tailscale。', help_s1: '在电脑和这部手机上安装 Tailscale。', help_s2: '在两台设备上登录同一个账号。', help_s3: '如果电脑已在列表中,请先在此应用中移除它。', help_s4: '在电脑上显示新的代码并扫描。', help_note: 'Marcel Deck 没有服务器:这部手机直接与你的电脑通信。',
       intro: '在电脑上打开 Marcel Deck,然后依次进入设置、设备、“配对设备”。',
       device_name: '这部手机的名称', scan: '扫描二维码', paste: '改为粘贴链接', link_label: '配对链接', pair: '配对',
       computers: '你的电脑', add: '配对另一台电脑', back: '返回',
@@ -150,7 +160,9 @@
   // While the app works, the planets turn faster; the change of speed is smooth, no planet jumps.
   const pace = rate => { for (const a of page.querySelector('.sky').getAnimations?.({ subtree: true }) || []) a.updatePlaybackRate(rate); };
   const busy = text => { page.toggleAttribute('data-busy', !!text); pace(text ? 5 : 1); $('status').textContent = text || t('tagline'); if (!text) page.querySelector('li[data-going]')?.removeAttribute('data-going'); for (const b of page.querySelectorAll('button')) b.disabled = !!text; };
-  const fail = text => { $('error').textContent = text; $('error').hidden = !text; };
+  // `net`: the computer did not answer, so the way to the guide stands out.
+  const fail = (text, net) => { $('error').textContent = text; $('error').hidden = !text; $('help').toggleAttribute('data-hint', !!net); };
+  const lost = e => String(e?.message || e) === 'unreachable';
   // The native side answers with a short word; anything else is an unexpected error, shown as it is.
   const say = (err, name) => {
     const code = String(err?.message || err);
@@ -193,7 +205,7 @@
   async function connect(c, li) {
     fail(''); busy(t('connecting', { name: c.name })); li?.setAttribute('data-going', '');
     try { await invoke('shell_open', { id: c.id }); }   // the native side loads the deck: this page goes away
-    catch (e) { busy(''); fail(say(e, c.name)); }
+    catch (e) { busy(''); fail(say(e, c.name), lost(e)); }
   }
 
   async function pair(link) {
@@ -202,7 +214,7 @@
       const c = await invoke('shell_pair', { link, deviceName: $('deviceName').value });
       computers.push(c); paint(); show('list');
       await connect(c, $('computers').lastElementChild);
-    } catch (e) { busy(''); fail(say(e)); }
+    } catch (e) { busy(''); fail(say(e), lost(e)); }
   }
 
   async function scan() {
@@ -226,6 +238,11 @@
     $('add').textContent = t('add'); $('add').onclick = () => { fail(''); show('pair'); };
     $('back').textContent = t('back'); $('back').onclick = () => { fail(''); show('list'); };
     $('status').textContent = t('tagline');
+    // The guide: when the phone can reach the computer, and what to install when it cannot.
+    let from = 'pair';
+    $('help').textContent = t('help'); $('help').onclick = () => { from = page.dataset.view; page.dataset.view = 'guide'; $('guide_title').focus(); };
+    $('guideBack').textContent = t('back'); $('guideBack').onclick = () => { page.dataset.view = from; $('help').focus(); };
+    for (const k of ['title', 'same_t', 'same', 'away_t', 'away', 's1', 's2', 's3', 's4', 'note']) $('guide_' + k).textContent = t('help_' + k);
     if (!invoke) return fail(t('error', { detail: 'no native side' }));
     computers = await invoke('shell_state');
     paint();

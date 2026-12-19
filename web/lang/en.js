@@ -1258,4 +1258,6 @@ export default {
   "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "This device stays paired after you sign out. To remove it, open these settings on the computer.",
   "Se déconnecter": "Sign out",
   "Changer d'ordinateur": "Switch computer",
+  "Réseau privé détecté : le téléphone pourra aussi se connecter hors de votre Wi‑Fi.": "Private network found: the phone will also connect away from your Wi‑Fi.",
+  "Ce code fonctionne sur le même Wi‑Fi. Ailleurs, installez un réseau privé comme Tailscale sur les deux appareils, puis affichez un nouveau code.": "This code works on the same Wi‑Fi. Elsewhere, install a private network such as Tailscale on both devices, then show a new code.",
 };

@@ -1258,4 +1258,6 @@ export default {
   "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "로그아웃해도 이 기기는 페어링된 상태로 남습니다. 제거하려면 컴퓨터에서 이 설정을 여세요.",
   "Se déconnecter": "로그아웃",
   "Changer d'ordinateur": "컴퓨터 전환",
+  "Réseau privé détecté : le téléphone pourra aussi se connecter hors de votre Wi‑Fi.": "사설 네트워크를 찾았습니다. 휴대전화는 Wi‑Fi 밖에서도 연결할 수 있습니다.",
+  "Ce code fonctionne sur le même Wi‑Fi. Ailleurs, installez un réseau privé comme Tailscale sur les deux appareils, puis affichez un nouveau code.": "이 코드는 같은 Wi‑Fi에서 작동합니다. 다른 곳에서는 두 기기에 Tailscale 같은 사설 네트워크를 설치한 다음 새 코드를 표시하세요.",
 };

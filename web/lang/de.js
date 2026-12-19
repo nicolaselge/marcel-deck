@@ -1258,4 +1258,6 @@ export default {
   "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "Dieses Gerät bleibt nach dem Abmelden gekoppelt. Um es zu entfernen, öffne diese Einstellungen auf dem Computer.",
   "Se déconnecter": "Abmelden",
   "Changer d'ordinateur": "Computer wechseln",
+  "Réseau privé détecté : le téléphone pourra aussi se connecter hors de votre Wi‑Fi.": "Privates Netzwerk erkannt: Das Telefon kann sich auch außerhalb deines WLANs verbinden.",
+  "Ce code fonctionne sur le même Wi‑Fi. Ailleurs, installez un réseau privé comme Tailscale sur les deux appareils, puis affichez un nouveau code.": "Dieser Code funktioniert im selben WLAN. Für unterwegs installiere ein privates Netzwerk wie Tailscale auf beiden Geräten und zeige dann einen neuen Code an.",
 };

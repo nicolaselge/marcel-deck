@@ -3341,11 +3341,14 @@ async function pairDialog(onDone) {
   try { before = (await api('GET', '/api/auth/devices')).devices.map(d => d.id); card = await api('POST', '/api/auth/pairings'); }
   catch (e) { return toast(e.message, 'error'); }
   const n = card.qr.size, pad = 3;
+  // 100.64.0.0/10 is the range private networks such as Tailscale give their devices: with one, the phone connects from anywhere.
+  const away = (card.addresses || []).some(u => { const m = /\/\/100\.(\d+)\./.exec(u); return m && m[1] >= 64 && m[1] <= 127; });
   const { el, close } = dialog(h(`<div style="display:contents">
     <header><h2>${ico('qr-code')}<span>${t('Appairer un appareil')}</span></h2><p>${t("Scannez ce code avec l'app mobile Marcel Deck. Il sert une seule fois.")}</p></header>
     <div class="pair-body">
       <svg class="pair-qr" viewBox="${-pad} ${-pad} ${n + 2 * pad} ${n + 2 * pad}" role="img" aria-label="${t("Code QR d'appairage")}" shape-rendering="crispEdges"><rect x="${-pad}" y="${-pad}" width="${n + 2 * pad}" height="${n + 2 * pad}" rx="1.5" fill="#fff"/><path d="${card.qr.path}" fill="#000"/></svg>
       <p class="pair-left" aria-live="polite"></p>
+      <p class="pair-net">${ico(away ? 'globe-hemisphere-west' : 'wifi-high')}<span>${away ? t("Réseau privé détecté : le téléphone pourra aussi se connecter hors de votre Wi‑Fi.") : t("Ce code fonctionne sur le même Wi‑Fi. Ailleurs, installez un réseau privé comme Tailscale sur les deux appareils, puis affichez un nouveau code.")}</span></p>
     </div>
     <footer><button type="button" class="btn ghost" data-a="copy">${ico('link')} ${t('Copier le lien')}</button><span class="grow"></span><button type="button" class="btn ghost" data-a="close">${t('Fermer')}</button></footer>
   </div>`), { onClose: () => { clearInterval(timer); api('DELETE', '/api/auth/pairings').catch(() => {}); onDone?.(); } });

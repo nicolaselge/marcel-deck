@@ -1258,4 +1258,6 @@ export default {
   "Cet appareil reste appairé après une déconnexion. Pour le retirer, ouvrez ces réglages sur l'ordinateur.": "サインアウトしても、このデバイスはペアリングされたままです。削除するには、コンピュータでこの設定を開いてください。",
   "Se déconnecter": "サインアウト",
   "Changer d'ordinateur": "コンピュータを切り替える",
+  "Réseau privé détecté : le téléphone pourra aussi se connecter hors de votre Wi‑Fi.": "プライベートネットワークを検出しました。スマートフォンは Wi‑Fi の外からも接続できます。",
+  "Ce code fonctionne sur le même Wi‑Fi. Ailleurs, installez un réseau privé comme Tailscale sur les deux appareils, puis affichez un nouveau code.": "このコードは同じ Wi‑Fi で使えます。それ以外の場所では、両方のデバイスに Tailscale などのプライベートネットワークをインストールし、新しいコードを表示してください。",
 };
