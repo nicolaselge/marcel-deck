@@ -9,7 +9,10 @@
 //! web view trades for a cookie.
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
-use p256::ecdsa::{signature::Signer, Signature, SigningKey};
+use p256::ecdsa::SigningKey;
+#[cfg(not(target_os = "android"))]
+use p256::ecdsa::{signature::Signer, Signature};
+#[cfg(not(target_os = "android"))]
 use p256::pkcs8::EncodePublicKey;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -36,7 +39,7 @@ struct Computer {
     id: String,
     name: String,
     urls: Vec<String>,
-    /// Name of the key in the secure chip of the phone. Without it the key is a plain one, in the keychain.
+    /// Name of the key in the secure chip (iPhone) or the keystore (Android) of the phone. Without it the key is a plain one, in the keychain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     chip: Option<String>,
 }
@@ -94,10 +97,12 @@ fn origin_of(url: &str) -> Option<String> {
     matches!(u.scheme(), "http" | "https").then(|| u.origin().ascii_serialization())
 }
 
+#[cfg(not(target_os = "android"))]
 fn key_entry(id: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(KEYCHAIN, id).map_err(|e| e.to_string())
 }
 
+#[cfg(not(target_os = "android"))]
 fn key_of(id: &str) -> Result<SigningKey, String> {
     let secret = key_entry(id)?
         .get_secret()
@@ -187,13 +192,29 @@ mod chip {
 
 /// A new key for a new computer: in the secure chip when the phone has one. Gives the name of the key
 /// in the chip (if any) and the public key, as the computer reads it (SPKI, DER).
-fn new_key() -> Result<(Option<String>, Option<SigningKey>, Vec<u8>), String> {
+#[cfg(mobile)]
+fn new_label() -> String {
+    use rand_core::RngCore;
+    let mut random = [0u8; 8];
+    rand_core::OsRng.fill_bytes(&mut random);
+    format!("{KEYCHAIN}.{}", random.iter().map(|b| format!("{b:02x}")).collect::<String>())
+}
+
+#[allow(unused_variables)]
+fn new_key(app: &AppHandle) -> Result<(Option<String>, Option<SigningKey>, Vec<u8>), String> {
+    // Android: always in the keystore of the phone (plugins/device-key); there is no keychain to keep a plain key.
+    #[cfg(target_os = "android")]
+    {
+        use base64::engine::general_purpose::STANDARD;
+        use tauri_plugin_device_key::DeviceKeyExt;
+        let label = new_label();
+        let public = app.device_key().create(&label).map_err(|_| "no-key".to_string())?;
+        let der = STANDARD.decode(public).map_err(|_| "no-key".to_string())?;
+        return Ok((Some(label), None, der));
+    }
     #[cfg(target_os = "ios")]
     {
-        use rand_core::RngCore;
-        let mut random = [0u8; 8];
-        rand_core::OsRng.fill_bytes(&mut random);
-        let label = format!("{KEYCHAIN}.{}", random.iter().map(|b| format!("{b:02x}")).collect::<String>());
+        let label = new_label();
         // Used only if the key can be found again by its name: a key the app cannot find later would lock the phone out.
         if let Some(point) = chip::create(&label).and_then(|_| chip::find(&label)).and_then(|key| chip::public(&key)) {
             let der = p256::PublicKey::from_sec1_bytes(&point)
@@ -204,20 +225,50 @@ fn new_key() -> Result<(Option<String>, Option<SigningKey>, Vec<u8>), String> {
         }
         chip::forget(&label);
     }
-    let key = SigningKey::random(&mut rand_core::OsRng);
-    let der = key.verifying_key().to_public_key_der().map_err(|e| e.to_string())?;
-    Ok((None, Some(key), der.as_bytes().to_vec()))
+    #[cfg(not(target_os = "android"))]
+    {
+        let key = SigningKey::random(&mut rand_core::OsRng);
+        let der = key.verifying_key().to_public_key_der().map_err(|e| e.to_string())?;
+        Ok((None, Some(key), der.as_bytes().to_vec()))
+    }
 }
 
 /// Signs the challenge of a computer. "locked": the owner of the phone did not unlock the key.
-fn sign(computer: &Computer, message: &[u8]) -> Result<Vec<u8>, String> {
+#[allow(unused_variables)]
+fn sign(app: &AppHandle, computer: &Computer, message: &[u8]) -> Result<Vec<u8>, String> {
+    #[cfg(target_os = "android")]
+    {
+        use base64::engine::general_purpose::STANDARD;
+        use tauri_plugin_device_key::DeviceKeyExt;
+        let label = computer.chip.as_deref().ok_or("refused")?;
+        let signature = app
+            .device_key()
+            .sign(label, STANDARD.encode(message), &computer.name)
+            .map_err(|e| if e.contains("refused") { "refused".to_string() } else { "locked".to_string() })?;
+        return STANDARD.decode(signature).map_err(|_| "locked".to_string());
+    }
     #[cfg(target_os = "ios")]
     if let Some(label) = &computer.chip {
         let key = chip::find(label).ok_or("refused")?;
         return chip::sign(&key, message).ok_or_else(|| "locked".to_string());
     }
-    let signature: Signature = key_of(&computer.id)?.sign(message);
-    Ok(signature.to_bytes().to_vec())
+    #[cfg(not(target_os = "android"))]
+    {
+        let signature: Signature = key_of(&computer.id)?.sign(message);
+        Ok(signature.to_bytes().to_vec())
+    }
+}
+
+/// Removes the key of a computer from the chip or the keystore of the phone.
+#[allow(unused_variables)]
+fn forget_key(app: &AppHandle, label: &str) {
+    #[cfg(target_os = "ios")]
+    chip::forget(label);
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_device_key::DeviceKeyExt;
+        app.device_key().forget(label);
+    }
 }
 
 // ---------- Talking to a computer ----------
@@ -319,11 +370,11 @@ fn shell_state(app: AppHandle) -> Vec<Computer> {
 fn shell_pair(app: AppHandle, link: String, device_name: String) -> Result<Computer, String> {
     let card = parse_link(&link)?;
     let url = reach(&card.urls).ok_or("unreachable")?;
-    let (chip, key, public) = new_key()?;
+    #[allow(unused_variables)]
+    let (chip, key, public) = new_key(&app)?;
     let forget_chip = || {
-        #[cfg(target_os = "ios")]
         if let Some(label) = &chip {
-            chip::forget(label);
+            forget_key(&app, label);
         }
     };
     let name: String = device_name.trim().chars().take(60).collect();
@@ -337,6 +388,7 @@ fn shell_pair(app: AppHandle, link: String, device_name: String) -> Result<Compu
         if e == "refused" { "pair-failed".to_string() } else { e }
     })?;
     let id = text(&answer["device"], "id")?;
+    #[cfg(not(target_os = "android"))]
     if let Some(key) = &key {
         key_entry(&id)?
             .set_secret(&key.to_bytes())
@@ -370,7 +422,7 @@ fn shell_open(app: AppHandle, id: String) -> Result<(), String> {
         )?,
         "nonce",
     )?;
-    let signature = sign(&computer, format!("marcel-deck-auth-v1\n{id}\n{nonce}").as_bytes())?;
+    let signature = sign(&app, &computer, format!("marcel-deck-auth-v1\n{id}\n{nonce}").as_bytes())?;
     let session = post(
         &format!("{url}/api/auth/session"),
         json!({ "deviceId": id, "nonce": nonce, "signature": B64.encode(&signature) }),
@@ -400,11 +452,10 @@ fn shell_pending(shell: State<Shell>) -> Option<String> {
 fn shell_forget(app: AppHandle, id: String) -> Result<Vec<Computer>, String> {
     let (gone, list): (Vec<Computer>, Vec<Computer>) = computers(&app).into_iter().partition(|c| c.id == id);
     save_computers(&app, &list)?;
-    #[cfg(target_os = "ios")]
     for label in gone.iter().filter_map(|c| c.chip.as_ref()) {
-        chip::forget(label);
+        forget_key(&app, label);
     }
-    let _ = &gone;
+    #[cfg(not(target_os = "android"))]
     if let Ok(entry) = key_entry(&id) {
         let _ = entry.delete_credential();
     }
@@ -476,6 +527,8 @@ pub fn run() {
         .setup(move |app| {
             #[cfg(mobile)]
             app.handle().plugin(tauri_plugin_barcode_scanner::init())?;
+            #[cfg(target_os = "android")]
+            app.handle().plugin(tauri_plugin_device_key::init())?;
             let handle = app.handle().clone();
             save_computers(&handle, &computers(&handle))?; // fills the list of allowed origins
             let nav = handle.clone();

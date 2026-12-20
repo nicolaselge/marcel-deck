@@ -24,8 +24,6 @@ p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 # Plain HTTP for now: the computer is reached on a trusted or private network (see SECURITY.md).
 ureq = { version = "2", default-features = false, features = ["json"] }
-# The key is kept in the keychain of the system.
-keyring = { version = "3", features = ["apple-native"] }
 # The camera of the phone reads the pairing QR code and opens the app with its link.
 tauri-plugin-deep-link = "2"
 
@@ -34,6 +32,14 @@ tauri-plugin-deep-link = "2"
 security-framework = "3"
 security-framework-sys = "2"
 core-foundation = "0.10"
+
+# A plain key (a phone without a secure chip) is kept in the keychain of the system.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+# The hardware keystore of the Android phone holds the key of the phone (plugins/device-key).
+[target.'cfg(target_os = "android")'.dependencies]
+tauri-plugin-device-key = { path = "plugins/device-key" }
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-barcode-scanner = "2"

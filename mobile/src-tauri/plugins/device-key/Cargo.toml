@@ -1,0 +1,15 @@
+[package]
+name = "tauri-plugin-device-key"
+version = "0.0.0"
+description = "The key of an Android phone in its hardware keystore, for the Marcel Deck mobile app"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+links = "tauri-plugin-device-key"
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+serde = { version = "1", features = ["derive"] }
+
+[build-dependencies]
+tauri-plugin = { version = "2.8", features = ["build"] }
