@@ -44,7 +44,7 @@ Follow the sessions that run on your computer, from your phone. Pair once with a
 
 **Description**:
 
-Marcel Deck for iPhone is the companion of Marcel Deck, the free and open-source desktop app that runs several AI coding sessions side by side.
+Marcel Deck for iPhone and iPad is the companion of Marcel Deck, the free and open-source desktop app that runs several AI coding sessions side by side.
 
 Leave your desk. Your sessions continue on your computer, and you follow them from your phone.
 
@@ -86,7 +86,7 @@ Suivez depuis votre téléphone les sessions qui tournent sur votre ordinateur. 
 
 **Description**:
 
-Marcel Deck pour iPhone accompagne Marcel Deck, l'application de bureau gratuite et open source qui fait tourner plusieurs sessions de code avec IA côte à côte.
+Marcel Deck pour iPhone et iPad accompagne Marcel Deck, l'application de bureau gratuite et open source qui fait tourner plusieurs sessions de code avec IA côte à côte.
 
 Quittez votre bureau. Vos sessions continuent sur votre ordinateur, et vous les suivez depuis votre téléphone.
 
@@ -118,7 +118,7 @@ Marcel Deck est open source (AGPL-3.0).
 
 Paste this into "App Review Information > Notes". No sign-in is needed.
 
-> Marcel Deck for iPhone is a companion app. It has no account and no server of
+> Marcel Deck for iPhone and iPad is a companion app. It has no account and no server of
 > ours: it connects only to the Marcel Deck desktop app that runs on the user's
 > own computer, on the local network.
 >
