@@ -8,6 +8,8 @@
     "ios:init": "npm run icons && tauri ios init && npm run icons && npm run ios:patch",
     "ios:patch": "node scripts/ios-patch.mjs",
     "ios:dev": "tauri ios dev",
+    "android:init": "tauri android init && npm run android:patch",
+    "android:patch": "node scripts/android-patch.mjs",
     "ios:build": "tauri ios build",
     "tauri": "tauri"
   },

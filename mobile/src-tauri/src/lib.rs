@@ -540,7 +540,16 @@ pub fn run() {
                     .initialization_script(MARK)
                     .on_navigation(move |url| may_go(&nav, &origins, dev.as_ref(), url))
                     .build()?;
-            *app.state::<Shell>().home.lock().unwrap() = window.url().ok();
+            // Android does not know the address of the page yet, here: it is the one of its app pages.
+            let home = window.url().ok().filter(|u| u.scheme() != "about").or_else(|| {
+                let base = match &app.config().build.dev_url {
+                    Some(dev) => dev.to_string(),
+                    None if cfg!(target_os = "android") => "http://tauri.localhost/".into(),
+                    None => "tauri://localhost/".into(),
+                };
+                Url::parse(&base).and_then(|b| b.join("index.html")).ok()
+            });
+            *app.state::<Shell>().home.lock().unwrap() = home;
             if let Ok(Some(urls)) = app.deep_link().get_current() {
                 take_link(&handle, &urls);
             }
