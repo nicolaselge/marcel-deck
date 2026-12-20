@@ -695,7 +695,10 @@
         "title": "Dal tuo telefono",
         "blocks": [
           {
-            "p": "Puoi seguire le tue sessioni da un iPhone, con l'app mobile Marcel Deck. Il telefono mostra il deck del tuo computer: non conserva né sessioni né file."
+            "p": "Puoi seguire le tue sessioni da un iPhone, un iPad o un telefono Android, con l'app mobile Marcel Deck. Il telefono mostra il deck del tuo computer: non conserva né sessioni né file."
+          },
+          {
+            "p": "Su Android, scarica il file `.apk` dalla [pagina delle versioni]({repo}/releases/latest), poi aprilo. Android ti chiede di consentire al browser di installare app: accetta. L'app per iPhone è in revisione per l'App Store."
           },
           {
             "ol": [
@@ -709,7 +712,7 @@
               "**Segui** (predefinito): il telefono legge le sessioni, scrive a Claude e risponde alle sue richieste.",
               "**Accesso completo**: il telefono fa tutto ciò che fa il computer, tranne gestire i dispositivi. Lo dai sul computer, dispositivo per dispositivo.",
               "Il telefono e il computer devono essere sulla stessa rete, o sulla stessa rete privata (una VPN, per esempio Tailscale).",
-              "La chiave del telefono non lascia mai il telefono. Su iPhone la protegge Face ID o il codice."
+              "La chiave del telefono non lascia mai il telefono. La proteggono Face ID, l'impronta o il blocco schermo."
             ]
           },
           {
@@ -817,7 +820,7 @@
               "Gli strumenti specifici dell'applicazione desktop di Claude non sono disponibili: controllo del computer, artifact.",
               "Claude controlla solo i browser della famiglia Chromium, tranne Arc.",
               "Il programma di installazione per Windows non è ancora firmato.",
-              "L'app per iPhone non è ancora sull'App Store: si compila dal codice sorgente. Non c'è ancora un'app Android."
+              "L'app per iPhone è in revisione per l'App Store. Su Android, l'app si installa dal file `.apk`, fuori dal Play Store. L'app mobile non invia ancora notifiche."
             ]
           }
         ]
@@ -851,7 +854,7 @@
               "L'app mobile si connette solo al tuo computer, sulla tua rete. Non invia nulla a un server di Marcel Deck: non ne esiste alcuno.",
               "Conserva sul telefono il nome e l'indirizzo dei tuoi computer e una chiave di accesso. La chiave non lascia il telefono.",
               "La fotocamera serve solo a leggere il codice di associazione. L'app non salva alcuna immagine.",
-              "Face ID protegge la chiave. Marcel Deck non riceve alcun dato biometrico: il telefono risponde solo sì o no."
+              "Face ID, l'impronta o il blocco schermo proteggono la chiave. Marcel Deck non riceve alcun dato biometrico: il telefono risponde solo sì o no."
             ]
           }
         ]

@@ -695,7 +695,10 @@
         "title": "From your phone",
         "blocks": [
           {
-            "p": "You can follow your sessions from an iPhone, with the Marcel Deck mobile app. The phone shows the deck of your computer: it keeps no session and no file."
+            "p": "You can follow your sessions from an iPhone, an iPad or an Android phone, with the Marcel Deck mobile app. The phone shows the deck of your computer: it keeps no session and no file."
+          },
+          {
+            "p": "On Android, download the `.apk` file from the [releases page]({repo}/releases/latest), then open it. Android asks you to let your browser install apps: accept. The iPhone app is in review for the App Store."
           },
           {
             "ol": [
@@ -709,7 +712,7 @@
               "**Follow** (the default): the phone reads the sessions, writes to Claude and answers its requests.",
               "**Full access**: the phone does everything the computer does, except manage the devices. You give it on the computer, device by device.",
               "The phone and the computer must be on the same network, or on the same private network (a VPN, for example Tailscale).",
-              "The key of the phone never leaves the phone. On an iPhone, Face ID or the passcode protects it."
+              "The key of the phone never leaves the phone. Face ID, the fingerprint or the screen lock protects it."
             ]
           },
           {
@@ -817,7 +820,7 @@
               "Tools specific to the Claude desktop app are not available: computer use, artifacts.",
               "Claude drives only browsers of the Chromium family, Arc aside.",
               "The Windows installer is not signed yet.",
-              "The iPhone app is not on the App Store yet: you build it from the source code. There is no Android app yet."
+              "The iPhone app is in review for the App Store. On Android, the app installs from the `.apk` file, outside the Play Store. The mobile app sends no notifications yet."
             ]
           }
         ]
@@ -851,7 +854,7 @@
               "The mobile app connects only to your computer, on your network. It sends nothing to a Marcel Deck server: there is none.",
               "It keeps on the phone the name and the address of your computers, and a sign-in key. The key does not leave the phone.",
               "The camera is used only to read the pairing code. The app saves no picture.",
-              "Face ID protects the key. Marcel Deck receives no biometric data: the phone only answers yes or no."
+              "Face ID, the fingerprint or the screen lock protects the key. Marcel Deck receives no biometric data: the phone only answers yes or no."
             ]
           }
         ]

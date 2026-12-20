@@ -695,7 +695,10 @@
         "title": "Vanaf je telefoon",
         "blocks": [
           {
-            "p": "Je kunt je sessies volgen vanaf een iPhone, met de mobiele app Marcel Deck. De telefoon toont het deck van je computer: hij bewaart geen sessies en geen bestanden."
+            "p": "Je kunt je sessies volgen vanaf een iPhone, een iPad of een Android-telefoon, met de mobiele app Marcel Deck. De telefoon toont het deck van je computer: hij bewaart geen sessies en geen bestanden."
+          },
+          {
+            "p": "Op Android download je het bestand `.apk` van de [releasepagina]({repo}/releases/latest) en open je het. Android vraagt of je browser apps mag installeren: sta het toe. De iPhone-app wordt beoordeeld voor de App Store."
           },
           {
             "ol": [
@@ -709,7 +712,7 @@
               "**Volgen** (standaard): de telefoon leest de sessies, schrijft naar Claude en beantwoordt zijn vragen.",
               "**Volledige toegang**: de telefoon kan alles wat de computer kan, behalve de apparaten beheren. Je geeft die op de computer, per apparaat.",
               "De telefoon en de computer moeten op hetzelfde netwerk zitten, of op hetzelfde privénetwerk (een VPN, bijvoorbeeld Tailscale).",
-              "De sleutel van de telefoon verlaat de telefoon nooit. Op een iPhone beschermt Face ID of de toegangscode hem."
+              "De sleutel van de telefoon verlaat de telefoon nooit. Face ID, de vingerafdruk of de schermvergrendeling beschermt hem."
             ]
           },
           {
@@ -817,7 +820,7 @@
               "Tools die alleen in de desktopapp van Claude zitten, zijn niet beschikbaar: computerbesturing, artifacts.",
               "Claude bestuurt alleen browsers van de Chromium-familie, behalve Arc.",
               "Het Windows-installatieprogramma is nog niet ondertekend.",
-              "De iPhone-app staat nog niet in de App Store: je bouwt hem uit de broncode. Er is nog geen Android-app."
+              "De iPhone-app wordt beoordeeld voor de App Store. Op Android installeer je de app uit het bestand `.apk`, buiten de Play Store. De mobiele app stuurt nog geen meldingen."
             ]
           }
         ]
@@ -851,7 +854,7 @@
               "De mobiele app maakt alleen verbinding met je computer, op je netwerk. Hij stuurt niets naar een server van Marcel Deck: die bestaat niet.",
               "Hij bewaart op de telefoon de naam en het adres van je computers en een inlogsleutel. De sleutel verlaat de telefoon niet.",
               "De camera dient alleen om de koppelcode te lezen. De app bewaart geen beeld.",
-              "Face ID beschermt de sleutel. Marcel Deck ontvangt geen biometrische gegevens: de telefoon antwoordt alleen ja of nee."
+              "Face ID, de vingerafdruk of de schermvergrendeling beschermt de sleutel. Marcel Deck ontvangt geen biometrische gegevens: de telefoon antwoordt alleen ja of nee."
             ]
           }
         ]

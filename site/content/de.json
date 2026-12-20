@@ -695,7 +695,10 @@
         "title": "Von deinem Telefon aus",
         "blocks": [
           {
-            "p": "Du kannst deine Sitzungen von einem iPhone aus verfolgen, mit der mobilen App Marcel Deck. Das Telefon zeigt das Deck deines Computers: Es speichert weder Sitzungen noch Dateien."
+            "p": "Du kannst deine Sitzungen von einem iPhone, einem iPad oder einem Android-Telefon aus verfolgen, mit der mobilen App Marcel Deck. Das Telefon zeigt das Deck deines Computers: Es speichert weder Sitzungen noch Dateien."
+          },
+          {
+            "p": "Unter Android lädst du die Datei `.apk` von der [Release-Seite]({repo}/releases/latest) herunter und öffnest sie. Android fragt, ob dein Browser Apps installieren darf: Erlaube es. Die iPhone-App wird gerade für den App Store geprüft."
           },
           {
             "ol": [
@@ -709,7 +712,7 @@
               "**Mitverfolgen** (Standard): Das Telefon liest die Sitzungen, schreibt Claude und beantwortet seine Anfragen.",
               "**Vollzugriff**: Das Telefon kann alles, was der Computer kann, außer die Geräte verwalten. Du gibst ihn am Computer, Gerät für Gerät.",
               "Telefon und Computer müssen im selben Netzwerk sein oder im selben privaten Netzwerk (ein VPN, zum Beispiel Tailscale).",
-              "Der Schlüssel des Telefons verlässt das Telefon nie. Auf dem iPhone schützt ihn Face ID oder der Code."
+              "Der Schlüssel des Telefons verlässt das Telefon nie. Face ID, der Fingerabdruck oder die Displaysperre schützt ihn."
             ]
           },
           {
@@ -817,7 +820,7 @@
               "Tools, die es nur in der Desktop-App von Claude gibt, sind nicht verfügbar: Computersteuerung, Artifacts.",
               "Claude steuert nur Browser der Chromium-Familie, außer Arc.",
               "Das Windows-Installationsprogramm ist noch nicht signiert.",
-              "Die iPhone-App ist noch nicht im App Store: Du baust sie aus dem Quellcode. Eine Android-App gibt es noch nicht."
+              "Die iPhone-App wird gerade für den App Store geprüft. Unter Android installierst du die App aus der Datei `.apk`, außerhalb des Play Store. Die mobile App sendet noch keine Benachrichtigungen."
             ]
           }
         ]
@@ -851,7 +854,7 @@
               "Die mobile App verbindet sich nur mit deinem Computer, in deinem Netzwerk. Sie sendet nichts an einen Marcel-Deck-Server: Es gibt keinen.",
               "Sie speichert auf dem Telefon den Namen und die Adresse deiner Computer und einen Anmeldeschlüssel. Der Schlüssel verlässt das Telefon nicht.",
               "Die Kamera dient nur zum Lesen des Kopplungscodes. Die App speichert kein Bild.",
-              "Face ID schützt den Schlüssel. Marcel Deck erhält keine biometrischen Daten: Das Telefon antwortet nur mit Ja oder Nein."
+              "Face ID, der Fingerabdruck oder die Displaysperre schützt den Schlüssel. Marcel Deck erhält keine biometrischen Daten: Das Telefon antwortet nur mit Ja oder Nein."
             ]
           }
         ]

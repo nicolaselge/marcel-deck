@@ -109,11 +109,12 @@ function keys(combo, names) {
   return caps(pc, 'k-pc') + caps(mac, 'k-mac');
 }
 
-// Inline text: `code`, **bold**, [[keys]] and {repo}-style values from site.config.json.
+// Inline text: `code`, **bold**, [links](https://…), [[keys]] and {repo}-style values from site.config.json.
 function inline(text, c) {
   return esc(String(text).replace(/\{repo\}/g, cfg.repo))
     .replace(/`([^`]+)`/g, (m, x) => `<code>${x}</code>`)
     .replace(/\*\*([^*]+)\*\*/g, (m, x) => `<strong>${x}</strong>`)
+    .replace(/\[([^[\]]+)\]\((https:\/\/[^)\s"]+)\)/g, (m, x, url) => `<a href="${url}">${x}</a>`)
     .replace(/\[\[([^\]]+)\]\]/g, (m, x) => keys(x, c.site.keys));
 }
 
