@@ -9,7 +9,7 @@ promotional text 170, keywords 100 characters.
 |---|---|
 | Bundle ID | `io.github.nicolaselge.marceldeck.mobile` |
 | SKU | `marcel-deck-mobile` |
-| Primary language | English (U.S.) |
+| Primary language | French (English added as a second language) |
 | Category | Developer Tools |
 | Secondary category | Productivity |
 | Price | Free |
