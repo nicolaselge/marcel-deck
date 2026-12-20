@@ -660,7 +660,12 @@ input.field-input:placeholder-shown { text-overflow: ellipsis; }
 .boot svg { width: 100px; height: 100px; overflow: visible; }
 .boot .ring { stroke-dasharray: 300; stroke-dashoffset: 300; animation: draw 1.1s var(--ease-out) forwards; }
 .boot .core { transform-origin: 50px 50px; animation: core-in .7s .35s var(--spring) backwards; }
-.boot .sat { transform-origin: 50px 50px; animation: spin 1.4s .5s linear infinite; }
+/* The moon goes round the ring itself: one move along the long axis, one along the short axis, half a turn apart.
+   At rest it sits at the right end of the ring. */
+.boot .sat-x { animation: sat-x .7s cubic-bezier(.37, 0, .63, 1) -.7s infinite alternate; }
+.boot .sat-y { animation: sat-y .7s cubic-bezier(.37, 0, .63, 1) -.35s infinite alternate; }
+@keyframes sat-x { from { transform: translateX(-88px); } to { transform: none; } }
+@keyframes sat-y { from { transform: translateY(-18px); } to { transform: translateY(18px); } }
 .boot-title { font: 400 20px var(--font-display); letter-spacing: .05em; }
 .boot-sub { font: 12px var(--font-code); color: var(--faint); min-height: 1.5em; }
 
