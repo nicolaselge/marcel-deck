@@ -62,17 +62,52 @@ for (const dir of ['values', 'values-night']) {
 // gesture bar and the keyboard: the page behind the bars is the dark background of the theme.
 const activity = join(app, 'src', 'main', 'java', 'io', 'github', 'nicolaselge', 'marceldeck', 'mobile', 'MainActivity.kt');
 edit(activity, s => {
-  if (s.includes('setOnApplyWindowInsetsListener')) return s;
+  if (s.includes('__marcelDeckBack')) return s;
   must(s, 'class MainActivity : TauriActivity()', 'MainActivity.kt');
   return `package io.github.nicolaselge.marceldeck.mobile
 
 import android.os.Bundle
 import android.view.View
+import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
+  private var web: WebView? = null
+
+  // Back never walks the history of the web view: that history is the first page of the app, then the deck,
+  // and the first page connects again at once. The page closes its top layer (a menu, a dialog, the drawer)
+  // through window.__marcelDeckBack; with nothing open, the app goes to the background, the deck kept as it is.
+  private val back = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+      val view = web ?: return leave()
+      view.evaluateJavascript("(function(){try{return !!(window.__marcelDeckBack&&window.__marcelDeckBack())}catch(e){return false}})()") { done ->
+        if (done != "true") leave()
+      }
+    }
+  }
+
+  private fun leave() { moveTaskToBack(true) }
+
+  // The callback added last answers first: put this one back on top after Tauri adds its own.
+  private fun onTop() {
+    back.remove()
+    onBackPressedDispatcher.addCallback(this, back)
+  }
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    web = webView
+    onTop()
+  }
+
+  override fun onWebViewHistoryChanged(webView: WebView) {
+    super.onWebViewHistoryChanged(webView)
+    onTop()
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)

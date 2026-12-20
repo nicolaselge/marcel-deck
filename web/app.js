@@ -1104,6 +1104,7 @@ function dialog(inner, { className = '', onClose, scrimClass = '' } = {}) {
   };
   scrim.addEventListener('pointerdown', e => { if (e.target === scrim) close(); });
   document.addEventListener('keydown', onKey, true);
+  scrim.closeDialog = close;   // for the back button of Android (see deckBack)
   document.body.append(scrim);
   return { el, close, scrim };
 }
@@ -3918,6 +3919,15 @@ async function boot() {
     const sw = h(`<button type="button" class="rail-switch">${ico('swap')}<span>${t("Changer d'ordinateur")}</span>${ico('caret-right')}</button>`);
     sw.onclick = () => toShell('switch');
     $('#railFoot').before(sw);
+    // The back button of Android (mobile/scripts/android-patch.mjs) asks this first. It closes the top layer:
+    // a menu, a dialog, the drawer. False when nothing is open: the app then goes to the background.
+    window.__marcelDeckBack = () => {
+      if (openPop) { closePopover(); return true; }
+      const top = $$('.scrim:not(.closing)').at(-1);
+      if (top?.closeDialog) { top.closeDialog(); return true; }
+      if ($('#app').classList.contains('drawer-open')) { closeDrawer(); return true; }
+      return false;
+    };
   }
   // A phone opens on the session that waits for an answer.
   if (onDevice() && innerWidth <= 760 && [...state.sessions.values()].some(s => status(s) === 'waiting')) jumpTo('waiting');

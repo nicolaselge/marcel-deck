@@ -282,6 +282,13 @@
     let from = 'pair';
     $('help').textContent = t('help'); $('help').onclick = () => { from = page.dataset.view; page.dataset.view = 'guide'; $('guide_title').focus(); };
     $('guideBack').textContent = t('back'); $('guideBack').onclick = () => { page.dataset.view = from; $('help').focus(); };
+    // The back button of Android (scripts/android-patch.mjs): leave the guide, or the pairing page for the list.
+    // False when there is nothing to leave: the app then goes to the background.
+    window.__marcelDeckBack = () => {
+      if (page.dataset.view === 'guide') { $('guideBack').click(); return true; }
+      if (!$('back').hidden) { $('back').click(); return true; }
+      return false;
+    };
     for (const k of ['title', 'same_t', 'same', 'away_t', 'away', 's1', 's2', 's3', 's4', 'note']) $('guide_' + k).textContent = t('help_' + k);
     if (!invoke) return fail(t('error', { detail: 'no native side' }));
     computers = await invoke('shell_state');
