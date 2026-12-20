@@ -143,6 +143,17 @@
         "shotAlt": "La página de estadísticas: gastos por día, límites del plan y sesiones más caras."
       },
       {
+        "id": "cerebro",
+        "title": "Un cerebro que recuerda por Claude",
+        "text": "Cerebro guarda lo que Claude aprende: sus preferencias, y las decisiones y lecciones de cada organización. Claude lo relee antes de buscar en otro sitio o de volver a preguntarle. También confía cada tarea al modelo más barato que la hace bien.",
+        "points": [
+          "Una constelación viva: cada nota es una estrella que se enciende cuando Claude la consulta",
+          "Expertos por campo y un consejo 360 con otros modelos mediante OpenRouter, siempre con su acuerdo",
+          "Sus preferencias compartidas, el saber de cada organización por separado"
+        ],
+        "shotAlt": "La vista Cerebro: las notas en constelación, agrupadas por rama alrededor del perfil."
+      },
+      {
         "id": "screens",
         "title": "Del teléfono a la pantalla 32:9",
         "text": "La cuadrícula va de 1 a 16 paneles. Las cuadrículas anchas sirven para pantallas 21:9 y 32:9. En un teléfono, el deck muestra un panel a la vez y la lista se abre en un panel lateral.",
@@ -691,6 +702,29 @@
         ]
       },
       {
+        "id": "cerebro",
+        "title": "Cerebro",
+        "blocks": [
+          {
+            "p": "Cerebro es la memoria duradera de Claude. Actívelo para una organización: ajustes de la organización, pestaña Cerebro. Abra la vista con el icono del cerebro de la barra superior, o con [[alt+C]]."
+          },
+          {
+            "ul": [
+              "**Memoria**: durante sus sesiones, Claude anota solo lo que aprende. Sus preferencias (Perfil) son comunes a todas sus organizaciones. Las decisiones, las lecciones y los recursos se quedan en su organización.",
+              "**Constelación**: cada nota es una estrella. Su color indica la rama, su tamaño el número de lecturas, su brillo lo reciente que es. Cuando Claude consulta una nota, una luz va del centro a su estrella.",
+              "**Notas**: haga clic en una estrella para leer o corregir la nota. Tire de una estrella: vuelve a su sitio. El menú Mantenimiento reúne las notas por revisar, los duplicados y la papelera.",
+              "**Expertos**: Claude confía cada tarea al modelo más barato que la hace bien. Consulta a un experto del campo: desarrollo, diseño, negocio, 3D o verdad científica."
+            ]
+          },
+          {
+            "p": "Para una decisión real, Claude puede reunir un consejo 360: varios expertos y, con una clave de OpenRouter, otros modelos. Una tarjeta le muestra el objetivo, los participantes, el texto enviado y el coste estimado. No se gasta nada sin su acuerdo, salvo si acepta automáticamente bajo un tope mensual."
+          },
+          {
+            "note": "La clave de OpenRouter es opcional. El botón « Probar la clave » la verifica gratis. Con una cuenta gratuita de OpenRouter, el consejo usa modelos gratuitos."
+          }
+        ]
+      },
+      {
         "id": "remote",
         "title": "Desde tu teléfono",
         "blocks": [
@@ -840,6 +874,7 @@
               "Marcel Deck se ejecuta en tu equipo. Tus sesiones, tus archivos y tus ajustes se quedan en tu máquina.",
               "No hay medición de audiencia, ni rastreadores, ni cuenta de Marcel Deck.",
               "Claude Code se comunica con Anthropic, como en un terminal. Esos intercambios siguen las reglas de tu cuenta de Anthropic.",
+              "Cerebro guarda sus notas en su ordenador. Si añade una clave de OpenRouter, el texto de un consejo 360 va a OpenRouter y a los modelos elegidos, solo tras su acuerdo o bajo el tope que haya fijado.",
               "La app busca actualizaciones en GitHub. GitHub recibe entonces tu dirección IP, como en cualquier descarga."
             ]
           }

@@ -143,6 +143,17 @@
         "shotAlt": "De statistiekenpagina: uitgaven per dag, abonnementslimieten en de duurste sessies."
       },
       {
+        "id": "cerebro",
+        "title": "Een brein dat onthoudt voor Claude",
+        "text": "Cerebro bewaart wat Claude leert: uw voorkeuren, en de beslissingen en lessen van elke organisatie. Claude leest het voordat het elders zoekt of u opnieuw iets vraagt. Het geeft ook elke taak aan het goedkoopste model dat haar goed doet.",
+        "points": [
+          "Een levend sterrenbeeld: elke notitie is een ster die oplicht wanneer Claude haar leest",
+          "Experts per vakgebied en een 360-raad met andere modellen via OpenRouter, altijd met uw akkoord",
+          "Uw voorkeuren gedeeld, de kennis van elke organisatie apart"
+        ],
+        "shotAlt": "De Cerebro-weergave: de notities als sterrenbeeld, per tak gegroepeerd rond het profiel."
+      },
+      {
         "id": "screens",
         "title": "Van telefoon tot 32:9-scherm",
         "text": "De indeling gaat van 1 tot 16 panelen. De brede indelingen zijn bedoeld voor 21:9- en 32:9-schermen. Op een telefoon toont het deck één paneel tegelijk en opent de lijst als lade.",
@@ -691,6 +702,29 @@
         ]
       },
       {
+        "id": "cerebro",
+        "title": "Cerebro",
+        "blocks": [
+          {
+            "p": "Cerebro is het blijvende geheugen van Claude. Zet het aan voor een organisatie: organisatie-instellingen, tabblad Cerebro. Open de weergave met het brein-icoon in de bovenbalk, of met [[alt+C]]."
+          },
+          {
+            "ul": [
+              "**Geheugen**: tijdens uw sessies noteert Claude zelf wat het leert. Uw voorkeuren (Profiel) gelden voor al uw organisaties. Beslissingen, lessen en bronnen blijven in hun organisatie.",
+              "**Sterrenbeeld**: elke notitie is een ster. De kleur geeft de tak, de grootte het aantal keer gelezen, de glans hoe recent ze is. Wanneer Claude een notitie leest, gaat er een licht van het midden naar haar ster.",
+              "**Notities**: klik op een ster om de notitie te lezen of te verbeteren. Trek aan een ster: ze veert terug naar haar plek. Het menu Onderhoud verzamelt de notities om na te kijken, de dubbele en de prullenbak.",
+              "**Experts**: Claude geeft elke taak aan het goedkoopste model dat haar goed doet. Het raadpleegt een expert van het vakgebied: ontwikkeling, design, business, 3D of wetenschappelijke waarheid."
+            ]
+          },
+          {
+            "p": "Voor een echte beslissing kan Claude een 360-raad samenstellen: meerdere experts en, met een OpenRouter-sleutel, andere modellen. Een kaart toont u het doel, de deelnemers, de tekst die vertrekt en de geschatte kosten. Er wordt niets uitgegeven zonder uw akkoord, tenzij u automatisch akkoord gaat onder een maandplafond."
+          },
+          {
+            "note": "De OpenRouter-sleutel is optioneel. De knop « Sleutel testen » controleert hem gratis. Met een gratis OpenRouter-account gebruikt de raad gratis modellen."
+          }
+        ]
+      },
+      {
         "id": "remote",
         "title": "Vanaf je telefoon",
         "blocks": [
@@ -840,6 +874,7 @@
               "Marcel Deck draait op je computer. Je sessies, je bestanden en je instellingen blijven op je machine.",
               "Er is geen bezoekersmeting, geen tracker en geen Marcel Deck-account.",
               "Claude Code communiceert met Anthropic, net als in een terminal. Daarvoor gelden de regels van je Anthropic-account.",
+              "Cerebro bewaart zijn notities op uw computer. Als u een OpenRouter-sleutel toevoegt, gaat de tekst van een 360-raad naar OpenRouter en de gekozen modellen, alleen na uw akkoord of onder het plafond dat u instelde.",
               "De app zoekt updates op GitHub. GitHub ontvangt dan je IP-adres, zoals bij elke download."
             ]
           }

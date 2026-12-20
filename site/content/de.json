@@ -143,6 +143,17 @@
         "shotAlt": "Die Statistikseite: Ausgaben pro Tag, Tariflimits und die teuersten Sitzungen."
       },
       {
+        "id": "cerebro",
+        "title": "Ein Gehirn, das sich für Claude erinnert",
+        "text": "Cerebro behält, was Claude lernt: Ihre Vorlieben sowie die Entscheidungen und Lektionen jeder Organisation. Claude liest es, bevor es anderswo sucht oder Sie erneut fragt. Außerdem gibt es jede Aufgabe an das günstigste Modell, das sie gut erledigt.",
+        "points": [
+          "Eine lebendige Sternkarte: Jede Notiz ist ein Stern, der aufleuchtet, wenn Claude sie liest",
+          "Experten für jedes Gebiet und ein 360-Rat mit anderen Modellen über OpenRouter, immer mit Ihrer Zustimmung",
+          "Ihre Vorlieben gemeinsam, das Wissen jeder Organisation getrennt"
+        ],
+        "shotAlt": "Die Cerebro-Ansicht: die Notizen als Sternkarte, nach Zweigen um das Profil gruppiert."
+      },
+      {
         "id": "screens",
         "title": "Vom Smartphone bis zum 32:9-Bildschirm",
         "text": "Das Raster reicht von 1 bis 16 Panels. Die breiten Raster sind für 21:9- und 32:9-Bildschirme gedacht. Auf einem Smartphone zeigt das Deck ein Panel nach dem anderen, und die Liste klappt seitlich aus.",
@@ -691,6 +702,29 @@
         ]
       },
       {
+        "id": "cerebro",
+        "title": "Cerebro",
+        "blocks": [
+          {
+            "p": "Cerebro ist das dauerhafte Gedächtnis von Claude. Schalten Sie es für eine Organisation ein: Organisationseinstellungen, Tab Cerebro. Öffnen Sie die Ansicht mit dem Gehirn-Symbol in der oberen Leiste oder mit [[alt+C]]."
+          },
+          {
+            "ul": [
+              "**Gedächtnis**: In Ihren Sitzungen notiert Claude selbst, was es lernt. Ihre Vorlieben (Profil) gelten für alle Ihre Organisationen. Entscheidungen, Lektionen und Ressourcen bleiben in ihrer Organisation.",
+              "**Sternkarte**: Jede Notiz ist ein Stern. Seine Farbe zeigt den Zweig, seine Größe die Zahl der Lesevorgänge, sein Leuchten die Aktualität. Wenn Claude eine Notiz liest, läuft ein Licht von der Mitte zu ihrem Stern.",
+              "**Notizen**: Klicken Sie auf einen Stern, um die Notiz zu lesen oder zu korrigieren. Ziehen Sie an einem Stern: Er springt an seinen Platz zurück. Das Menü Pflege sammelt die zu prüfenden Notizen, die Doppelten und den Papierkorb.",
+              "**Experten**: Claude gibt jede Aufgabe an das günstigste Modell, das sie gut erledigt. Es fragt einen Experten des Gebiets: Entwicklung, Design, Business, 3D oder wissenschaftliche Wahrheit."
+            ]
+          },
+          {
+            "p": "Für eine echte Entscheidung kann Claude einen 360-Rat zusammenstellen: mehrere Experten und, mit einem OpenRouter-Schlüssel, andere Modelle. Eine Karte zeigt Ihnen das Ziel, die Teilnehmer, den gesendeten Text und die geschätzten Kosten. Nichts wird ohne Ihre Zustimmung ausgegeben, außer Sie stimmen automatisch unter einer monatlichen Obergrenze zu."
+          },
+          {
+            "note": "Der OpenRouter-Schlüssel ist optional. Die Schaltfläche « Schlüssel testen » prüft ihn kostenlos. Mit einem kostenlosen OpenRouter-Konto nutzt der Rat kostenlose Modelle."
+          }
+        ]
+      },
+      {
         "id": "remote",
         "title": "Von deinem Telefon aus",
         "blocks": [
@@ -840,6 +874,7 @@
               "Marcel Deck läuft auf deinem Computer. Deine Sitzungen, deine Dateien und deine Einstellungen bleiben auf deinem Rechner.",
               "Es gibt keine Reichweitenmessung, keinen Tracker und kein Marcel-Deck-Konto.",
               "Claude Code tauscht sich mit Anthropic aus, wie in einem Terminal. Dafür gelten die Regeln deines Anthropic-Kontos.",
+              "Cerebro behält seine Notizen auf Ihrem Computer. Wenn Sie einen OpenRouter-Schlüssel hinzufügen, geht der Text eines 360-Rats an OpenRouter und die gewählten Modelle, nur nach Ihrer Zustimmung oder unter der von Ihnen gesetzten Obergrenze.",
               "Die App sucht auf GitHub nach Updates. GitHub erhält dabei deine IP-Adresse, wie bei jedem Download."
             ]
           }

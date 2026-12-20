@@ -237,7 +237,7 @@ const footer = c => `<footer class="foot">
 // ---------- Home ----------
 function home(c, lang) {
   const h = c.home;
-  const shots = { orgs: 'theme', git: 'git', stats: 'stats' };
+  const shots = { orgs: 'theme', git: 'git', stats: 'stats', cerebro: 'cerebro' };
   const states = h.states.items.map(s => `<li class="state" data-s="${s.state}"><div class="pane" aria-hidden="true"><span class="orb"></span><i></i><i></i><i></i></div><h3>${inline(s.name, c)}</h3><p>${inline(s.text, c)}</p></li>`).join('');
   let withShot = 0;
   const feats = h.features.map(f => `<section class="feat${shots[f.id] ? ' has-shot' + (withShot++ % 2 ? ' flip' : '') : ''}" id="${f.id}">

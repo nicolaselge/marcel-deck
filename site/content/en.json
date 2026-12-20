@@ -143,6 +143,17 @@
         "shotAlt": "The statistics page: spending by day, plan limits and the most expensive sessions."
       },
       {
+        "id": "cerebro",
+        "title": "A brain that remembers for Claude",
+        "text": "Cerebro keeps what Claude learns: your preferences, and the decisions and lessons of each organisation. Claude reads it before it searches elsewhere or asks you again. It also gives each task to the cheapest model that does it well.",
+        "points": [
+          "A living constellation: each note is a star that lights up when Claude reads it",
+          "Experts for each field, and a 360 council with other models through OpenRouter, always with your approval",
+          "Your preferences shared, the knowledge of each organisation kept apart"
+        ],
+        "shotAlt": "The Cerebro view: the notes as a constellation, grouped by branch around the profile."
+      },
+      {
         "id": "screens",
         "title": "From phones to 32:9 screens",
         "text": "The grid goes from 1 to 16 panes. Wide grids are for 21:9 and 32:9 screens. On a phone, the deck shows one pane at a time and the list opens as a drawer.",
@@ -691,6 +702,29 @@
         ]
       },
       {
+        "id": "cerebro",
+        "title": "Cerebro",
+        "blocks": [
+          {
+            "p": "Cerebro is the lasting memory of Claude. Turn it on for an organisation: organisation settings, Cerebro tab. Open the view with the brain icon in the top bar, or with [[alt+C]]."
+          },
+          {
+            "ul": [
+              "**Memory**: during your sessions, Claude writes down on its own what it learns. Your preferences (Profile) are shared by all your organisations. The decisions, lessons and resources stay in their organisation.",
+              "**Constellation**: each note is a star. Its colour gives the branch, its size the number of reads, its glow how recent it is. When Claude reads a note, a light goes from the centre to its star.",
+              "**Notes**: click a star to read or correct the note. Pull a star: it springs back to its place. The Upkeep menu gathers the notes to review, the duplicates and the trash.",
+              "**Experts**: Claude gives each task to the cheapest model that does it well. It asks an expert of the field: development, design, business, 3D or scientific truth."
+            ]
+          },
+          {
+            "p": "For a real decision, Claude can bring together a 360 council: several experts and, with an OpenRouter key, other models. A card shows you the goal, the participants, the text that is sent and the estimated cost. Nothing is spent without your approval, unless you accept automatically under a monthly cap."
+          },
+          {
+            "note": "The OpenRouter key is optional. The « Test the key » button checks it for free. With a free OpenRouter account, the council uses free models."
+          }
+        ]
+      },
+      {
         "id": "remote",
         "title": "From your phone",
         "blocks": [
@@ -840,6 +874,7 @@
               "Marcel Deck runs on your computer. Your sessions, your files and your settings stay on your machine.",
               "There is no analytics, no tracker and no Marcel Deck account.",
               "Claude Code talks to Anthropic, as it does in a terminal. These exchanges follow the rules of your Anthropic account.",
+              "Cerebro keeps its notes on your computer. If you add an OpenRouter key, the text of a 360 council goes to OpenRouter and the chosen models, only after your approval or under the cap you set.",
               "The app looks for updates on GitHub. GitHub then receives your IP address, as for any download."
             ]
           }

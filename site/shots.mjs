@@ -282,6 +282,8 @@ wave.forEach((cost, i) => {
 });
 [0.6, 1.1, 0.3, 1.9, 2.2, 1.4, 0.9].forEach((c, i) => { ledger.default.h[new Date(now - (6 - i) * HOUR).toISOString().slice(0, 13)] = c; });
 write('ledger.json', ledger);
+// A brain for the Cerebro picture: fake notes, written by the same script as the tests (it refuses any folder outside the temp folder).
+execFileSync(process.execPath, [path.join(REPO, 'server', 'test', 'seed-brain.mjs'), DATA, 'default', '180'], { stdio: 'ignore' });
 
 // ---------- What the page sees ----------
 // The server marks every session idle when it starts, and the plan limits need a real account.
@@ -355,6 +357,8 @@ const SHOTS = {
   theme: click('#openSettings') + click('.settings-nav button[data-t=theme]'),
   git: click('.pane .git-chip') + click('.git-pop [data-a=graph]', 2200) + click('#gitView .gr:not(.wip)', 1500),
   stats: click('#openStats', 1800),
+  // The stars fly out of the core at the opening: the picture waits until they settle.
+  cerebro: click('#openCerebro', 5200),
 };
 
 const CLIP = { theme: '.dialog' };
