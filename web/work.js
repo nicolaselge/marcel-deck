@@ -245,3 +245,75 @@ export function mcpEditor(o, off) {
   load();
   return el;
 }
+
+// ---------- Skills of the organization ----------
+
+/** Skills added to every session of an organization. Each change goes to the server at once (a copy of the skill), not with "Enregistrer". */
+export function skillsEditor(o) {
+  const el = x.h(`<div class="skills"><p class="help">${t("Ajoutez des skills à toutes les sessions de cette organisation, quel que soit son compte Claude. Chaque skill est copiée ici : elle reste disponible même si le compte d'origine change.")}</p>
+    <p class="help">${t("Les changements s'appliquent aux prochaines sessions.")}</p>
+    <div class="field"><span class="field-label">${t('Ajoutées')}</span><div class="skill-added mcp-list"></div></div>
+    <div class="field"><span class="field-label">${t('Disponibles')}</span>
+      <div class="search-wrap">${x.ico('magnifying-glass')}<input class="field-input" type="text" data-a="filter" placeholder="${t('Filtrer les skills…')}" aria-label="${t('Filtrer les skills…')}"></div>
+      <div class="skill-avail mcp-list"></div></div>
+    <div class="field"><span class="field-label">${t('Ajouter depuis un dossier…')}</span>
+      <div class="skill-path"><input class="field-input" type="text" data-a="path" placeholder="${t('Dossier de la skill, par exemple ~/mes-skills/ma-skill')}" aria-label="${t('Dossier de la skill')}" spellcheck="false" autocomplete="off">
+      <button type="button" class="btn sm" data-a="addpath">${x.ico('plus')} <span>${t('Ajouter')}</span></button></div></div></div>`);
+  const added = $('.skill-added', el), avail = $('.skill-avail', el), filter = $('[data-a=filter]', el), pathIn = $('[data-a=path]', el);
+  let data = { added: [], available: [] };
+  const where = s => s.origin || x.shortPath?.(s.source) || s.source;
+  const say = (text, icon = '') => `<p class="mcp-load">${icon ? x.ico(icon) + ' ' : ''}${x.esc(text)}</p>`;
+  const act = async fn => {
+    let ok = true;
+    try { await fn(); } catch (e) { ok = false; x.toast(e.message, 'error'); }
+    await load();
+    return ok;
+  };
+  const addFrom = source => act(() => x.api('POST', `/api/orgs/${o.id}/skills`, { source }).then(r => { x.toast(t('Skill ajoutée : {name}', { name: r.skill.name }), 'info', 'check-circle'); }));
+  const desc = s => `<small class="skill-desc">${x.esc(s.description || '')}</small>`;
+  const paintAdded = () => {
+    added.innerHTML = data.added.length ? '' : say(t('Aucune skill ajoutée.'));
+    for (const s of data.added) {
+      const row = x.h(`<div class="mcp-row skill-row"><div class="skill-main"><b class="skill-name">${x.esc(s.name)}</b>${desc(s)}
+        <span class="skill-meta"><span class="skill-origin">${x.ico('folder-simple')}<bdi dir="ltr">${x.esc(where(s))}</bdi></span>${s.sourceChanged ? `<span class="skill-tag wait">${t('Modifiée à la source')}</span>` : ''}${s.sourceMissing ? `<span class="skill-tag bad">${t('Source introuvable')}</span>` : ''}</span></div>
+        <div class="skill-acts"></div></div>`);
+      const acts = $('.skill-acts', row);
+      if (s.sourceChanged && !s.sourceMissing) {
+        const b = x.h(`<button type="button" class="btn sm">${x.ico('arrow-clockwise')} <span>${t('Mettre à jour')}</span></button>`);
+        b.onclick = () => { b.disabled = true; act(() => x.api('POST', `/api/orgs/${o.id}/skills/${encodeURIComponent(s.slug)}/update`).then(() => x.toast(t('Skill mise à jour : {name}', { name: s.name }), 'info', 'check-circle'))); };
+        acts.append(b);
+      }
+      const rm = x.h(`<button type="button" class="btn sm danger" aria-label="${t('Retirer')} ${x.esc(s.name)}">${x.ico('trash')} <span>${t('Retirer')}</span></button>`);
+      rm.onclick = async () => {
+        if (!(await x.confirmBox({ title: t('Retirer « {name} » ?', { name: s.name }), text: t("Cela retire seulement la copie de cette organisation. La skill d'origine reste en place."), ok: t('Retirer'), danger: true, icon: 'trash' }))) return;
+        act(() => x.api('DELETE', `/api/orgs/${o.id}/skills/${encodeURIComponent(s.slug)}`));
+      };
+      acts.append(rm); added.append(row);
+    }
+  };
+  const paintAvail = () => {
+    const q = filter.value.trim().toLowerCase();
+    const list = data.available.filter(s => !q || `${s.name} ${s.description} ${s.origin}`.toLowerCase().includes(q));
+    avail.innerHTML = list.length ? '' : say(data.available.length ? t('Aucun résultat.') : t('Aucune skill trouvée.'));
+    let last = null;
+    for (const s of list) {
+      if (s.origin !== last) { last = s.origin; avail.append(x.h(`<h4 class="skill-group">${x.ico('folder-simple')} <bdi dir="ltr">${x.esc(s.origin)}</bdi></h4>`)); }
+      const row = x.h(`<div class="mcp-row skill-row"><div class="skill-main"><b class="skill-name">${x.esc(s.name)}</b>${desc(s)}</div><div class="skill-acts"></div></div>`);
+      const b = x.h(`<button type="button" class="btn sm" aria-label="${t('Ajouter')} ${x.esc(s.name)}">${x.ico('plus')} <span>${t('Ajouter')}</span></button>`);
+      b.onclick = () => { b.disabled = true; addFrom(s.source); };
+      $('.skill-acts', row).append(b); avail.append(row);
+    }
+  };
+  async function load() {
+    try { data = await x.api('GET', `/api/orgs/${o.id}/skills`); }
+    catch (e) { added.innerHTML = say(e.message, 'warning'); return; }
+    paintAdded(); paintAvail();
+  }
+  filter.oninput = paintAvail;
+  const addPath = async () => { const v = pathIn.value.trim(); if (v && await addFrom(v)) pathIn.value = ''; };
+  $('[data-a=addpath]', el).onclick = addPath;
+  pathIn.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addPath(); } };
+  added.innerHTML = say(t('Chargement…'), 'circle-notch'); avail.innerHTML = '';
+  load();
+  return el;
+}

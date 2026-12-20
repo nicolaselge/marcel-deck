@@ -22,10 +22,13 @@ import { gitHost, hostBrief, gitForge, setIdentity, openPullRequest } from './fo
 import { GIT_ACTIONS, WORKTREE_DEFAULT, gitGraph, gitStatus, gitIndexPatch, gitAction, commitSource, worktreePlan, worktreeAdd, worktreeRemove } from './gitops.mjs';
 import { termMessage, termDetach, killTerminalsWhere, killAllTerminals, terminalAvailable, sessionTerminals, terminalText, terminalRun, setProcsListener, terminalJobs, hasJobs, terminalCwd, stopJob } from './terminal.mjs';
 import { commandRisks } from './guard.mjs';
+import * as cerebro from './cerebro.mjs';
+import * as orgskills from './orgskills.mjs';
 import qrcode from 'qrcode-generator';
 import { createAuth, isLocal, tokenOf, sessionCookie, COOKIE, followMay, followMaySay } from './auth.mjs';
 import { fsTree, fsFind, fsRead, fsWrite, watchSession, unwatchSession, closeWatch, cleanEditor } from './files.mjs';
-import { initUsage, ledgerSeed, repairStats, repairLedger, flushLedger, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, DECK_AGENTS, COST_POLICY, family, TZ } from './usage.mjs';
+import { initUsage, ledgerSeed, repairStats, repairLedger, flushLedger, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, deckAgents, cerebroOn, CEREBRO_POLICY, family, TZ, priceOf, units, EXPERT_DOMAINS } from './usage.mjs';
+import * as council from './council.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3737);
@@ -208,6 +211,10 @@ function claudeEnv(org) {
   return env;
 }
 
+/** Claude Code's auto memory folder of a project: <config folder>/projects/<cwd with every other character than a-z, 0-9 as "-">/memory. */
+const claudeMemoryDir = (org, cwd) => path.join(org.configDir || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'),
+  'projects', path.resolve(cwd).replace(/[^a-zA-Z0-9]/g, '-'), 'memory');
+
 /** Runs fn with the org's Claude config folder, for the SDK helpers that read it in-process. */
 async function withConfigDir(org, fn) {
   const before = process.env.CLAUDE_CONFIG_DIR;
@@ -218,9 +225,10 @@ async function withConfigDir(org, fn) {
 }
 
 function publicOrg(o) {
-  const { apiKey, oauthToken, ...rest } = o;
+  const { apiKey, oauthToken, openrouterKey, ...rest } = o;
   return {
     ...rest,
+    openrouterKeySet: !!openrouterKey,
     apiKeySet: !!(apiKey || process.env.ANTHROPIC_API_KEY),
     oauthTokenSet: !!(oauthToken || process.env.CLAUDE_CODE_OAUTH_TOKEN),
     rootOk: fs.existsSync(o.root),
@@ -276,7 +284,7 @@ function update(s, patch) {
 }
 function emit(s, event) {
   event.ts ??= Date.now();
-  if (event.kind === 'approval' || event.kind === 'question') { const p = pending.get(event.id); if (p) p.event = event; }   // for the inbox
+  if (event.kind === 'approval' || event.kind === 'question' || event.kind === 'budget') { const p = pending.get(event.id); if (p) p.event = event; }   // for the inbox
   fs.appendFile(logPath(s.id), JSON.stringify(event) + '\n', () => {});
   broadcast({ type: 'event', sessionId: s.id, event });
 }
@@ -512,10 +520,88 @@ async function guardTool(s, input, signal) {
   return input.permission_mode === 'plan' ? {} : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'Approved by the user in Marcel Deck, with the running processes shown.' } };
 }
 
+// ---------- Cerebro council (council.mjs): budget, external models, guard ----------
+
+/** Shows a card in the session and waits for the user's answer (true = approved). No answer in time, or a stop: refused. */
+function askUser(s, event, signal) {
+  return new Promise(resolve => {
+    const id = crypto.randomUUID();
+    let timer;
+    const end = ok => { clearTimeout(timer); resolve(ok); };
+    const drop = () => {
+      if (!pending.delete(id)) return;
+      end(false);
+      emit(s, { kind: 'answered', id, decision: 'deny' });
+      if (working(s.id)) update(s, { status: [...pending.values()].some(x => x.sessionId === s.id) ? 'waiting' : 'running' });
+    };
+    pending.set(id, { sessionId: s.id, resolve: r => end(r?.behavior === 'allow'), kind: event.kind, toolName: 'mcp__deck__cerebro_budget', input: {} });
+    emit(s, { ...event, id });
+    update(s, { status: 'waiting' });
+    timer = setTimeout(drop, GUARD_WAIT); timer.unref?.();
+    if (signal?.aborted) drop(); else signal?.addEventListener('abort', drop, { once: true });
+  });
+}
+
+/** The council state of the turn in progress: experts started, the approved budget. It ends with the turn. */
+const councilOf = s => { const t = running.get(s.id)?.turn; return t ? (t.cerebro ||= { experts: 0, budget: null }) : null; };
+
+/** cerebro_budget: approves alone under the monthly cap when the organization allows it, else asks the user with a card. */
+async function councilBudget(s, a) {
+  const org = getOrg(s.orgId), c = councilOf(s);
+  if (!c) throw new Error('No turn in progress.');
+  if (c.budget) return { approved: true, budget_id: c.budget.id, external_models: c.budget.models, note: 'A budget is already approved in this turn: use it.' };
+  const models = a.external ? await council.councilModels(org, org.openrouterKey) : [];
+  const estimate = Math.round(Number(a.estimate_usd || 0) * 10000) / 10000;
+  const dec = council.autoDecision(DATA_DIR, org, estimate, await getRates());
+  let approved = dec.auto;
+  if (!approved) {
+    approved = await askUser(s, { kind: 'budget', purpose: a.purpose, participants: a.participants, models, estimate,
+      shared: models.length ? String(a.shared_text || '').slice(0, 2000) : '', external: !!a.external, keySet: !!org.openrouterKey,
+      why: dec.reason, ...(dec.reason === 'cap' ? { used: dec.used, cap: dec.cap } : {}) }, running.get(s.id)?.abort.signal);
+  } else emit(s, { kind: 'info', text: 'Conseil 360 accepté automatiquement, sous le plafond du mois.' });
+  council.noteBudget(DATA_DIR, org.id, { approved, auto: dec.auto, estimate });
+  if (!approved) return { approved: false, message: 'The user refused the council (or did not answer). Continue alone, with one expert at most, and do not ask again in this turn.' };
+  c.budget = { id: crypto.randomUUID(), estimate, spent: 0, models };
+  return { approved: true, auto: dec.auto, budget_id: c.budget.id, external_models: models,
+    note: models.length ? 'Run the experts in parallel, each with its role, and ask each external model with ask_model.'
+      : a.external && !org.openrouterKey ? 'No OpenRouter key in this organization: the council runs with Claude experts only.' : 'Run the experts in parallel, each with its role.' };
+}
+
+/** ask_model: one OpenRouter call inside an approved budget. Its real cost goes to the budget, the month and the ledger. */
+async function councilAsk(s, a) {
+  const org = getOrg(s.orgId), b = councilOf(s)?.budget;
+  if (!b || b.id !== a.budget_id) throw new Error('No approved budget with this id in this turn: call cerebro_budget first.');
+  if (!b.models.includes(a.model)) throw new Error(`This model is not in the approved council. Approved: ${b.models.join(', ') || 'none'}.`);
+  if (b.spent >= b.estimate) throw new Error(`The approved budget is spent (${b.spent.toFixed(4)} of ${b.estimate} USD). Write the synthesis with what you have.`);
+  const r = await council.askModel(org.openrouterKey, { model: a.model, system: a.system, prompt: a.prompt, maxTokens: a.max_tokens });
+  b.spent += r.cost;
+  council.noteExternal(DATA_DIR, org.id, a.model, r.cost);
+  if (r.cost || r.tokens) ledgerAdd(org.id, { cost: r.cost, tokens: r.tokens, byFamily: { openrouter: r.cost } });
+  return `${r.text}\n\n(${r.model}, real cost ${r.cost.toFixed(4)} USD, budget left ${Math.max(0, b.estimate - b.spent).toFixed(4)} USD)`;
+}
+
+/** A second deck-expert-* in the same turn, without a budget: refused, with the way to ask for it. */
+function guardCouncil(s, input) {
+  const type = String(input?.tool_input?.subagent_type || '');
+  if (!type.startsWith('deck-expert-')) return {};
+  const c = councilOf(s);
+  if (!c) return {};
+  c.experts++;
+  if (c.experts <= 1 || c.budget) return {};
+  return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny',
+    permissionDecisionReason: 'Marcel Deck (Cerebro): a second expert in the same turn is a council (360 view), and it costs more. Call mcp__deck__cerebro_budget first: Marcel Deck asks the user, then run the experts. For an ordinary question, one expert is enough.' } };
+}
+
 // ---------- Tools of the deck for Claude ----------
 
 const toolText = s => ({ content: [{ type: 'text', text: s }] });
 const DECK_READ_TOOLS = ['mcp__deck__terminal_list', 'mcp__deck__terminal_read'];
+// Cerebro brain tools: allowed without a question (the brain writes alone, by the user's choice).
+const BRAIN_TOOLS = ['brain_search', 'brain_read', 'brain_write', 'brain_forget'].map(n => 'mcp__deck__' + n);
+// Council tools: no permission question, because they ask the user themselves (cerebro_budget) or need its approval (ask_model).
+const COUNCIL_TOOLS = ['cerebro_budget', 'ask_model'].map(n => 'mcp__deck__' + n);
+// Profile text frozen at the first turn of each session: the system prompt must stay identical from turn to turn (prompt cache).
+const brainProfiles = new Map();   // session id -> profile text
 // The browser Claude drives (browsers.mjs): reading a page needs no question; acting on it does.
 const BROWSER_READ_TOOLS = ['take_snapshot', 'take_screenshot', 'list_pages', 'list_network_requests', 'get_network_request', 'list_console_messages', 'get_console_message', 'wait_for'].map(n => 'mcp__browser__' + n);
 
@@ -535,8 +621,41 @@ function deckTools(s) {
         return toolText('Opened in the browser.');
       } catch (e) { return { content: [{ type: 'text', text: e.message }], isError: true }; }
     });
+  // The brain: a failure comes back to Claude as a tool error, never as a crash of the turn.
+  // A change (brain_write, brain_forget) tells the open views, so they refresh.
+  const brain = (fn, changes) => async a => { try { const r = fn(a); if (changes) brainChanged(s.orgId, changes(a, r)); return toolText(typeof r === 'string' ? r : JSON.stringify(r, null, 1)); } catch (e) { return { content: [{ type: 'text', text: e.message }], isError: true }; } };
+  const brainTools = !cerebroOn(getOrg(s.orgId)) ? [] : [
+    tool('brain_search', "Searches the persistent brain (Cerebro): the user's profile notes and this organization's notes. Returns up to 5 notes (id, title, summary, confidence, date). Search before you research or ask the user. Read a full note with brain_read.",
+      { q: z.string().min(1).max(300).describe('Words to look for.'), branche: z.string().max(60).optional().describe('Optional branch: profil, decisions, lecons, ressources, domaines or domaines/<dev|design|business|3d|science|autre>.') },
+      brain(a => { const r = cerebro.search(DATA_DIR, s.orgId, a.q, a.branche); council.noteBrainSearch(DATA_DIR, s.orgId, r.length > 0); brainUsed(s.orgId, r.map(n => n.id), 'search'); return r; })),
+    tool('brain_read', 'Reads one full note of the brain by its id (<branch>/<slug>, as returned by brain_search).',
+      { id: z.string().min(3).max(120) }, brain(a => { const r = cerebro.read(DATA_DIR, s.orgId, a.id); brainUsed(s.orgId, [r.id || a.id], 'read'); return r; })),
+    tool('brain_write', 'Creates or updates a note of the brain, without asking the user. One subject per note, short (4000 characters at most), with its source and confidence. Refused if it looks like a secret. Returns the id, created or updated, and close notes (proches): update one of them (pass its id) instead of keeping a duplicate. Pass id to update a note.',
+      { titre: z.string().min(1).max(120), branche: z.string().max(60).describe('profil (shared by all organizations), decisions, lecons, ressources, or domaines/<dev|design|business|3d|science|autre>.'),
+        body: z.string().min(1).max(4000).describe('Short text, in the length and language of the user.'),
+        tags: z.array(z.string().max(40)).max(12).optional(), source: z.string().max(300).optional().describe('A URL, or "conversation YYYY-MM-DD".'),
+        confiance: z.enum(['haute', 'moyenne', 'faible']).optional(), a_verifier: z.boolean().optional(), id: z.string().max(120).optional().describe('Id of the note to update.') },
+      brain(a => cerebro.write(DATA_DIR, s.orgId, a), (a, r) => ({ id: r.id, action: r.action }))),
+    tool('brain_forget', 'Removes a note that is wrong or out of date. It goes to a trash folder (reversible), with the reason.',
+      { id: z.string().min(3).max(120), raison: z.string().min(1).max(300).describe('Why the note is removed.') }, brain(a => cerebro.forget(DATA_DIR, s.orgId, a.id, a.raison), a => ({ id: a.id, action: 'forgotten' }))),
+  ];
+  const councilTools = !cerebroOn(getOrg(s.orgId)) ? [] : [
+    tool('cerebro_budget', "Asks for the budget of a council (360 view) before you run it: several experts on one decision, and optionally models of other families through OpenRouter. Marcel Deck approves alone only when the organization accepts automatically, under its monthly cap; otherwise it shows the user a card and waits for the answer. Call it once per turn, before the second expert. If it is refused, continue without the council and do not ask again in this turn.",
+      { purpose: z.string().min(3).max(300).describe('The decision to take, in one line, in the language of the user.'),
+        participants: z.array(z.string().min(2).max(80)).min(2).max(6).describe('Each participant: its role and the agent that plays it, e.g. "Security — deck-expert-dev".'),
+        external: z.boolean().optional().describe('Also ask models of other families (Google, OpenAI, other) through OpenRouter.'),
+        estimate_usd: z.number().min(0).max(100).describe('Estimated cost of the whole council, in USD at API prices (experts and external models).'),
+        shared_text: z.string().max(2000).optional().describe('What would be sent outside Claude to the external models: a short summary of the question, no secret, no whole file. Empty without external models.') },
+      async a => { try { return toolText(JSON.stringify(await councilBudget(s, a), null, 1)); } catch (e) { return { content: [{ type: 'text', text: e.message }], isError: true }; } }),
+    tool('ask_model', 'Asks one external model (OpenRouter) the question of an approved council. Needs the budget_id that cerebro_budget returned in this turn, and a model of its external_models. Send only the approved shared text, never a secret or a whole file. Returns the answer and its real cost.',
+      { budget_id: z.string().min(8).max(60), model: z.string().min(3).max(120), prompt: z.string().min(1).max(20000),
+        system: z.string().max(4000).optional().describe('The role the model plays, e.g. "You are the devil\'s advocate."'), max_tokens: z.number().int().min(64).max(4000).optional() },
+      async a => { try { return toolText(await councilAsk(s, a)); } catch (e) { return { content: [{ type: 'text', text: e.message }], isError: true }; } }),
+  ];
   return createSdkMcpServer({ name: 'deck', version: '1.0.0', tools: [
     openLink,
+    ...brainTools,
+    ...councilTools,
     ...(!terminalAvailable() ? [] : [
     tool('terminal_list', "Lists the terminals open in the user's terminal panel for this session (Marcel Deck): tab number, folder, shell, state, and the jobs that run in each one now (command, ports it listens on, how long).", {}, async () => {
       const list = sessionTerminals(s.id);
@@ -571,8 +690,10 @@ function deckNote(s) {
   return notes.length ? `<deck-note>${notes.join('\n')}</deck-note>` : '';
 }
 /** Settings given to Claude Code for one organization: ultracode, and the MCP servers the user turned off there. */
+// Cerebro on: one memory only. Claude Code's own auto memory is off (its notes were copied into the brain, see claudeMemoryDir).
 function flagSettings(org, { ultracode = false } = {}) {
-  const settings = { ...(ultracode ? { ultracode: true } : {}), ...(org.mcpOff?.length ? { deniedMcpServers: org.mcpOff.map(serverName => ({ serverName })) } : {}) };
+  const settings = { ...(ultracode ? { ultracode: true } : {}), ...(org.mcpOff?.length ? { deniedMcpServers: org.mcpOff.map(serverName => ({ serverName })) } : {}),
+    ...(cerebroOn(org) ? { autoMemoryEnabled: false } : {}) };
   return Object.keys(settings).length ? { settings } : {};
 }
 
@@ -583,8 +704,14 @@ async function runTurn(s, text) {
   emit(s, { kind: 'user', text, uuid: firstId });
   update(s, { status: 'running', lastPrompt: text.slice(0, 140), unread: false });
   const org = getOrg(s.orgId);
-  const smart = org.smartAgents !== false;
-  const append = [smart ? COST_POLICY : '', org.claudeLang ? LANG_POLICY(org.claudeLang) : '', terminalAvailable() ? PROC_POLICY : '', contextPolicy(org, s)].filter(Boolean).join('\n\n');
+  const smart = cerebroOn(org);   // one switch: Cerebro, the smart agents and the policy
+  // Profile text read once per session, so the append stays byte-identical from turn to turn.
+  // The first turn also copies what Claude Code's own memory knew about this project (that memory is off with Cerebro).
+  if (cerebroOn(org) && !brainProfiles.has(s.id)) {
+    try { if (cerebro.importClaudeMemory(DATA_DIR, org.id, claudeMemoryDir(org, s.cwd)).imported) brainChanged(org.id, { action: 'bulk' }); } catch (e) { console.error('[cerebro] memory import:', e.message); }
+    brainProfiles.set(s.id, cerebro.profileText(DATA_DIR));
+  }
+  const append = [smart ? CEREBRO_POLICY : '', cerebroOn(org) ? cerebro.brainPolicy(brainProfiles.get(s.id)) : '', org.claudeLang ? LANG_POLICY(org.claudeLang) : '', terminalAvailable() ? PROC_POLICY : '', contextPolicy(org, s)].filter(Boolean).join('\n\n');
   refreshGit(s, { quiet: true });   // the position before Claude works: moves made outside the turn are not Claude's
 
   // Every tool that needs the user goes through here, including AskUserQuestion.
@@ -638,7 +765,9 @@ async function runTurn(s, text) {
       canUseTool,
       // Before a command that changes the files of a working tree where processes run, in every permission mode (see guardTool).
       // The timeout is in seconds: the user has time to answer. A hook that fails blocks the command instead of letting it pass.
-      hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell|Monitor|mcp__deck__terminal_run', timeout: 3600, onFailure: 'block', hooks: [(input, toolUseID, { signal }) => guardTool(s, input, signal)] }] },
+      // Cerebro: a second expert in the same turn is a council, and needs a budget first (guardCouncil).
+      hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell|Monitor|mcp__deck__terminal_run', timeout: 3600, onFailure: 'block', hooks: [(input, toolUseID, { signal }) => guardTool(s, input, signal)] },
+        ...(cerebroOn(org) ? [{ matcher: 'Agent|Task', hooks: [async input => guardCouncil(s, input)] }] : [])] },
       abortController: abort,
       // Stream events: only the end of each answer is read (`TurnTracker.onMessage`), for its real token count.
       includePartialMessages: true,
@@ -646,11 +775,13 @@ async function runTurn(s, text) {
       // Same behaviour as Claude Code itself: its system prompt, and user + project + local settings.
       // "Optimise agents": the deck's own sub-agents (cheapest fitting model and effort) and the rule to use them.
       systemPrompt: { type: 'preset', preset: 'claude_code', ...(append ? { append } : {}) },
-      ...(smart ? { agents: DECK_AGENTS } : {}),
+      ...(smart ? { agents: deckAgents(org) } : {}),
       settingSources: ['user', 'project', 'local'],
+      // Skills added to the organization: a local plugin in the data folder, the same for every turn (the prompt cache needs stable options).
+      ...skillPlugins(org),
       // The deck's own tools (the terminal panel of the session, links for the user) and the browser of the space or of the
       // organization when Claude can drive it (browsers.mjs). Reading needs no question; acting does.
-      mcpServers: { deck: deckTools(s), ...(drive ? { browser: drive } : {}) }, allowedTools: [...DECK_READ_TOOLS, ...(drive ? BROWSER_READ_TOOLS : [])],
+      mcpServers: { deck: deckTools(s), ...(drive ? { browser: drive } : {}) }, allowedTools: [...DECK_READ_TOOLS, ...(cerebroOn(org) ? [...BRAIN_TOOLS, ...COUNCIL_TOOLS] : []), ...(drive ? BROWSER_READ_TOOLS : [])],
       // Claude in Chrome: the CLI leaves its browser tools off unless asked.
       // replay-user-messages: Claude Code echoes each message when it reads it, so the deck knows when a queued one went in.
       extraArgs: { chrome: null, 'replay-user-messages': null },
@@ -1014,6 +1145,7 @@ app.delete('/api/auth/devices/:id', localOnly, authRoute(req => auth.revoke(req.
 app.use(express.static(PUBLIC_DIR));
 // Icons and fonts are served locally: no CDN, works offline.
 const NM = path.join(__dirname, 'node_modules');
+app.use('/vendor/d3', express.static(path.join(NM, 'd3/dist')));   // the Cerebro constellation (d3-force), loaded only when the view opens
 app.use('/vendor/phosphor', express.static(path.join(NM, '@phosphor-icons/web/src')));
 app.use('/vendor/unbounded', express.static(path.join(NM, '@fontsource-variable/unbounded')));
 app.use('/vendor/instrument-sans', express.static(path.join(NM, '@fontsource/instrument-sans')));
@@ -1087,7 +1219,15 @@ function applyOrgPatch(o, body) {
     for (const [k, v] of Object.entries(o.theme)) if (v === null) delete o.theme[k];
   }
   if (body.sound && typeof body.sound === 'object' && !Array.isArray(body.sound)) o.sound = mergeSound(o.sound, body.sound);
-  if (typeof body.smartAgents === 'boolean') o.smartAgents = body.smartAgents;
+  // Old clients send smartAgents: it is the same switch as cerebro.on, so it moves both.
+  if (typeof body.smartAgents === 'boolean') { o.smartAgents = body.smartAgents; if (o.cerebro?.on !== undefined) o.cerebro = { ...o.cerebro, on: body.smartAgents }; }
+  // Cerebro: the switch, the expert domains, the automatic approval and its monthly cap, the council models (council.mjs).
+  if (body.cerebro && typeof body.cerebro === 'object' && !Array.isArray(body.cerebro)) {
+    try { o.cerebro = { ...o.cerebro, ...council.cleanCerebro(body.cerebro, EXPERT_DOMAINS) }; } catch (e) { throw userError('Réglages Cerebro invalides'); }
+    if (o.cerebro.monthlyCap === null) delete o.cerebro.monthlyCap;
+  }
+  // OpenRouter key: a secret, like the API key (never sent back, only openrouterKeySet). null removes it.
+  if (body.openrouterKey === null) delete o.openrouterKey; else if (typeof body.openrouterKey === 'string' && cleanSecret(body.openrouterKey)) o.openrouterKey = cleanSecret(body.openrouterKey);
   if (typeof body.context === 'string') o.context = cleanContext(body.context) || undefined;
   // Code editor that "Open in editor" links target. The link is opened by the browser: no command runs here.
   if (body.editor !== undefined) o.editor = cleanEditor(body.editor);
@@ -1221,7 +1361,8 @@ function loadCommands(s) {
   const org = getOrg(s.orgId);
   const p = withIdleQuery(org, q => q.supportedCommands(), 45000, {
     cwd: fs.existsSync(s.cwd) ? s.cwd : DATA_DIR, settingSources: ['user', 'project', 'local'],
-    ...(org.smartAgents !== false ? { agents: DECK_AGENTS } : {}),
+    ...(cerebroOn(org) ? { agents: deckAgents(org) } : {}),
+    ...skillPlugins(org),
   }).then(list => { setCommands(s, list); return sessions.get(s.id)?.commandInfo || []; })
     .finally(() => commandLoads.delete(s.id));
   commandLoads.set(s.id, p);
@@ -1466,6 +1607,83 @@ async function listModels(org) {
   modelCache.set(org.id, { at: Date.now(), list });
   return list;
 }
+// The brain (Cerebro) interface. Same guard as every /api route (the middleware above); no session and no model involved.
+// Every change tells the open views with { type: 'brain', orgId, id?, action? }; the profil is shared, so `shared` tells other organizations too.
+function brainChanged(orgId, { id, action } = {}) {
+  broadcast({ type: 'brain', orgId, ...(id ? { id } : {}), ...(action ? { action } : {}), ...(String(id || '').startsWith('profil/') || ['bulk', 'moved'].includes(action) ? { shared: true } : {}) });
+}
+/** Claude used notes (search hits, a read): the open views light them up. Nothing changed, so nothing is reloaded. */
+function brainUsed(orgId, ids, how) {
+  if (!ids.length) return;
+  broadcast({ type: 'brain', orgId, action: 'used', how, ids: ids.slice(0, 5), ...(ids.some(i => String(i).startsWith('profil/')) ? { shared: true } : {}) });
+}
+const brainOrg = req => getOrg(req.params.id).id;
+// OpenRouter models for the council picker: the live list (public, no key needed) and the automatic choice.
+app.get('/api/orgs/:id/openrouter/models', wrap(async (req, res) => {
+  const o = getOrg(req.params.id);
+  let models = [];
+  try { models = await council.listModels({ force: req.query.force === '1' }); } catch (e) { return res.json({ models: [], auto: [], keySet: !!o.openrouterKey, error: e.message }); }
+  // A free account gets free models in the automatic choice (a paid model would be refused).
+  const info = o.openrouterKey ? await council.keyInfoCached(o.openrouterKey) : null;
+  res.json({ models, auto: council.autoModels(models, { free: !!info?.freeTier }), keySet: !!o.openrouterKey, freeTier: !!info?.freeTier });
+}));
+// Free check of an OpenRouter key: the key typed in the form, else the saved one. The key is never sent back.
+app.post('/api/orgs/:id/openrouter/check', wrap(async (req, res) => {
+  const o = getOrg(req.params.id);
+  const typed = typeof req.body?.key === 'string' ? cleanSecret(req.body.key) : '';
+  res.json(await council.keyInfo(typed || o.openrouterKey));
+}));
+// The Cerebro card of the stats: this month and the last one, the delegation to cheaper agents, the cap.
+app.get('/api/orgs/:id/cerebro/stats', wrap(async (req, res) => {
+  const o = getOrg(req.params.id), now = new Date(), prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  res.json({
+    on: cerebroOn(o), month: council.month(DATA_DIR, o.id, key(now)), prev: council.month(DATA_DIR, o.id, key(prev)),
+    delegation: council.delegation([...sessions.values()].filter(x => x.orgId === o.id), { priceOf, units }),
+    autoApprove: !!o.cerebro?.autoApprove, capUsd: council.capUsd(o, await getRates()), keySet: !!o.openrouterKey,
+  });
+}));
+app.get('/api/orgs/:id/brain', wrap(async (req, res) => res.json(cerebro.listAll(DATA_DIR, brainOrg(req)))));
+app.get('/api/orgs/:id/brain/note', wrap(async (req, res) => res.json(cerebro.readQuiet(DATA_DIR, brainOrg(req), String(req.query.id || '')))));
+app.put('/api/orgs/:id/brain/note', wrap(async (req, res) => {
+  // The form holds the whole note: tags and source replace the old ones, and a new note never overwrites another.
+  const r = cerebro.write(DATA_DIR, brainOrg(req), { ...req.body, replace: true, create: !req.body?.id });
+  brainChanged(req.params.id, { id: r.id, action: r.action });
+  res.json(r);
+}));
+app.post('/api/orgs/:id/brain/move', wrap(async (req, res) => {
+  const r = cerebro.move(DATA_DIR, brainOrg(req), String(req.body?.id || ''), req.body?.branche);
+  brainChanged(req.params.id, { id: r.id, action: 'moved' });
+  res.json(r);
+}));
+app.post('/api/orgs/:id/brain/forget', wrap(async (req, res) => {
+  const id = String(req.body?.id || ''), r = cerebro.forget(DATA_DIR, brainOrg(req), id, String(req.body?.raison || 'supprimée depuis l’interface'));
+  brainChanged(req.params.id, { id, action: 'forgotten' });
+  res.json(r);
+}));
+app.post('/api/orgs/:id/brain/restore', wrap(async (req, res) => {
+  const r = cerebro.restore(DATA_DIR, brainOrg(req), String(req.body?.id || ''));
+  brainChanged(req.params.id, { id: r.id, action: 'restored' });
+  res.json(r);
+}));
+app.post('/api/orgs/:id/brain/merge', wrap(async (req, res) => {
+  const r = cerebro.merge(DATA_DIR, brainOrg(req), String(req.body?.keep || ''), String(req.body?.drop || ''));
+  brainChanged(req.params.id, { id: r.id, action: 'merged' });
+  res.json(r);
+}));
+app.post('/api/orgs/:id/brain/purge', wrap(async (req, res) => {
+  const count = cerebro.purge(DATA_DIR, brainOrg(req), String(req.body?.branche || ''));
+  if (count) brainChanged(req.params.id, { action: 'bulk' });
+  res.json({ count });
+}));
+// One entry (body or query `id`), or the whole trash when `all: true`. Never the whole trash by mistake.
+app.delete('/api/orgs/:id/brain/trash', wrap(async (req, res) => {
+  const id = String(req.body?.id || req.query.id || '');
+  if (!id && req.body?.all !== true) throw new Error('Missing trash id');
+  const r = id ? cerebro.deleteFromTrash(DATA_DIR, brainOrg(req), id) : cerebro.emptyTrash(DATA_DIR, brainOrg(req));
+  brainChanged(req.params.id, { action: 'bulk' });
+  res.json(r);
+}));
 app.get('/api/orgs/:id/models', wrap(async (req, res) => {
   res.json(await listModels(getOrg(req.params.id)));
 }));
@@ -1661,6 +1879,30 @@ app.post('/api/sessions/:id/tasks/:task/stop', wrap(async (req, res) => {
 // Everything that waits for the user, in every session: the questions and the approvals, oldest first.
 app.get('/api/pending', (req, res) => res.json([...pending.values()].filter(p => p.event).map(p => ({ sessionId: p.sessionId, event: p.event }))));
 
+// Skills of the organization: found in the Claude config folders, copied to DATA_DIR/org-plugins/<orgId>/ (orgskills.mjs).
+const skillPlugins = org => { const dir = orgskills.pluginFor(DATA_DIR, org); return dir ? { plugins: [{ type: 'local', path: dir }] } : {}; };
+const skillsList = org => orgskills.listSkills(org, orgskills.discover(orgskills.skillRoots(os.homedir(), store.orgs)));
+app.get('/api/orgs/:id/skills', wrap(async (req, res) => res.json(skillsList(getOrg(req.params.id)))));
+app.post('/api/orgs/:id/skills', wrap(async (req, res) => {
+  const o = getOrg(req.params.id), src = String(req.body?.source ?? req.body?.path ?? '').trim();
+  if (!src) throw userError('Indiquez un dossier.');
+  const entry = orgskills.addSkill(DATA_DIR, o, path.resolve(expandHome(src)));
+  saveSettings(); pushOrgs();
+  res.json({ ok: true, skill: entry });
+}));
+app.post('/api/orgs/:id/skills/:slug/update', wrap(async (req, res) => {
+  const o = getOrg(req.params.id);
+  const skill = orgskills.updateSkill(DATA_DIR, o, req.params.slug);
+  saveSettings();
+  res.json({ ok: true, skill });
+}));
+app.delete('/api/orgs/:id/skills/:slug', wrap(async (req, res) => {
+  const o = getOrg(req.params.id);
+  orgskills.removeSkill(DATA_DIR, o, req.params.slug);
+  saveSettings(); pushOrgs();
+  res.json({ ok: true });
+}));
+
 // The MCP servers Claude Code starts in a folder of this organization, with their state (no turn: no token spent).
 app.get('/api/orgs/:id/mcp', wrap(async (req, res) => {
   const org = getOrg(req.params.id), off = new Set(org.mcpOff || []);
@@ -1727,7 +1969,7 @@ async function removeSession(s) {
   await stopTurn(s);
   killTerminalsWhere(id => id === s.id || id.startsWith(s.id + '~'));
   closeWatch(s.id);
-  sessions.delete(s.id); repoAt.delete(s.id);
+  sessions.delete(s.id); repoAt.delete(s.id); brainProfiles.delete(s.id);
   await fsp.rm(logPath(s.id), { force: true });
   await fsp.rm(uploadDir(s.id), { recursive: true, force: true });
 }
@@ -2059,14 +2301,14 @@ async function shutdown(code = 0) {
   await Promise.allSettled([...running.keys()].map(id => stopTurn(sessions.get(id), null, { keepQueue: true })));
   // A stopped turn stores its figures when its loop ends: give it 2 s, or its spend is lost.
   await Promise.race([Promise.allSettled(runs.map(r => r.done)), new Promise(res => setTimeout(res, 2000))]);
-  flushLedger();
+  flushLedger(); council.flushCounters();
   for (const ws of clients) ws.close(1001, 'Server stopped');
   server.close();
   releaseLock();
   process.exit(code);
 }
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => shutdown(0));
-process.on('exit', () => { flushLedger(); killAllTerminals(); });   // any other way out: the spend history is written, no shell is left behind
+process.on('exit', () => { flushLedger(); council.flushCounters(); killAllTerminals(); });   // any other way out: the spend history is written, no shell is left behind
 // The desktop app holds our stdin: when it closes (the app quit or crashed), stop too. Works on Windows, which has no SIGTERM.
 if (RUNTIME === 'desktop') { process.stdin.on('end', () => shutdown(0)).on('error', () => shutdown(0)).resume(); }
 

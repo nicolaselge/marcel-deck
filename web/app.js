@@ -7,8 +7,9 @@ import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pru
 import { openInEditor } from './external.js';
 import { initUpdate, check as checkUpdate, canUpdate } from './update.js';
 import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButton, onFs, openOutside } from './editor.js';
-import { initWork, openInbox, refreshInbox, waitingSessions, paintTasks, openTasks, undoFrom, forkSession, worktreeOf, worktreeFields, worktreeChoice, promptsEditor, promptsOf, mcpEditor } from './work.js';
-import { initStats, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf, onLimits as statsLimits, limitRows, limitHead, limLevel, pctTxt as limPct, ago } from './stats.js';
+import { initWork, openInbox, refreshInbox, waitingSessions, paintTasks, openTasks, undoFrom, forkSession, worktreeOf, worktreeFields, worktreeChoice, promptsEditor, promptsOf, mcpEditor, skillsEditor } from './work.js';
+import { initStats, cerebroOn, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf, onLimits as statsLimits, limitRows, limitHead, limLevel, pctTxt as limPct, ago } from './stats.js';
+import { initCerebro, openCerebro, closeCerebro, cerebroViewOpen, onBrain, onOrg as cerebroOrg } from './cerebro.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -202,6 +203,8 @@ const money = (usd, { digits } = {}) => {
 // The unit changes where the rounded figure does ("999,6 k" would read "1000 k"); the space before it never breaks.
 const fmtTok = n => !n ? '0' : n >= 999_500 ? `${(n / 1e6).toFixed(n >= 9_950_000 ? 0 : 1).replace('.', comma() ? ',' : '.')} M` : n >= 999.5 ? `${Math.round(n / 1e3)} k` : String(Math.round(n));
 // A subscription is not billed per token: its amounts are what the same use would cost at the API price.
+// Cerebro expert domains (server/usage.mjs EXPERTS): id and label.
+const CEREBRO_DOMAINS = [['dev', () => t('Développement web et apps')], ['design', () => t('Design et UX')], ['business', () => t('Business')], ['3d', () => t('3D, jeux, Qt et Unreal')], ['science', () => t('Vérité scientifique')]];
 const planOrg = orgId => { const o = org(orgId); return !!o && o.auth !== 'api'; };
 const PLAN_TIP = () => t("Équivalent au tarif de l'API : votre forfait n'est pas facturé au token.");
 /** The cost of a session or of a turn as the user reads it: "≈" before an estimate, "éq." on a subscription. */
@@ -1136,6 +1139,7 @@ function connect() {
     else if (msg.type === 'orgs') onOrgs(msg.orgs);
     else if (msg.type === 'toast') toast(msg.key ? t(msg.key, msg.vars) : t(msg.text), msg.level);
     else if (msg.type === 'stats') onStats(msg.sessionId, msg.sum);
+    else if (msg.type === 'brain') onBrain(msg);   // a note was written, moved or removed: an open Cerebro view reads the brain again
     else if (msg.type === 'ledger') refreshLedger();   // a spend was added to the history: an open stats view reads it again
     else if (msg.type === 'limit') onLimit(msg.orgId, msg.info);
     else if (msg.type === 'limits') onLimits(msg.orgId, msg.limits);
@@ -1521,8 +1525,19 @@ function openIde(o, path) {
   if (!openInEditor(o.editor, path)) toast(t("Le lien de l'éditeur de code n'est pas valide. Corrigez-le dans les réglages de l'organisation."), 'error');
 }
 
+/** The Cerebro button shows only for an organization that has Cerebro on. */
+function paintCerebroBtn() {
+  const b = $('#openCerebro'), on = cerebroOn(activeOrg());
+  if (b) b.hidden = !on;
+  cerebroOrg();
+}
+function toggleCerebro() {
+  if (cerebroViewOpen()) { closeCerebro(); return; }
+  if (cerebroOn(activeOrg())) openCerebro();
+}
 function renderOrgSwitch() {
   const o = activeOrg();
+  paintCerebroBtn();
   const btn = $('#orgSwitch');
   const others = state.orgs.filter(x => x.id !== o.id).reduce((n, x) => n + orgCounts(x.id).waiting, 0);
   const c = orgCounts(o.id);
@@ -2314,7 +2329,7 @@ function setRailWidth(w, save = true) {
 }
 function initRailGrip() {
   const grip = h(`<div class="rail-grip" role="separator" aria-orientation="vertical" tabindex="0" aria-valuemin="${RAIL_MIN}" aria-label="${t('Largeur du panneau latéral')}" data-tip="${t('Glisser pour changer la largeur')}"></div>`);
-  $('#rail').append(grip);
+  $('#app').append(grip);   // not in the rail: the rail clips its overflow, and the touch handle overlaps the stage
   let from = null;
   grip.addEventListener('pointerdown', e => {
     if (e.button) return;
@@ -2626,6 +2641,7 @@ async function openSession(id) {
   const s = state.sessions.get(id);
   if (!s) return;
   if (statsOpen()) closeStats();
+  closeCerebro();
   if (gitOpen()) closeGitView();
   closeEditor(); closeFolderTerminal();
   if (s.orgId !== activeOrg().id) await switchOrg(s.orgId);
@@ -2701,7 +2717,7 @@ function appendEvent(pane, ev, live, into) {
   const late = (id, then) => { const old = into && pane._late?.get(id); if (old) then(old); };
   if (!into) $('.pane-hint', body)?.remove();
   const typing = $('.typing', body);
-  const add = el => { if (into) return into.append(el); if (live) el.classList.add('live'); typing ? body.insertBefore(el, typing) : body.append(el); stickBottom(body, ev.kind === 'user' || ev.kind === 'approval' || ev.kind === 'question'); };
+  const add = el => { if (into) return into.append(el); if (live) el.classList.add('live'); typing ? body.insertBefore(el, typing) : body.append(el); stickBottom(body, ev.kind === 'user' || ev.kind === 'approval' || ev.kind === 'question' || ev.kind === 'budget'); };
 
   switch (ev.kind) {
     case 'user': add(msgWrap('user', `<div class="msg user">${esc(ev.text)}</div>`, ev.text, ev.uuid && actBtn('arrow-counter-clockwise', t('Annuler les modifications depuis ce message'), b => undoFrom(pane.dataset.sid, ev.uuid, b)))); break;
@@ -2725,8 +2741,8 @@ function appendEvent(pane, ev, live, into) {
       if (ev.text) el.append(h(copyable(`<pre class="result">${esc(ev.text)}</pre>`, 'result')));
       break;
     }
-    case 'approval': case 'question': {
-      const card = (ev.kind === 'question' ? questionCard : approvalCard)(pane, ev, live);
+    case 'approval': case 'question': case 'budget': {
+      const card = askCardOf(ev)(pane, ev, live);
       add(card);
       late(ev.id, r => closeCard(card, r));
       break;
@@ -2785,6 +2801,33 @@ function approvalCard(pane, ev, live) {
   // The processes the command would hit, as they were when Claude asked. Each one can be shown or stopped from here.
   if (ev.guard) $('.pp-list', card).append(...(ev.guard.procs || []).map(p => procRow(p, { where: true })));
   if (!live && !isPending(pane, ev.id)) closeCard(card, null);
+  return card;
+}
+
+const askCardOf = ev => ev.kind === 'question' ? questionCard : ev.kind === 'budget' ? budgetCard : approvalCard;
+
+/** Cerebro asks for the budget of a council (360 view): what it is for, who takes part, the external models, the cost, the text that leaves Claude. */
+function budgetCard(pane, ev, live) {
+  const oid = pane ? state.sessions.get(pane.dataset.sid)?.orgId : activeOrg().id;
+  const why = ev.why === 'cap' ? t('Le plafond des acceptations automatiques de ce mois est atteint ({used} sur {cap}).', { used: money(ev.used), cap: money(ev.cap) })
+    : ev.why === 'no-cap' ? t("L'acceptation automatique est active, mais sans plafond mensuel : Marcel Deck demande à chaque fois.") : '';
+  const card = h(`<div class="ask perm budget" data-id="${ev.id}">
+    <h4>${ico('brain', 'duotone')} ${t('Cerebro propose un conseil 360')}</h4>
+    <p class="bg-purpose">${esc(ev.purpose)}</p>
+    <div class="bg-grid">
+      <span class="bg-k">${t('Participants')}</span><ul class="bg-list">${(ev.participants || []).map(p => `<li>${esc(p)}</li>`).join('')}</ul>
+      ${ev.models?.length ? `<span class="bg-k">${t('Modèles externes')}</span><ul class="bg-list">${ev.models.map(m => `<li><bdi>${esc(m)}</bdi></li>`).join('')}</ul>` : ''}
+      <span class="bg-k">${t('Coût estimé')}</span><span class="bg-cost" data-usd="${Number(ev.estimate) || 0}" data-approx>${esc(costText(ev.estimate, oid, true))}</span>
+    </div>
+    ${ev.shared ? `<span class="bg-k">${t('Texte envoyé hors de Claude')}</span>${copyable(`<pre>${esc(ev.shared)}</pre>`)}` : ''}
+    ${ev.external && !ev.keySet ? `<p class="bg-note">${ico('info')}<span>${esc(t("Aucune clé OpenRouter dans cette organisation : le conseil se fera avec les experts de Claude seulement."))}</span></p>` : ''}
+    ${why ? `<p class="bg-note">${ico('info')}<span>${esc(why)}</span></p>` : ''}
+    <div class="actions">
+      <button class="btn warn sm" data-d="allow">${ico('check')} ${t('Accepter')}</button>
+      <button class="btn danger sm" data-d="deny">${ico('x')} ${t('Refuser')}</button>
+    </div></div>`);
+  $$('[data-d]', card).forEach(b => b.onclick = () => send({ type: 'answer', id: ev.id, decision: b.dataset.d }));
+  if (pane && !live && !isPending(pane, ev.id)) closeCard(card, null);
   return card;
 }
 
@@ -3374,7 +3417,7 @@ async function pairDialog(onDone) {
 
 function settingsDialog({ tab = 'general', isNew = false } = {}) {
   const o = activeOrg();
-  const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', smartAgents: o.smartAgents !== false, claudeLang: o.claudeLang || '', currency: currency(), editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, browser: { id: o.browser?.id || '', newWindow: !!o.browser?.newWindow }, context: o.context || '', theme: { ...(o.theme || { preset: 'nebula' }) }, lightView: !!o.lightView, worktree: { ...o.worktree }, prompts: (o.prompts || []).map(p => ({ ...p })), mcpOff: [...(o.mcpOff || [])] };
+  const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', cerebro: { on: cerebroOn(o), domains: o.cerebro?.domains ? [...o.cerebro.domains] : CEREBRO_DOMAINS.map(d => d[0]), autoApprove: !!o.cerebro?.autoApprove, monthlyCap: o.cerebro?.monthlyCap ? { ...o.cerebro.monthlyCap } : null, councilModels: [...(o.cerebro?.councilModels || [])] }, claudeLang: o.claudeLang || '', currency: currency(), editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, browser: { id: o.browser?.id || '', newWindow: !!o.browser?.newWindow }, context: o.context || '', theme: { ...(o.theme || { preset: 'nebula' }) }, lightView: !!o.lightView, worktree: { ...o.worktree }, prompts: (o.prompts || []).map(p => ({ ...p })), mcpOff: [...(o.mcpOff || [])] };
   { const cur = orgSound(o); draft.sound = { ...cur, events: { ...cur.events } }; }
   const secrets = {};
   let saved = false;
@@ -3389,7 +3432,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   $('.dn', shell).textContent = draft.name;
   const { el, close } = dialog(shell, { className: 'wide', onClose: () => { state.draftTheme = null; state.draftSound = null; if (!saved) applyTheme(activeOrg().theme); } });
   const body = $('.settings .body', el), nav = $('.settings-nav', el);
-  const tabs = [['general', t('Général'), 'buildings'], ['context', t('Contexte'), 'note-pencil'], ['work', t('Sessions'), 'git-branch'], ['prompts', t('Prompts'), 'chat-text'], ['mcp', t('Serveurs MCP'), 'plugs'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing'], ['devices', t('Appareils'), 'device-mobile']]
+  const tabs = [['general', t('Général'), 'buildings'], ['context', t('Contexte'), 'note-pencil'], ['work', t('Sessions'), 'git-branch'], ['prompts', t('Prompts'), 'chat-text'], ['mcp', t('Serveurs MCP'), 'plugs'], ['skills', t('Skills'), 'puzzle-piece'], ['cerebro', t('Cerebro'), 'brain'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing'], ['devices', t('Appareils'), 'device-mobile']]
     .filter(([id]) => !following() || id === 'devices');   // the settings of the computer are not for a device that follows
   for (const [id, label, icon] of tabs) {
     const b = h(`<button type="button" data-t="${id}">${ico(icon)}<span>${label}</span></button>`);
@@ -3405,7 +3448,6 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
         <div class="field"><span class="field-label">${t('Dossier des projets')}</span><div data-slot="folder"></div><span class="help">${t('Chaque sous-dossier est un projet.')}</span></div>
         <div class="field"><span class="field-label">${t('Dossier de configuration Claude (facultatif)')}</span><input class="field-input" id="og-cfg" value="${esc(draft.configDir)}" placeholder="${t("Vide : ~/.claude, comme d'habitude")}">
           <span class="help">${t('Pour séparer complètement cette organisation : ses propres skills, plugins, réglages et historique (variable <code>CLAUDE_CONFIG_DIR</code>).')}</span></div>
-        <div class="field" data-slot="smart"></div>
         <div class="field"><span class="field-label">${t("Langue de l'interface")}</span><div data-slot="uilang"></div><span class="help">${t("S'applique à tout le deck, pas seulement à cette organisation.")}</span></div>
         <div class="field"><span class="field-label">${t('Langue de Claude')}</span><div data-slot="claudelang"></div><span class="help">${t("Claude répond dans cette langue dans les sessions de cette organisation. Indépendant de la langue de l'interface.")}</span></div>
         <div class="field"><span class="field-label">${t('Monnaie')}</span><div data-slot="currency"></div><span class="help">${t("Les coûts de cette organisation s'affichent dans cette monnaie, au taux du jour.")}</span></div>
@@ -3415,7 +3457,6 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
         <div class="field"><span class="field-label">${t('Navigateur')}</span><div data-slot="browser"></div><span class="help" id="og-brhelp"></span></div>
         <div class="field" data-slot="newwin"></div>
       </div>`);
-      $('[data-slot=smart]', p).append(toggle({ checked: draft.smartAgents, label: t('Agents optimisés'), sub: t('Claude confie chaque sous-tâche au modèle le moins cher qui la fait bien : Haiku pour chercher et vérifier, Sonnet pour coder, Opus pour concevoir. La qualité ne baisse pas : si un agent échoue, Claude reprend avec un modèle plus fort.'), onChange: v => { draft.smartAgents = v; } }));
       // The interface language is global to the deck: picking one reloads the page.
       $('[data-slot=uilang]', p).replaceWith(dropdown({ value: lang(), options: LANGS.map(l => ({ value: l.id, label: l.name })), label: t("Langue de l'interface"), className: 'full', onChange: v => setLang(v) }));
       $('[data-slot=currency]', p).replaceWith(dropdown({ value: draft.currency, options: CURRENCIES.map(([c, n]) => ({ value: c, label: `${n} (${c})` })), label: t('Monnaie'), className: 'full', onChange: v => { draft.currency = v; if (!fx.rates[v]) toast(t('Taux de change indisponible pour cette monnaie : les montants restent en dollars.'), 'info', 'currency-circle-dollar'); } }));
@@ -3486,6 +3527,109 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
     mcp() {
       const p = h('<div class="tab-pane"></div>');
       p.append(mcpEditor(o, draft.mcpOff));
+      return p;
+    },
+    skills() {
+      const p = h('<div class="tab-pane"></div>');
+      p.append(skillsEditor(o));
+      return p;
+    },
+    cerebro() {
+      const c = draft.cerebro, cur = draft.currency;
+      const p = h(`<div class="tab-pane cb-set">
+        <div class="field" data-slot="on"></div>
+        <div class="cb-set-more">
+          <div class="field"><span class="field-label">${t('Experts')}</span><span class="help">${t("Claude consulte l'expert d'un domaine pour une question de ce domaine. Un expert coûte moins qu'Opus pour le même travail.")}</span><div class="cb-set-domains" data-slot="domains"></div></div>
+          <div class="field"><span class="field-label">${t('Conseil 360')}</span>
+            <span class="help">${t("Pour une vraie décision, Claude peut réunir plusieurs experts et d'autres modèles. Cela coûte plus : Marcel Deck vous demande votre accord à chaque fois, sauf si vous l'acceptez ici automatiquement, sous un plafond mensuel.")}</span>
+            <div data-slot="auto"></div>
+            <div class="cb-set-cap"><label class="field-label" for="cb-cap">${t('Plafond mensuel des acceptations automatiques')}</label>
+              <div class="cb-cap-in"><input class="field-input" id="cb-cap" inputmode="decimal" autocomplete="off" placeholder="${t('Aucun')}" value="${c.monthlyCap ? esc(String(c.monthlyCap.amount)) : ''}"><span class="cb-cap-cur">${esc(c.monthlyCap?.currency || cur)}</span></div>
+              <span class="help" id="cb-cap-help"></span></div></div>
+          <div data-slot="key"></div>
+          <div class="field"><span class="field-label">${t('Modèles externes du conseil')}</span>
+            <span class="help">${t("Vide : Marcel Deck choisit un modèle récent par famille (Google, OpenAI, autre), dans la liste en direct d'OpenRouter. Le texte envoyé à ces modèles s'affiche dans la demande d'accord.")}</span>
+            <div class="cb-models-on mcp-list"></div>
+            <div class="search-wrap">${ico('magnifying-glass')}<input class="field-input" type="text" data-a="mfilter" placeholder="${t('Filtrer les modèles…')}" aria-label="${t('Filtrer les modèles…')}"></div>
+            <div class="cb-models-all mcp-list"></div></div>
+          <div class="field cb-set-stats" data-slot="stats"></div>
+        </div>
+      </div>`);
+      const more = $('.cb-set-more', p);
+      const paintOn = () => { more.hidden = !c.on; };   // Cerebro off: its settings have no effect, they are not shown
+      $('[data-slot=on]', p).append(toggle({ checked: c.on, label: t('Cerebro'), sub: t('Claude confie chaque tâche au modèle le moins cher qui la fait bien, consulte des experts par domaine et garde une mémoire durable : vos préférences, communes à toutes les organisations, et le savoir de cette organisation, qui reste ici. La qualité ne baisse pas : si un agent échoue, Claude reprend avec un modèle plus fort.'), onChange: v => { c.on = v; paintOn(); } }));
+      paintOn();
+      const dom = $('[data-slot=domains]', p);
+      for (const [id, label] of CEREBRO_DOMAINS) dom.append(toggle({ checked: c.domains.includes(id), label: label(), onChange: v => { c.domains = v ? [...new Set([...c.domains, id])] : c.domains.filter(d => d !== id); } }));
+      $('[data-slot=auto]', p).append(toggle({ checked: c.autoApprove, label: t('Accepter automatiquement'), sub: t('Seulement sous le plafond mensuel. Sans plafond, Marcel Deck demande toujours.'), onChange: v => { c.autoApprove = v; paintCap(); } }));
+      const capIn = $('#cb-cap', p), capHelp = $('#cb-cap-help', p);
+      const paintCap = () => {
+        const v = capIn.value.trim().replace(',', '.');
+        capHelp.textContent = !v ? (c.autoApprove ? t('Sans plafond, aucune acceptation automatique.') : '') : !(Number(v) >= 0) ? t('Montant invalide.') : '';
+      };
+      capIn.oninput = () => {
+        const v = capIn.value.trim().replace(',', '.');
+        c.monthlyCap = !v ? null : Number(v) >= 0 ? { amount: Number(v), currency: c.monthlyCap?.currency || cur } : c.monthlyCap;
+        paintCap();
+      };
+      paintCap();
+      const keyField = secretField({ label: t('Clé OpenRouter (facultatif)'), isSet: o.openrouterKeySet, placeholder: 'sk-or-…',
+        onInput: v => { secrets.openrouterKey = v; }, onClear: () => { secrets.openrouterKey = null; } });
+      $('[data-slot=key]', p).replaceWith(keyField);
+      // Free check of the key: no model is called. The typed key first, else the saved one.
+      const kt = h(`<div class="cb-key-test"><button class="btn" type="button" data-a="ktest">${ico('plugs-connected')} ${t('Tester la clé')}</button><div class="check-line" role="status" aria-live="polite"><span class="help">${t("Gratuit : aucun modèle n'est appelé.")}</span></div></div>`);
+      keyField.append(kt);
+      const kline = $('.check-line', kt);
+      const kpaint = (ok, msg) => { kline.className = `check-line ${ok ? 'ok' : 'bad'}`; kline.innerHTML = `${ico(ok ? 'check-circle' : 'x-circle', 'fill')}<span>${esc(msg)}</span>`; };
+      $('[data-a=ktest]', kt).onclick = async e => {
+        const b = e.currentTarget, typed = typeof secrets.openrouterKey === 'string' ? secrets.openrouterKey.trim() : '';
+        if (!typed && (!o.openrouterKeySet || secrets.openrouterKey === null)) return kpaint(false, t("Saisissez d'abord une clé."));
+        b.disabled = true;
+        kline.className = 'check-line'; kline.innerHTML = `${ico('circle-notch')}<span>${t('Test en cours…')}</span>`;
+        try {
+          const r = await api('POST', `/api/orgs/${o.id}/openrouter/check`, typed ? { key: typed } : {});
+          if (!r.ok) kpaint(false, r.error === 'invalid' ? t('Clé refusée par OpenRouter.') : r.error === 'network' ? t('OpenRouter injoignable. Réessayez.') : t('Erreur OpenRouter ({status}).', { status: r.status || '?' }));
+          else kpaint(true, [t('Clé valide.'), t('Ce mois-ci : {used}.', { used: money(r.usageMonthly) }),
+            r.limit == null ? t('Aucune limite sur cette clé.') : t('Limite de la clé : {left} restants sur {limit}.', { left: money(r.remaining), limit: money(r.limit) }),
+            r.freeTier ? t("Compte gratuit : le conseil utilise les modèles gratuits d'OpenRouter, en nombre limité par jour.") : ''].filter(Boolean).join(' '));
+        } catch (err) { kpaint(false, err.status === 404 ? t('Le serveur de Marcel Deck a une version plus ancienne que la page. Redémarrez Marcel Deck, puis réessayez.') : err.message); }
+        b.disabled = false;
+      };
+      // Council models: the chosen ones, then the live list to add from.
+      const onList = $('.cb-models-on', p), allList = $('.cb-models-all', p), mfilter = $('[data-a=mfilter]', p);
+      let live = null, auto = [];
+      const price = m => !m ? '' : m.free ? t('Gratuit, nombre de requêtes limité par jour') : t('{in} / {out} par million de jetons', { in: money(m.prompt), out: money(m.completion) });
+      const row = (m, id, btn) => { const r = h(`<div class="mcp-row skill-row"><div class="skill-main"><b class="skill-name"><bdi dir="ltr">${esc(id)}</bdi></b><small class="skill-desc">${esc(m ? `${m.name} · ${price(m)}` : '')}</small></div><div class="skill-acts"></div></div>`); $('.skill-acts', r).append(btn); return r; };
+      const paintModels = () => {
+        const byId = new Map((live || []).map(m => [m.id, m]));
+        onList.innerHTML = '';
+        if (!c.councilModels.length) onList.append(h(`<p class="mcp-load">${esc(live === null ? t('Chargement…') : auto.length ? t('Automatique : {list}', { list: auto.join(', ') }) : t('Automatique.'))}</p>`));
+        for (const id of c.councilModels) {
+          const b = h(`<button type="button" class="btn sm danger" aria-label="${esc(t('Retirer'))} ${esc(id)}">${ico('x')} <span>${t('Retirer')}</span></button>`);
+          b.onclick = () => { c.councilModels = c.councilModels.filter(x => x !== id); paintModels(); };
+          onList.append(row(byId.get(id), id, b));
+        }
+        const q = mfilter.value.trim().toLowerCase();
+        allList.innerHTML = '';
+        if (live === null) return;
+        if (!live.length) { allList.append(h(`<p class="mcp-load">${esc(t('Liste des modèles indisponible.'))}</p>`)); return; }
+        const list = live.filter(m => !c.councilModels.includes(m.id) && (!q || `${m.id} ${m.name}`.toLowerCase().includes(q))).slice(0, q ? 40 : 12);
+        if (!list.length) allList.append(h(`<p class="mcp-load">${esc(t('Aucun résultat.'))}</p>`));
+        for (const m of list) {
+          const b = h(`<button type="button" class="btn sm" aria-label="${esc(t('Ajouter'))} ${esc(m.id)}">${ico('plus')} <span>${t('Ajouter')}</span></button>`);
+          b.disabled = c.councilModels.length >= 4;
+          b.onclick = () => { c.councilModels = [...c.councilModels, m.id].slice(0, 4); paintModels(); };
+          allList.append(row(m, m.id, b));
+        }
+      };
+      mfilter.oninput = paintModels;
+      paintModels();
+      api('GET', `/api/orgs/${o.id}/openrouter/models`).then(r => { live = (r.models || []).sort((a, b) => b.created - a.created); auto = r.auto || []; paintModels(); }).catch(() => { live = []; paintModels(); });
+      // This month, in one line.
+      api('GET', `/api/orgs/${o.id}/cerebro/stats`).then(r => {
+        const m = r.month;
+        $('[data-slot=stats]', p).append(h(`<span class="field-label">${t('Ce mois-ci')}</span><span class="help">${esc(t('{councils} conseils acceptés, {refused} refusés · OpenRouter : {ext} · cerveau : {hits} réponses sur {searches} recherches', { councils: m.councils, refused: m.refused, ext: money(m.openrouter), hits: m.brainHits, searches: m.brainSearches }))}</span>`));
+      }).catch(() => {});
       return p;
     },
     auth() {
@@ -3713,7 +3857,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   if (following()) $('footer [data-a=cancel]', el).textContent = t('Fermer');   // nothing to save here
 
   async function save(closeAfter = true) {
-    const patch = { name: draft.name.trim() || o.name, icon: draft.icon, root: draft.root, auth: draft.auth, configDir: draft.configDir.trim(), smartAgents: draft.smartAgents, claudeLang: draft.claudeLang, currency: draft.currency, context: draft.context, editor: draft.editor.kind === 'custom' ? { kind: 'custom', template: draft.editor.template.trim() } : { kind: draft.editor.kind }, browser: draft.browser.id || draft.browser.newWindow ? { ...draft.browser } : null, theme: draft.theme, sound: draft.sound, lightView: draft.lightView, worktree: draft.worktree, prompts: draft.prompts, mcpOff: draft.mcpOff, ...secrets };
+    const patch = { name: draft.name.trim() || o.name, icon: draft.icon, root: draft.root, auth: draft.auth, configDir: draft.configDir.trim(), cerebro: draft.cerebro, claudeLang: draft.claudeLang, currency: draft.currency, context: draft.context, editor: draft.editor.kind === 'custom' ? { kind: 'custom', template: draft.editor.template.trim() } : { kind: draft.editor.kind }, browser: draft.browser.id || draft.browser.newWindow ? { ...draft.browser } : null, theme: draft.theme, sound: draft.sound, lightView: draft.lightView, worktree: draft.worktree, prompts: draft.prompts, mcpOff: draft.mcpOff, ...secrets };
     const r = await api('PATCH', `/api/orgs/${o.id}`, patch);
     modelLists.delete(o.id);
     upsertOrg(r);
@@ -3758,6 +3902,7 @@ function palette() {
     { t: t('Nouvel espace'), ic: ico('squares-four'), run: newBoard },
     { t: t('Réglages de « {name} »', { name: board().name }), ic: ico('sliders-horizontal'), run: () => spaceDialog(board()) },
     ...folderItems(activeOrg()).map(i => ({ t: `${i.label} (${activeOrg().name})`, ic: `<i class="${i.icon}"></i>`, run: i.run })),
+    ...(cerebroOn(activeOrg()) ? [{ t: t("Cerebro, le cerveau de l'organisation"), keys: 'alt+C', ic: ico('brain'), run: () => openCerebro() }] : []),
     { t: t('Statistiques et dépenses'), keys: 'alt+S', ic: ico('chart-line-up'), run: () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(); } },
     { t: t('Nouvelle organisation'), ic: ico('plus-circle'), run: createOrg },
     { t: t('À vous de jouer'), keys: 'mod+I', ic: ico('bell-ringing'), run: () => openInbox($('#radar')) },
@@ -3812,6 +3957,7 @@ document.addEventListener('keydown', e => {
   else if (cmd && k === 'b') { e.preventDefault(); toggleRail(); }
   else if (e.altKey && e.shiftKey && !mod && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest?.('input, textarea, [contenteditable=true]')) { const id = board().panes[orgUi().focus]; if (id) { e.preventDefault(); shiftPane(id, e.key === 'ArrowLeft' ? -1 : 1); } }
   else if (alt && e.code === 'KeyN') { e.preventDefault(); newSessionDialog(); }
+  else if (alt && e.code === 'KeyC') { if (cerebroOn(activeOrg())) { e.preventDefault(); toggleCerebro(); } }
   else if (alt && e.code === 'KeyS') { e.preventDefault(); closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(); }
   else if (termKey(e)) { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id) && !statsOpen() && !gitOpen() && !editorOpen() && !folderTerminalOpen()) { e.preventDefault(); toggleTerminal(id); } }
   else if (alt && e.code === 'KeyE') { const id = board().panes[orgUi().focus]; if (editorOpen()) { e.preventDefault(); requestClose(); } else if (id && state.sessions.get(id)) { e.preventDefault(); openEditor(id); } }
@@ -3867,8 +4013,9 @@ async function boot() {
   $('#openSettings').onclick = () => settingsDialog();
   $('#orgSwitch').onclick = () => $('#orgSwitch').classList.contains('open') ? closePopover() : openOrgMenu();
   $('#quota').onclick = () => $('#quota').classList.contains('open') ? closePopover() : openQuota();
+  $('#openCerebro').onclick = toggleCerebro;
   $('#openStats').onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(); };
-  initTerminal({ h, esc, ico, state, saveUi, motionOn, confirmBox, procDur, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closePopover(); } });
+  initTerminal({ h, esc, ico, state, saveUi, motionOn, confirmBox, procDur, beforeView: () => { if (statsOpen()) closeStats(); closeCerebro(); closeGitView(); closeEditor(); closePopover(); } });
   initRailGrip();
   // Desktop app: files dropped on the window come with their real path (desktop.js). The pane under the pointer takes them.
   addEventListener('marcel:drop-paths', e => {
@@ -3887,12 +4034,17 @@ async function boot() {
   addEventListener('marcel:drag-leave', () => $$('.pane.drop-files').forEach(p => p.classList.remove('drop-files')));
   // Desktop app: it opens web links and the links of known code editors only.
   addEventListener('marcel:open-refused', e => toast(t("L'app de bureau n'ouvre pas les liens « {scheme} ».", { scheme: String(e.detail?.scheme || '').slice(0, 30) }), 'error'));
-  initWork({ h, esc, ico, uid, api, state, org, toast, popover, closePopover, confirmBox, segmented, toggle, miniTile, shortPath, procDur, openSession, askCard: ev => (ev.kind === 'question' ? questionCard : approvalCard)(null, ev, true) });
+  initWork({ h, esc, ico, uid, api, state, org, toast, popover, closePopover, confirmBox, segmented, toggle, miniTile, shortPath, procDur, openSession, askCard: ev => askCardOf(ev)(null, ev, true) });
   initUpdate({ h, ico, dialog, toast, runningCount: () => [...state.sessions.values()].filter(s => s.status === 'running').length, procCount: () => procList().length });
-  initGit({ copyText, openEditor, newSession: cwd => { closeGitView(); newSessionDialog({ cwd }); }, h, esc, ico, api, state, status, toast, popover, branchGuard, segmented, dropdown, toggle, openMenu, confirmBox, dialog, openWeb, shortPath, saveUi, visibleSessions: () => [...visibleIds()], beforeView: () => { if (statsOpen()) closeStats(); closeEditor(); closeFolderTerminal(); closePopover(); } });
-  initEditor({ h, esc, ico, api, state, toast, confirmBox, openGitView, beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeFolderTerminal(); closePopover(); } });
+  initGit({ copyText, openEditor, newSession: cwd => { closeGitView(); newSessionDialog({ cwd }); }, h, esc, ico, api, state, status, toast, popover, branchGuard, segmented, dropdown, toggle, openMenu, confirmBox, dialog, openWeb, shortPath, saveUi, visibleSessions: () => [...visibleIds()], beforeView: () => { if (statsOpen()) closeStats(); closeCerebro(); closeEditor(); closeFolderTerminal(); closePopover(); } });
+  initEditor({ h, esc, ico, api, state, toast, confirmBox, openGitView, beforeView: () => { if (statsOpen()) closeStats(); closeCerebro(); closeGitView(); closeFolderTerminal(); closePopover(); } });
+  initCerebro({
+    h, esc, ico, api, state, activeOrg, saveUi, toast, dialog, dropdown, segmented, toggle, openMenu, confirmBox, motionOn,
+    beforeView: () => { if (statsOpen()) closeStats(); closeGitView(); closeEditor(); closeFolderTerminal(); closePopover(); },
+    markButton: on => { $('#openCerebro').classList.toggle('on', on); $('#openCerebro').setAttribute('aria-pressed', on); },
+  });
   initStats({
-    h, esc, ico, api, state, org, activeOrg, status, saveUi, toast, dialog, dropdown, segmented, md, shortPath, miniTile, onLimits,
+    h, esc, ico, api, state, org, activeOrg, status, saveUi, toast, dialog, dropdown, segmented, md, shortPath, beforeView: closeCerebro, miniTile, onLimits,
     money, fmtTok, costText, planOrg, planTip: PLAN_TIP, currency, CURRENCIES, modelName, modelLabel, effortLabel,
     openSession: id => openSession(id),
     markStatsButton: on => { $('#openStats').classList.toggle('on', on); $('#openStats').setAttribute('aria-pressed', on); },

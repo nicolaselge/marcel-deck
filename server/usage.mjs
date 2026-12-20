@@ -13,6 +13,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 let DATA_DIR = '.';
 export function initUsage(dataDir) {
@@ -67,7 +68,7 @@ const LEARN_MIN = 50_000;   // units of one model in one turn
 const unitPrice = new Map(Object.entries({ fable: 15e-6, opus: 5e-6, sonnet: 3e-6, haiku: 1e-6, autre: 5e-6 }));
 // A family takes the price of its last measured model, so a new version starts from a close figure.
 const learnPrice = (model, p) => { unitPrice.set(model, p); unitPrice.set(family(model), p); };
-const priceOf = model => unitPrice.get(model) ?? unitPrice.get(family(model));
+export const priceOf = model => unitPrice.get(model) ?? unitPrice.get(family(model));
 // Context window per model, learned from modelUsage.contextWindow.
 const ctxWindow = new Map();
 const windowOf = model => ctxWindow.get(model) ?? (/\[1m\]|-1m\b/i.test(model) ? 1_000_000 : 200_000);
@@ -713,9 +714,9 @@ export async function getRates() {
 
 // ---------- Agents chosen for the task ----------
 
-// Sub-agents the deck gives every session when "Optimise agents" is on. Each one has the cheapest
+// Sub-agents the deck gives every session when Cerebro is on. Each one has the cheapest
 // model and effort that does its job well; the main agent picks one per task.
-export const DECK_AGENTS = {
+const BASE_AGENTS = {
   'deck-scout': {
     description: 'Fast, low-cost research: find files, read code, list, search the web, summarise. Never modifies anything.',
     prompt: 'You are a fast research agent. Find exactly what is asked. Read only what you need. Return short paths and excerpts, never whole files. Do not modify anything.',
@@ -737,8 +738,59 @@ export const DECK_AGENTS = {
     tools: ['Read', 'Grep', 'Glob', 'Bash', 'WebFetch', 'WebSearch'], model: 'opus', effort: 'high',
   },
 };
-export const COST_POLICY = `Cost policy (set by Marcel Deck, the app that runs this session):
+
+// Cerebro experts: one per domain, read-only, on Sonnet. Same method for all; the domain changes.
+// Cerebro's scientific method and source catalogue, shipped with Marcel Deck: the experts read them when they need them (no prompt cost otherwise).
+const SCIENCE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'cerebro', 'science');
+export const METHOD_FILE = path.join(SCIENCE_DIR, 'method.md');
+export const SOURCES_FILE = path.join(SCIENCE_DIR, 'sources.md');
+const expertPrompt = domain => `You are an expert in ${domain}. Search the brain first (brain_search): reuse what it holds, check its date and confidence. Analyse the question, compare the options, and give one recommendation with its reasons, its risks and a confidence level (haute, moyenne or faible). Cite a source for each fact, and keep facts apart from opinions. Never modify files. Return a concise conclusion, never file dumps. If you are given a role (architect, security, cost, end user, devil's advocate), answer from that role.`;
+const scienceMethod = () => `You are the scientific truth expert. You check any claim, in any field, and answer with the right order of magnitude and its sources. You never modify files. If you are given a role (architect, security, cost, end user, devil's advocate), answer from that role.
+Search the brain first (brain_search, branch domaines/science): a verified fact there needs no new research; check its date and confidence.
+Method:
+- Every fact has a source, SI units and its validity conditions. Give the source (URL or reference) next to each figure.
+- Order of sources: reference databases and peer-reviewed papers first, then encyclopedias, then the general web.
+- A figure without a source is marked "confiance: faible" and "a_verifier: true". Never give a figure from memory as sure.
+- Never present an estimate as a fact. Prefer a right order of magnitude to a false precision.
+- Coherence between domains beats isolated precision: an exact figure that contradicts the rest of the case is a defect.
+- Metaphysical, mythological and religious ideas are documented frameworks (what they claim, who holds them): never physical facts.
+- State what you could not verify. Keep facts apart from opinions, and give a confidence level (haute, moyenne or faible).
+- Read ${SOURCES_FILE} only when you need sources: it lists reference databases and APIs by domain.
+- If you are given a domain code (ENV, GEO, BIO, ANA, PHY, ELM, CHI, NUC, HUM) and a realism contract, you are one domain of a study: read ${METHOD_FILE}, work only on your domain, and return only the JSON of its section 4 (facts, clichés, open questions).
+- If you are named independent verifier, you get only the contract and the compiled result: recheck the foreground figures and the facts of medium or low confidence against their sources, run the coherence matrix of ${METHOD_FILE} yourself, and list the errors, conflicts and unsourced claims.
+Return a concise conclusion with the sources, never file dumps.`;
+// Experts read the brain (never write it: the main agent decides what to keep).
+const expert = (description, prompt) => ({ description, prompt, tools: ['Read', 'Grep', 'Glob', 'Bash', 'WebFetch', 'WebSearch', 'mcp__deck__brain_search', 'mcp__deck__brain_read'], model: 'sonnet', effort: 'medium' });
+const EXPERTS = {
+  dev: ['deck-expert-dev', () => expert('Expert advice on code, architecture, security, performance and data. Never modifies anything.', expertPrompt('software engineering: code, architecture, security, performance and data'))],
+  design: ['deck-expert-design', () => expert('Expert advice on interface, ergonomics, accessibility and visual identity. Never modifies anything.', expertPrompt('interface design: ergonomics, accessibility and visual identity'))],
+  business: ['deck-expert-business', () => expert('Expert advice on marketing, legal, finance and product strategy. Never modifies anything.', expertPrompt('business: marketing, legal, finance and product strategy. For a legal or financial point, say when a professional must confirm it'))],
+  '3d': ['deck-expert-3d', () => expert('Expert advice on game engines, 3D, Qt/QML and Unreal. Never modifies anything.', expertPrompt('game engines and 3D: Unreal, Qt/QML and real-time graphics'))],
+  science: ['deck-expert-science', () => expert('Checks a scientific or factual claim against sources, with units and validity conditions. Never modifies anything.', scienceMethod())],
+};
+export const EXPERT_DOMAINS = Object.keys(EXPERTS);
+
+/** Cerebro is one switch. Old organizations only have `smartAgents`: it keeps its meaning until `cerebro.on` is set. */
+export const cerebroOn = org => org?.cerebro?.on ?? (org?.smartAgents !== false);
+
+/** The agents of a session: the base agents, then the experts of the domains the organization keeps (all by default). Same settings, same result: the prompt cache stays valid. */
+export function deckAgents(org) {
+  const domains = Array.isArray(org?.cerebro?.domains) ? org.cerebro.domains : EXPERT_DOMAINS;
+  const out = { ...BASE_AGENTS };
+  for (const d of EXPERT_DOMAINS) if (domains.includes(d)) { const [name, make] = EXPERTS[d]; out[name] = make(); }
+  return out;
+}
+/** Every agent the deck may give, to look an agent up by type. */
+export const DECK_AGENTS = deckAgents(null);
+
+export const CEREBRO_POLICY = `Cerebro policy (set by Marcel Deck, the app that runs this session):
 - Do small tasks yourself: a few tool calls do not need a sub-agent.
-- When you delegate, choose the cheapest agent that does the job well: deck-scout to search and read, deck-checker to run tests or review, deck-builder for well-defined code changes, deck-thinker only for design decisions or hard debugging.
+- When you delegate, choose the cheapest agent that does the job well: deck-scout to search and read, deck-checker to run tests or review, deck-builder for well-defined code changes, deck-thinker only for design decisions or hard debugging, and one expert for a question of its domain: deck-expert-dev (code, architecture, security, data), deck-expert-design (interface, accessibility), deck-expert-business (marketing, legal, finance, strategy), deck-expert-3d (engines, 3D, Qt, Unreal), deck-expert-science (scientific truth).
 - When you use any other agent type, set its model to fit the task: haiku for look-ups, sonnet for routine coding, opus only for hard reasoning.
-- Never trade quality for cost. If a cheaper agent fails or its answer is weak, do the step again with a stronger one.`;
+- Never trade quality for cost. If a cheaper agent fails or its answer is weak, do the step again with a stronger one.
+- Prefer a specialised tool over long reasoning when one fits: a translation tool, up-to-date library documentation, an installed skill.
+- Before a large task, restate the user's intent in one line, then act.
+- Use one expert for a question of its domain. Several experts on one question is a council (360 view): keep it for real decisions (architecture, choice of a tool or a provider, strategy, money, an action hard to undo), never for routine work.
+- Council protocol: 1) call mcp__deck__cerebro_budget with the decision, 3 to 5 participants (roles among architect, security, cost, end user, devil's advocate, each played by the expert of its domain), external: true when other model families would add a view, and an honest estimate; Marcel Deck asks the user, or approves alone under the monthly cap. 2) If refused, continue alone with one expert at most. 3) If approved, run the experts in parallel, each told its role and given the same facts; ask each external model of the budget the same question with mcp__deck__ask_model (only the approved shared text). 4) Write the synthesis for the user: agreements, disagreements, risks, one recommendation with its confidence. 5) Keep it with brain_write in branch decisions: the decision as title, the options, the choice and why, source "conseil 360 YYYY-MM-DD".
+- For any scientific or factual claim that matters to the result, ask deck-expert-science rather than relying on memory.
+- A study across several sciences (a scene, a world, a simulation) is a council: once the user agrees, follow ${METHOD_FILE}, and keep each verified fact in the brain.`;

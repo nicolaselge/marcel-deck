@@ -4,6 +4,9 @@
 
 import { t, lang, locale, many, comma, pct, langName, sep } from './i18n.js';
 
+/** Same rule as the server: Cerebro is one switch; older organizations only have `smartAgents`. */
+export const cerebroOn = o => o?.cerebro?.on ?? (o?.smartAgents !== false);
+
 let x;            // helpers from app.js
 let root = null;  // the open view, or null
 let sel = null;   // id of the session shown in the detail panel
@@ -149,7 +152,7 @@ function adviceFor(s, st) {
   if (speedOf(s) >= 15) out.push({ level: 'warn', icon: 'gauge', text: t("Cette session dépense très vite. Vérifiez qu'elle ne tourne pas en boucle (mêmes erreurs, mêmes commandes).") });
   const subs = st ? Object.values(st.agents).filter(a => a.kind === 'sub') : [];
   const heavySubs = subs.filter(a => /opus|fable/.test(family(a.model)) && !/^deck-/.test(a.type));
-  if (heavySubs.length && o?.smartAgents === false) out.push({ level: 'info', icon: 'users-three', text: (many(heavySubs.length) ? t('{n} sous-agents ont tourné sur {model}. Activez « Agents optimisés » dans les réglages de {org} : les recherches passeront sur Haiku.', { n: heavySubs.length, model: FAM_NAMES[family(heavySubs[0].model)], org: o.name }) : t('{n} sous-agent a tourné sur {model}. Activez « Agents optimisés » dans les réglages de {org} : les recherches passeront sur Haiku.', { n: heavySubs.length, model: FAM_NAMES[family(heavySubs[0].model)], org: o.name })) });
+  if (heavySubs.length && o && !cerebroOn(o)) out.push({ level: 'info', icon: 'users-three', text: (many(heavySubs.length) ? t('{n} sous-agents ont tourné sur {model}. Activez « Cerebro » dans les réglages de {org} : les recherches passeront sur Haiku.', { n: heavySubs.length, model: FAM_NAMES[family(heavySubs[0].model)], org: o.name }) : t('{n} sous-agent a tourné sur {model}. Activez « Cerebro » dans les réglages de {org} : les recherches passeront sur Haiku.', { n: heavySubs.length, model: FAM_NAMES[family(heavySubs[0].model)], org: o.name })) });
   // A short turn: few tokens written and no sub-agent. The count of all tokens says nothing here: each call reads the whole context again.
   const sized = st ? st.turns.filter(tn => tn.out != null) : [];
   if (/opus|fable/.test(fam) && sized.length >= 4) {
@@ -162,7 +165,7 @@ function adviceFor(s, st) {
 function globalAdvice() {
   const out = [];
   for (const o of x.state.orgs.filter(o => scopeOrgs().includes(o.id))) {
-    if (o.smartAgents === false) out.push({ level: 'info', icon: 'users-three', text: t('« Agents optimisés » est coupé pour {name}. Les sous-agents prennent alors le modèle de la session, souvent le plus cher.', { name: o.name }) });
+    if (!cerebroOn(o)) out.push({ level: 'info', icon: 'users-three', text: t('« Cerebro » est coupé pour {name}. Les sous-agents prennent alors le modèle de la session, souvent le plus cher.', { name: o.name }) });
     const l = limits.get(o.id);
     for (const li of l?.limits || []) if (li.pct >= 80) out.push({ level: 'warn', icon: 'warning', text: t('{name} : limite « {limit} » à {pct}. Réinitialisation {when}.', { name: o.name, limit: t(li.label, { model: li.model }), pct: pctTxt(li.pct), when: until(li.resetsAt) }) });
     if (o.budget && o.auth === 'api') {
@@ -204,6 +207,7 @@ export function ctxRing(pct, size = 16) {
 export async function openStats(sessionId) {
   if (sessionId) sel = sessionId;
   if (!root) {
+    x.beforeView?.();   // another full view (Cerebro) gives way
     root = x.h(`<section class="stats" id="statsView" aria-label="${t('Statistiques')}">
       <header class="st-head">
         <div class="st-title"><h1>${t('Statistiques')}</h1><span class="st-live"><span class="orb" data-s="running"></span>${t('en direct')}</span></div>
@@ -219,6 +223,7 @@ export async function openStats(sessionId) {
             <div class="st-side">
               <section class="st-card st-limits"><div class="st-card-h"><h2>${x.ico('hourglass-medium')} ${t('Limites et budgets')}</h2><button class="ibtn sm" data-a="relimit" aria-label="${t('Actualiser les limites')}" data-tip="${t('Actualiser les limites')}">${x.ico('arrow-clockwise')}</button></div><div class="st-limits-b"></div></section>
               <section class="st-card st-history"><div class="st-card-h"><h2>${x.ico('chart-bar')} <span data-slot="spend-title">${t('Dépenses')}</span></h2><div data-slot="range"></div></div><div class="st-chart"></div></section>
+              <section class="st-card st-cerebro" hidden><div class="st-card-h"><h2>${x.ico('brain')} ${t('Cerebro')}</h2></div><div class="st-cerebro-b"></div></section>
               <section class="st-card st-advice" hidden><div class="st-card-h"><h2>${x.ico('lightbulb')} <span data-slot="advice-title">${t('Pour dépenser moins')}</span></h2></div><ul class="advice"></ul></section>
             </div>
           </div>
@@ -256,7 +261,7 @@ export function closeStats() {
 const $ = s => root?.querySelector(s);
 const wide = () => innerWidth >= 1280;
 
-function paint() { if (!root) return; paintWording(); paintKpis(); paintTable(); paintLimits(); paintChart(); paintAdvice(); }
+function paint() { if (!root) return; paintWording(); paintKpis(); paintTable(); paintLimits(); paintChart(); paintAdvice(); loadCerebro(); }
 /** On a subscription the amounts are an equivalent, not a spend: the titles and one note say it. */
 function paintWording() {
   const plan = anyPlan();
@@ -390,6 +395,45 @@ function paintLimits() {
   }).join('');
   for (const b of box.querySelectorAll('[data-budget]')) b.onclick = () => budgetDialog(x.org(b.dataset.budget));
 }
+// ---------- Cerebro: what delegation saved, the brain, the councils, OpenRouter ----------
+
+const cerebroStats = new Map();   // org id -> figures of /api/orgs/:id/cerebro/stats
+let cerebroAt = 0;
+async function loadCerebro(force = false) {
+  const orgs = x.state.orgs.filter(o => scopeOrgs().includes(o.id) && cerebroOn(o));
+  paintCerebro();
+  if (!force && Date.now() - cerebroAt < 30e3 && orgs.every(o => cerebroStats.has(o.id))) return;
+  cerebroAt = Date.now();
+  await Promise.all(orgs.map(o => x.api('GET', `/api/orgs/${o.id}/cerebro/stats`).then(r => cerebroStats.set(o.id, r)).catch(() => {})));
+  paintCerebro();
+}
+function paintCerebro() {
+  const card = $('.st-cerebro'), box = $('.st-cerebro-b');
+  if (!card || !box) return;
+  const orgs = x.state.orgs.filter(o => scopeOrgs().includes(o.id) && cerebroOn(o));
+  card.hidden = !orgs.length;
+  box.innerHTML = orgs.map(o => {
+    const r = cerebroStats.get(o.id);
+    if (!r) return `<div class="lim-block">${limitHead(o)}<p class="lim-note">${x.ico('circle-notch')} ${t('Lecture…')}</p></div>`;
+    const m = r.month, d = r.delegation;
+    const rows = [];
+    // Delegation: what the sub-agents off Opus cost, and the same tokens on Opus.
+    rows.push(d.byModel.length
+      ? `<div class="lim"><span class="lim-l">${t('Économie estimée')}</span><span class="lim-v solo">${x.money(d.saved)}</span><span class="lim-r">${t('{cost} au lieu de {opus} sur Opus, pour {n} tokens délégués', { cost: x.money(d.cost), opus: x.money(d.opus), n: x.fmtTok(d.byModel.reduce((a, b) => a + b.tokens, 0)) })}</span></div>`
+      : `<div class="lim"><span class="lim-l">${t('Économie estimée')}</span><span class="lim-v">—</span><span class="lim-r">${t("Aucun travail délégué pour l'instant.")}</span></div>`);
+    if (d.byModel.length) rows.push(`<ul class="cb-st-models">${d.byModel.slice(0, 4).map(b => `<li><span>${x.esc(x.modelLabel?.(o.id, b.model) || b.model)}</span><span>${t('{n} tokens', { n: x.fmtTok(b.tokens) })} · ${x.money(b.cost)}</span></li>`).join('')}</ul>`);
+    rows.push(m.brainSearches
+      ? `<div class="lim"><span class="lim-l">${t('Cerveau')}</span><span class="lim-v solo">${t('{hits} sur {n}', { hits: m.brainHits, n: m.brainSearches })}</span><span class="lim-r">${t('recherches du mois servies par le cerveau, sans nouvelle recherche')}</span></div>`
+      : `<div class="lim"><span class="lim-l">${t('Cerveau')}</span><span class="lim-v">—</span><span class="lim-r">${t('Aucune recherche dans le cerveau ce mois-ci.')}</span></div>`);
+    rows.push(`<div class="lim"><span class="lim-l">${t('Conseils 360')}</span><span class="lim-v solo">${t('{n} acceptés', { n: m.councils })}${m.refused ? ` · ${t('{n} refusés', { n: m.refused })}` : ''}</span></div>`);
+    if (r.keySet || m.openrouter) rows.push(`<div class="lim"><span class="lim-l">${t('OpenRouter ce mois')}</span><span class="lim-v solo">${x.money(m.openrouter)}</span></div>`);
+    if (r.autoApprove) rows.push(r.capUsd != null
+      ? `<div class="lim"><span class="lim-l">${t('Acceptations automatiques')}</span>${bar(r.capUsd ? m.auto / r.capUsd * 100 : 100)}<span class="lim-v">${t('{used} sur {total}', { used: x.money(m.auto), total: x.money(r.capUsd) })}</span></div>`
+      : `<p class="lim-note">${t('Acceptation automatique sans plafond : Marcel Deck demande à chaque fois.')}</p>`);
+    return `<div class="lim-block">${limitHead(o)}${rows.join('')}</div>`;
+  }).join('');
+}
+
 function budgetDialog(o) {
   const cur = o.budget?.currency || x.currency();
   const { el, close } = x.dialog(`<header><h2>${x.ico('wallet')} ${t('Budget mensuel')}</h2><p>${t('{name} : le deck vous prévient à 80 % du budget.', { name: x.esc(o.name) })}</p></header>
