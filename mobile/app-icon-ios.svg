@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Marcel Deck mark for iOS: the same ring and satellite dot as the desktop icon, on a full square.
+       iOS rounds the corners itself and refuses an icon with transparency. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15183a"/><stop offset="1" stop-color="#0d0f24"/></linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <circle cx="512" cy="512" r="266" fill="none" stroke="#a68bff" stroke-width="61"/>
+  <circle cx="730" cy="342" r="118" fill="#0d0f24"/>
+  <circle cx="730" cy="342" r="92" fill="#67e4ff"/>
+</svg>

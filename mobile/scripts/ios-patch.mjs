@@ -2,7 +2,8 @@
 // This script puts back what the generator does not know: a dark launch screen and the
 // permission texts in the languages of the app. Safe to run again: `npm run ios:patch`.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -69,5 +70,21 @@ if (!project.includes('- path: Localized')) {
   if (!project.includes(at)) { console.error('project.yml has changed: the launch screen entry is missing.'); process.exit(1); }
   writeFileSync(yml, project.replace(at, `${at}      - path: Localized\n`));
 }
+// The app icons. The desktop icon is a rounded square with transparent corners; iOS rounds the corners
+// itself, and App Store Connect refuses an icon that has an alpha channel (error 90717). So the icons
+// come from a full-square drawing, and each one goes through JPEG to lose its alpha channel.
+const root = join(apple, '..', '..', '..');
+const iconset = join(apple, 'Assets.xcassets', 'AppIcon.appiconset');
+const tmp = mkdtempSync(join(tmpdir(), 'marcel-deck-icons-'));
+try {
+  execFileSync('npx', ['tauri', 'icon', 'app-icon-ios.svg', '-o', tmp, '--ios-color', '#0d0f24'], { cwd: root, stdio: 'ignore' });
+  for (const name of readdirSync(join(tmp, 'ios')).filter(n => n.endsWith('.png'))) {
+    const jpg = join(tmp, 'flat.jpg'), out = join(iconset, name);
+    execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '100', join(tmp, 'ios', name), '--out', jpg], { stdio: 'ignore' });
+    execFileSync('sips', ['-s', 'format', 'png', jpg, '--out', out], { stdio: 'ignore' });
+    if (!/hasAlpha: no/.test(execFileSync('sips', ['-g', 'hasAlpha', out], { encoding: 'utf8' }))) { console.error(`${name} still has an alpha channel.`); process.exit(1); }
+  }
+} finally { rmSync(tmp, { recursive: true, force: true }); }
+
 execFileSync('xcodegen', ['generate'], { cwd: apple, stdio: 'inherit' });
 console.log('iOS project patched: dark launch screen, permission texts in', Object.keys(TEXTS).length, 'languages.');
