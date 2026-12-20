@@ -31,7 +31,7 @@ Marcel Deck is an independent project. It is not affiliated with Anthropic. "Cla
 - **Spend under control.** Cost per session, per turn and per model, as the equivalent of the API price, in the currency of the organisation, and a budget. The limits of the Claude plan (5-hour session, week, per model) show as rings in the top bar, kept up to date.
 - **Running programs.** The deck lists the programs that run in its terminals, with their folder, branch and ports, and a button opens a port in your browser. It warns before a branch switch under a running program, and Claude must ask before a command that changes the files under one, in every permission mode.
 - **10 interface languages.** The language Claude answers in is a separate setting.
-- **From your phone.** Follow your sessions from an iPhone on the same network or the same private network (VPN). Pair the phone with a QR code; its key stays in the phone, behind Face ID. A new phone only follows: it reads the sessions, writes to Claude and answers its requests. You give full access on the computer, device by device. The iPhone app is built from the source code for now, see [mobile/README.md](mobile/README.md).
+- **From your phone.** Follow your sessions from an iPhone, an iPad or an Android phone on the same network or the same private network (VPN). Pair the phone with a QR code; its key stays in the secure chip of the phone, behind Face ID, a fingerprint or the screen lock. A new phone only follows: it reads the sessions, writes to Claude and answers its requests. You give full access on the computer, device by device. See [mobile/README.md](mobile/README.md).
 - **Local.** The deck runs on your machine and listens on `localhost` only, until you turn remote access on. No telemetry.
 
 ## Install
@@ -89,7 +89,7 @@ To report a vulnerability, read [SECURITY.md](SECURITY.md).
 ## Current limits
 
 - No images or files in messages yet.
-- The iPhone app is not on the App Store: you build it from the source code with your own Apple developer account. There is no Android app yet.
+- The phone app is not yet on the App Store. On Android, install the APK by hand. No notifications yet.
 - Claude in Chrome works in a session when the extension is installed and the organisation signs in with the Claude login of the machine. With a token, Claude Code turns off the Chrome extension and the claude.ai connectors: Claude then uses the browser of the organisation, when it is of the Chromium family. The other tools of the Claude desktop app (computer control, artifacts) are not available.
 - Claude drives only browsers of the Chromium family, Arc aside. Firefox, Zen, Safari and Arc open links, nothing more.
 - The Windows installer is not signed yet. Only the macOS build (Apple Silicon) has been run by hand; the Intel, Windows and Linux installers come from the CI and have had less testing. Reports are welcome.
@@ -103,7 +103,7 @@ To report a vulnerability, read [SECURITY.md](SECURITY.md).
 | `web/lang/` | One file per interface language. French is the source language and the key |
 | `web/dev/` | Automatic audit of the interface (development only) |
 | `site/` | The website: content per language, build script, screenshots and audit |
-| `mobile/` | The phone app (Tauri, iOS): pairs with a computer and shows its deck. See [mobile/README.md](mobile/README.md) |
+| `mobile/` | The phone app (Tauri, iOS and Android): pairs with a computer and shows its deck. See [mobile/README.md](mobile/README.md) |
 | `desktop/` | The desktop app (Tauri): starts the server and shows the interface in a window. See [desktop/README.md](desktop/README.md) |
 
 ## Contributing
