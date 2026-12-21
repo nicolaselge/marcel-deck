@@ -116,7 +116,7 @@
         "points": [
           "Tâches de fond visibles, avec un bouton pour les arrêter",
           "Retour en arrière sur les fichiers changés par Claude",
-          "Vos prompts enregistrés, dans le menu `/`"
+          "Une bibliothèque de prompts, avec des champs à remplir, insérée par `/`"
         ]
       },
       {

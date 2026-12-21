@@ -116,7 +116,7 @@
         "points": [
           "Tareas en segundo plano a la vista, con un botón para detenerlas",
           "Vuelta atrás en los archivos que Claude cambió",
-          "Tus prompts guardados, en el menú `/`"
+          "Una biblioteca de prompts con campos por rellenar, insertados con `/`"
         ]
       },
       {

@@ -116,7 +116,7 @@
         "points": [
           "Background tasks in view, with a button to stop them",
           "Put back the files that Claude changed",
-          "Your saved prompts, in the `/` menu"
+          "A prompt library with fields to fill, inserted with `/`"
         ]
       },
       {

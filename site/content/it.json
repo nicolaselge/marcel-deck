@@ -116,7 +116,7 @@
         "points": [
           "Attività in background visibili, con un pulsante per fermarle",
           "Ripristino dei file modificati da Claude",
-          "I tuoi prompt salvati, nel menu `/`"
+          "Una libreria di prompt con campi da compilare, inseriti con `/`"
         ]
       },
       {

@@ -116,7 +116,7 @@
         "points": [
           "Tarefas em segundo plano visíveis, com um botão para pará-las",
           "Restauração dos arquivos que Claude alterou",
-          "Seus prompts salvos, no menu `/`"
+          "Uma biblioteca de prompts com campos a preencher, inseridos com `/`"
         ]
       },
       {
