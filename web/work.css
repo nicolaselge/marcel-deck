@@ -154,3 +154,25 @@ html[data-follow] .composer-meta > .dd.compact .dd-c { display: none; }
 .this-device { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; min-width: 0; } .this-device b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .this-device-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- Prompt library ---------- */
+.pl-dlg { width: min(640px, calc(100vw - 24px)); }
+.pl-body { display: grid; gap: 12px; align-content: start; min-height: 320px; }
+.pl-list { display: grid; gap: 4px; min-width: 0; }
+.pl-group { margin: 8px 0 2px; padding: 0 10px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+.pl-group:first-child { margin-top: 0; }
+.pl-item { position: relative; display: grid; gap: 2px; padding: 8px 76px 8px 12px; border-radius: 10px; cursor: pointer; transition: background .15s; }
+.pl-item:hover, .pl-item.sel { background: var(--accent-soft); }
+.pl-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pl-main b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; }
+.pl-text { margin: 0; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.pl-acts { position: absolute; right: 8px; top: 8px; display: flex; gap: 2px; opacity: 0; transition: opacity .15s; }
+.pl-item:hover .pl-acts, .pl-item.sel .pl-acts, .pl-acts:focus-within { opacity: 1; }
+@media (hover: none) { .pl-acts { opacity: 1; } }
+.pl-empty { display: grid; justify-items: center; gap: 8px; padding: 36px 12px; text-align: center; color: var(--muted); }
+.pl-empty .ph { font-size: 32px; color: var(--faint); }
+.pl-empty p { margin: 0; max-width: 40ch; font-size: 13px; }
+.pl-tip { margin: 0; }
+.pl-ta { min-height: 180px; resize: vertical; font-size: 13px; line-height: 1.5; }
+.pl-sub { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; font-size: 13px; font-weight: 600; }
+.pl-sub:first-child { margin-top: 0; }

@@ -1,5 +1,5 @@
 // Marcel Deck — what a session needs around the conversation: the inbox of everything that waits for the user,
-// the background tasks, undoing a turn, copying a session, its worktree, the prompts the user keeps, the MCP servers.
+// the background tasks, undoing a turn, copying a session, its worktree, the prompt library, the MCP servers.
 // app.js passes its helpers in `x` (no globals shared between modules).
 
 import { t, many, sep } from './i18n.js';
@@ -206,8 +206,154 @@ export function promptsEditor(list, { help }) {
   $('[data-a=add]', el).onclick = () => { const p = { id: x.uid(), name: '', text: '' }; list.push(p); const r = row(p, true); box.append(r); $('input', r).focus(); };
   return el;
 }
-/** The prompts of a session, for its "/" menu: those of its space first, then those of its organization. */
-export const promptsOf = s => { const o = x.org(s.orgId), sp = (o?.spaces || []).find(v => v.id === s.spaceId); return [...(sp?.prompts || []), ...(o?.prompts || [])]; };
+
+// ---------- Prompt library ----------
+
+// Three shelves: the space of the session, its organization, and every organization ("all", kept by the server
+// apart from the organizations). The "/" menu and the library show them in this order.
+const SCOPES = ['space', 'org', 'all'];
+const scopeName = k => ({ space: t('Cet espace'), org: t('Cette organisation'), all: t('Toutes les organisations') })[k];
+const scopeTag = k => ({ space: t('Espace'), org: t('Organisation'), all: t('Commun') })[k];
+const spaceOfSession = s => (x.org(s.orgId)?.spaces || []).find(v => v.id === s.spaceId);
+/** The list kept at one shelf, as the server has it. */
+const shelf = (s, scope) => scope === 'all' ? (x.state.prompts || []) : scope === 'org' ? (x.org(s.orgId)?.prompts || []) : (spaceOfSession(s)?.prompts || []);
+/** Every prompt a session can insert, with its shelf: its space, its organization, then every organization. */
+export const promptsOf = s => SCOPES.flatMap(scope => shelf(s, scope).map(p => ({ ...p, scope })));
+export const promptScopeTag = scopeTag;
+
+/** Writes one shelf. The server sends the new lists to every page. */
+async function saveShelf(s, scope, list) {
+  const prompts = list.map(({ id, name, text }) => ({ id, name, text }));
+  if (scope === 'all') { const r = await x.api('PUT', '/api/prompts', { prompts }); x.state.prompts = r.prompts; return; }
+  if (scope === 'org') { x.upsertOrg(await x.api('PATCH', `/api/orgs/${s.orgId}`, { prompts })); return; }
+  // A space the server does not know yet is made with its name.
+  const name = x.boardOfSession(s)?.name;
+  x.upsertOrg(await x.api('PUT', `/api/orgs/${s.orgId}/spaces/${s.spaceId}`, { prompts, ...(name ? { name } : {}) }));
+}
+
+/** The fields to fill in a prompt: {{like this}}. */
+export const PLACEHOLDER = /\{\{[^{}\n]{0,80}\}\}/g;
+const hasFields = text => /\{\{[^{}\n]{0,80}\}\}/.test(text);
+
+/**
+ * The library of a session: find a prompt and insert it, write a new one (or keep the message being written),
+ * change one, move it to another shelf, remove it. `insert(text)` puts a prompt in the composer;
+ * `draft` is the text of the composer, for "keep this message".
+ */
+export function openPromptLibrary(s, { insert, draft = '' }) {
+  const ro = x.following();   // a device that only follows inserts, it does not change the library
+  const hasSpace = !!s.spaceId;
+  const scopes = SCOPES.filter(k => k !== 'space' || hasSpace);
+  const { el, close } = x.dialog(`
+    <header><h2>${x.ico('books', 'duotone')} ${t('Bibliothèque de prompts')}</h2><p>${t('Insérez un prompt prêt à l’emploi, puis adaptez-le dans la zone de saisie avant de l’envoyer.')}</p></header>
+    <div class="body pl-body"></div>
+    <footer></footer>`, { className: 'pl-dlg' });
+  const body = $('.pl-body', el), foot = $('footer', el);
+  let q = '', sel = 0, items = [];
+
+  const list = () => {
+    body.innerHTML = `<div class="search-wrap pl-search">${x.ico('magnifying-glass')}<input class="field-input" type="text" autocomplete="off" spellcheck="false" placeholder="${t('Chercher un prompt')}" aria-label="${t('Chercher un prompt')}"></div>
+      <div class="pl-list" role="listbox" aria-label="${t('Prompts')}"></div>
+      <p class="help pl-tip">${t('Dans un prompt, écrivez {{un champ}} pour ce qui change à chaque fois : après l’insertion, Tab passe d’un champ à l’autre.')}</p>`;
+    foot.innerHTML = `${ro ? '' : `<button type="button" class="btn ghost" data-a="keep" ${draft.trim() ? '' : 'hidden'}>${x.ico('floppy-disk')}<span>${t('Garder le message en cours')}</span></button>
+      <button type="button" class="btn" data-a="new">${x.ico('plus')}<span>${t('Nouveau prompt')}</span></button>`}
+      <span class="grow"></span><button type="button" class="btn ghost" data-a="close">${t('Fermer')}</button>`;
+    const input = $('input', body), box = $('.pl-list', body);
+    input.value = q;
+    const paint = () => {
+      const k = q.toLowerCase();
+      const rank = p => { const n = p.name.toLowerCase(); return !k ? 0 : n.startsWith(k) ? 0 : n.includes(k) ? 1 : p.text.toLowerCase().includes(k) ? 2 : 3; };
+      items = promptsOf(s).map(p => ({ p, r: rank(p) })).filter(v => v.r < 3).sort((a, b) => a.r - b.r).map(v => v.p);
+      sel = Math.min(sel, Math.max(items.length - 1, 0));
+      if (!items.length) {
+        box.innerHTML = `<div class="pl-empty">${x.ico('books', 'duotone')}<p>${q ? t('Aucun prompt pour « {q} ».', { q: x.esc(q) }) : t('La bibliothèque est vide. Créez un prompt, ou gardez le message que vous écrivez.')}</p></div>`;
+        return;
+      }
+      // Grouped by shelf, in the order of SCOPES, when nothing is searched.
+      let last = null;
+      box.innerHTML = items.map((p, i) => {
+        const head = !q && p.scope !== last ? `<p class="pl-group">${x.esc(scopeName(p.scope))}</p>` : '';
+        last = p.scope;
+        return `${head}<div class="pl-item${i === sel ? ' sel' : ''}" role="option" aria-selected="${i === sel}" data-i="${i}">
+          <div class="pl-main"><b>${x.esc(p.name)}</b>${q ? `<span class="slash-tag">${x.esc(scopeTag(p.scope))}</span>` : ''}${hasFields(p.text) ? `<span class="slash-tag mine" data-tip="${t('Contient des champs à remplir')}">{{ }}</span>` : ''}</div>
+          <p class="pl-text"></p>
+          ${ro ? '' : `<span class="pl-acts"><button type="button" class="ibtn sm" data-a="edit" aria-label="${t('Modifier ce prompt')}" data-tip="${t('Modifier')}">${x.ico('pencil-simple')}</button><button type="button" class="ibtn sm" data-a="del" aria-label="${t('Supprimer ce prompt')}" data-tip="${t('Supprimer')}">${x.ico('trash')}</button></span>`}
+        </div>`;
+      }).join('');
+      $$('.pl-item', box).forEach(row => {
+        const p = items[+row.dataset.i];
+        $('.pl-text', row).textContent = p.text.replace(/\s+/g, ' ').slice(0, 240);
+        row.onclick = e => {
+          const a = e.target.closest('[data-a]')?.dataset.a;
+          if (a === 'edit') return edit(p);
+          if (a === 'del') return remove(p);
+          use(p);
+        };
+      });
+      $('.pl-item.sel', box)?.scrollIntoView({ block: 'nearest' });
+    };
+    input.oninput = () => { q = input.value.trim(); sel = 0; paint(); };
+    input.onkeydown = e => {
+      if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); sel = (sel + 1) % items.length; paint(); }
+      else if (e.key === 'ArrowUp' && items.length) { e.preventDefault(); sel = (sel - 1 + items.length) % items.length; paint(); }
+      else if (e.key === 'Enter' && items[sel]) { e.preventDefault(); use(items[sel]); }
+    };
+    const on = (a, fn) => { const b = $(`[data-a=${a}]`, foot); if (b) b.onclick = fn; };
+    on('close', close);
+    on('new', () => edit(null));
+    on('keep', () => edit(null, draft.trim()));
+    paint();
+    input.focus();
+    body._repaint = paint;
+  };
+
+  const use = p => { close(); insert(p.text); };
+
+  const remove = async p => {
+    if (!(await x.confirmBox({ title: t('Supprimer « {name} » ?', { name: p.name }), text: t('Ce prompt disparaît de la bibliothèque ({shelf}).', { shelf: scopeName(p.scope) }), ok: t('Supprimer'), danger: true, icon: 'trash' }))) return;
+    try { await saveShelf(s, p.scope, shelf(s, p.scope).filter(v => v.id !== p.id)); body._repaint?.(); }
+    catch (e) { x.toast(e.message, 'error'); }
+  };
+
+  // The form: a new prompt (p null, text maybe from the composer) or a change to one. The shelf can change.
+  const edit = (p, text = '') => {
+    let scope = p?.scope || (hasSpace ? 'space' : 'org');
+    body.innerHTML = `<div class="field"><span class="field-label">${t('Nom')}</span><input class="field-input" data-f="name" maxlength="80" autocomplete="off" placeholder="${t('Nom, ex. Relire avant commit')}"></div>
+      <div class="field"><span class="field-label">${t('Texte')}</span><textarea class="field-input pl-ta" data-f="text" rows="9" placeholder="${t('Le texte que Claude recevra')}"></textarea>
+        <span class="help">${t('Écrivez {{un champ}} pour ce qui change à chaque fois, par exemple {{numéro du ticket}}.')}</span></div>
+      <div class="field"><span class="field-label">${t('Rangé dans')}</span><div data-slot="scope"></div><span class="help" data-slot="scope-help"></span></div>`;
+    const name = $('[data-f=name]', body), area = $('[data-f=text]', body), help = $('[data-slot=scope-help]', body);
+    name.value = p?.name || ''; area.value = p?.text || text;
+    const paintHelp = () => {
+      const o = x.org(s.orgId);
+      help.textContent = scope === 'all' ? t('Proposé dans les sessions de toutes vos organisations.')
+        : scope === 'org' ? t('Proposé dans les sessions de {name}.', { name: o?.name || '' })
+        : t('Proposé seulement dans les sessions de l’espace « {name} ».', { name: x.boardOfSession(s)?.name || '' });
+    };
+    $('[data-slot=scope]', body).replaceWith(x.segmented({ value: scope, label: t('Rangé dans'), options: scopes.map(k => ({ value: k, label: scopeName(k), icon: { space: 'squares-four', org: 'buildings', all: 'globe-hemisphere-west' }[k] })), onChange: v => { scope = v; paintHelp(); } }));
+    paintHelp();
+    foot.innerHTML = `<span class="grow"></span><button type="button" class="btn ghost" data-a="back">${t('Annuler')}</button><button type="button" class="btn accent" data-a="save">${x.ico('check')}<span>${t('Enregistrer')}</span></button>`;
+    $('[data-a=back]', foot).onclick = list;
+    const save = async () => {
+      const item = { id: p?.id || x.uid(), name: name.value.replace(/\s+/g, ' ').trim(), text: area.value.trim() };
+      if (!item.name) { name.focus(); return x.toast(t('Donnez un nom au prompt.'), 'info'); }
+      if (!item.text) { area.focus(); return x.toast(t('Le prompt est vide.'), 'info'); }
+      const btn = $('[data-a=save]', foot); btn.disabled = true;
+      try {
+        if (p && p.scope !== scope) await saveShelf(s, p.scope, shelf(s, p.scope).filter(v => v.id !== p.id));   // moved: out of the old shelf first
+        const cur = shelf(s, scope), i = cur.findIndex(v => v.id === item.id);
+        await saveShelf(s, scope, i >= 0 ? cur.map(v => v.id === item.id ? item : v) : [...cur, item]);
+        x.toast(t('« {name} » est dans la bibliothèque.', { name: item.name }), 'info', 'check-circle');
+        q = ''; list();
+      } catch (e) { btn.disabled = false; x.toast(e.message, 'error'); }
+    };
+    $('[data-a=save]', foot).onclick = save;
+    area.onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); } };
+    name.focus();
+  };
+
+  list();
+}
 
 // ---------- MCP servers ----------
 

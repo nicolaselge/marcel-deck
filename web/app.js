@@ -7,7 +7,7 @@ import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pru
 import { openInEditor } from './external.js';
 import { initUpdate, check as checkUpdate, canUpdate } from './update.js';
 import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButton, onFs, openOutside } from './editor.js';
-import { initWork, openInbox, refreshInbox, waitingSessions, paintTasks, openTasks, undoFrom, forkSession, worktreeOf, worktreeFields, worktreeChoice, promptsEditor, promptsOf, mcpEditor, skillsEditor } from './work.js';
+import { initWork, openInbox, refreshInbox, waitingSessions, paintTasks, openTasks, undoFrom, forkSession, worktreeOf, worktreeFields, worktreeChoice, promptsEditor, promptsOf, promptScopeTag, openPromptLibrary, PLACEHOLDER, mcpEditor, skillsEditor } from './work.js';
 import { initStats, cerebroOn, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf, onLimits as statsLimits, limitRows, limitHead, limLevel, pctTxt as limPct, ago } from './stats.js';
 import { initCerebro, openCerebro, closeCerebro, cerebroViewOpen, onBrain, onOrg as cerebroOrg } from './cerebro.js';
 
@@ -1137,6 +1137,7 @@ function connect() {
     if (msg.type === 'sessions') onSessions(msg.sessions);
     else if (msg.type === 'event') onEvent(msg.sessionId, msg.event);
     else if (msg.type === 'orgs') onOrgs(msg.orgs);
+    else if (msg.type === 'prompts') state.prompts = msg.prompts || [];   // the library shared by every organization
     else if (msg.type === 'toast') toast(msg.key ? t(msg.key, msg.vars) : t(msg.text), msg.level);
     else if (msg.type === 'stats') onStats(msg.sessionId, msg.sum);
     else if (msg.type === 'brain') onBrain(msg);   // a note was written, moved or removed: an open Cerebro view reads the brain again
@@ -3001,40 +3002,54 @@ function buildComposer(s) {
   const c = h(`<div class="composer">
     <div class="queue" hidden></div>
     <div class="composer-box">
-      <button type="button" class="attach" aria-label="${t('Joindre des fichiers')}" data-tip="${t('Joindre des fichiers (par leur chemin)')}">${ico('paperclip')}</button>
-      <textarea rows="1" placeholder="${t('Écrivez à Claude…')}" aria-label="${t('Message pour Claude')}"></textarea>
+      <div class="composer-tools"><button type="button" class="attach" aria-label="${t('Joindre des fichiers')}" data-tip="${t('Joindre des fichiers (par leur chemin)')}">${ico('paperclip')}</button><button type="button" class="lib" aria-haspopup="dialog" aria-label="${t('Bibliothèque de prompts')}" data-tip="${t('Bibliothèque de prompts')}">${ico('books')}</button></div>
+      <div class="ta-wrap"><div class="ta-ghost" aria-hidden="true" hidden></div><textarea rows="1" writingsuggestions="false" placeholder="${t('Écrivez à Claude…')}" aria-label="${t('Message pour Claude')}"></textarea></div>
       <button class="send" aria-label="${t('Envoyer')}" data-tip="${t('Envoyer')}" data-kbd="enter" disabled>${ico('paper-plane-tilt', 'fill')}</button>
       <button class="stop" aria-label="${t('Arrêter')}" data-tip="${t('Arrêter Claude')}" data-kbd="esc" hidden>${ico('stop', 'fill')}</button>
     </div>
-    <div class="composer-meta"><button type="button" class="agent-pill" aria-haspopup="dialog" data-tip="${t('Modèle, effort et ultracode de cette session')}"></button><span class="grow"></span><span class="upload-pill" hidden></span><button type="button" class="tasks-pill subs-pill" aria-haspopup="dialog" hidden></button><button type="button" class="subs-pill agents" hidden></button><button type="button" class="usage" aria-label="${t('Consommation de la session')}" data-tip="${t('Coût, tokens et contexte. Ouvre le détail dans les statistiques.')}"></button><span class="pane-acts"></span></div>
+    <div class="composer-meta"><button type="button" class="agent-pill" aria-haspopup="dialog" data-tip="${t('Modèle, effort et ultracode de cette session')}"></button><span class="fields-hint" hidden></span><span class="grow"></span><span class="upload-pill" hidden></span><button type="button" class="tasks-pill subs-pill" aria-haspopup="dialog" hidden></button><button type="button" class="subs-pill agents" hidden></button><button type="button" class="usage" aria-label="${t('Consommation de la session')}" data-tip="${t('Coût, tokens et contexte. Ouvre le détail dans les statistiques.')}"></button><span class="pane-acts"></span></div>
   </div>`);
   const ta = $('textarea', c), sendBtn = $('.send', c), stopBtn = $('.stop', c);
   $('.agent-pill', c).onclick = e => agentPanel(e.currentTarget, s.id);
   $('.usage', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(s.id); };
   $('.tasks-pill', c).onclick = e => openTasks(e.currentTarget, s.id);
   $('.subs-pill.agents', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(s.id); };
-  let menu = null, sel = 0, matches = [];
+  let menu = null, sel = 0, matches = [], tok = null, dismissed = -1, composing = false;
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 200) + 'px'; sendBtn.disabled = !ta.value.trim(); };
   const closeMenu = () => { menu?.remove(); menu = null; };
-  // The "/" menu: the commands and skills of the session, with their descriptions. A session without a list asks the server
-  // for one (Claude Code reads it without a turn); until it comes, the names from the last turn show, if any.
+  // The "/" word under the caret: at the start of the message or after a space, anywhere in the text, while the caret
+  // stays at its end. `head`: nothing before it, the only place where Claude Code runs its own commands.
+  const slashToken = () => {
+    const pos = ta.selectionStart;
+    if (pos !== ta.selectionEnd) return null;
+    const m = ta.value.slice(0, pos).match(/(?:^|\s)\/([^\s/]*)$/);
+    if (!m || /^\S/.test(ta.value.slice(pos))) return null;
+    const start = pos - m[1].length - 1;
+    return { start, end: pos, q: m[1], head: !ta.value.slice(0, start).trim() };
+  };
+  // The "/" menu: the prompts of the library, the commands and skills of the session, with their descriptions. A session
+  // without a list asks the server for one (Claude Code reads it without a turn); until it comes, the names from the last turn show, if any.
   const showMenu = () => {
-    const m = ta.value.match(/^\/(\S*)$/);
+    tok = slashToken();
+    if (!tok) dismissed = -1;
     const cur = state.sessions.get(s.id);
-    if (!m || !cur) return closeMenu();
+    if (!tok || tok.start === dismissed || !cur) return closeMenu();
     const loading = !cur.commandInfo;
     if (loading) loadCommands(s.id);
-    const mine = promptsOf(cur).map(p => ({ name: p.name, desc: p.text.replace(/\s+/g, ' ').slice(0, 200), prompt: p.text }));
-    const all = [...mine, ...(cur.commandInfo || (cur.commands || []).map(name => ({ name, desc: '' })))];
-    const q = m[1].toLowerCase();
+    const mine = promptsOf(cur).map(p => ({ name: p.name, desc: p.text.replace(/\s+/g, ' ').slice(0, 200), prompt: p.text, scope: p.scope }));
+    // In the middle of a text, Claude reads a skill by its name; the built-in commands work only at the start.
+    const cmds = (cur.commandInfo || (cur.commands || []).map(name => ({ name, desc: '' }))).filter(c => tok.head || !c.builtin);
+    const all = [...mine, ...cmds];
+    const q = tok.q.toLowerCase();
     const rank = c => { const n = c.name.toLowerCase(); return n.startsWith(q) ? 0 : n.includes(q) ? 1 : c.desc.toLowerCase().includes(q) ? 2 : 3; };
     matches = all.map(c => ({ c, r: rank(c) })).filter(x => x.r < 3)
       .sort((a, b) => (b.c.prompt ? 1 : 0) - (a.c.prompt ? 1 : 0) || a.r - b.r || (a.c.builtin ? 1 : 0) - (b.c.builtin ? 1 : 0) || a.c.name.localeCompare(b.c.name))
       .slice(0, 60).map(x => x.c);
+    if (!tok.head && !matches.length && !loading) return closeMenu();   // a path or a word with "/" in a sentence: no empty menu
     const skills = all.filter(c => !c.builtin && !c.prompt).length;
     const head = loading && !all.length ? t('Chargement des commandes et skills…')
       : !cur.commandInfo ? t('Liste du dernier tour, mise à jour en cours…')
-      : !matches.length ? t('Aucune commande ni skill pour « {q} »', { q: esc(m[1]) })
+      : !matches.length ? t('Aucune commande ni skill pour « {q} »', { q: esc(tok.q) })
       : t('{skills} skills et {commands} commandes chargées', { skills, commands: all.length - skills - mine.length });
     sel = Math.min(sel, Math.max(matches.length - 1, 0));
     if (!menu) { menu = h('<div class="slash-menu" role="listbox"></div>'); c.prepend(menu); }
@@ -3042,34 +3057,122 @@ function buildComposer(s) {
     menu.innerHTML = `<p class="slash-head">${loading && !all.length ? ico('circle-notch') : ''}${head}</p>` + matches.map((x, i) => `
       <div role="option" class="slash-opt${i === sel ? ' sel' : ''}" aria-selected="${i === sel}" data-i="${i}">
         <span class="slash-name">${x.prompt ? '' : '/'}${esc(x.name)}${x.hint ? ` <i>${esc(x.hint)}</i>` : ''}</span>
-        ${x.prompt ? `<span class="slash-tag mine">${t('Prompt')}</span>` : x.builtin ? '' : `<span class="slash-tag">${t('Skill')}</span>`}
+        ${x.prompt ? `<span class="slash-tag mine">${t('Prompt')} · ${esc(promptScopeTag(x.scope))}</span>` : x.builtin ? '' : `<span class="slash-tag">${t('Skill')}</span>`}
         ${x.desc ? `<span class="slash-desc">${esc(x.desc)}</span>` : ''}
       </div>`).join('');
     $$('.slash-opt', menu).forEach(d => d.onmousedown = e => { e.preventDefault(); pick(+d.dataset.i); });
     $('.sel', menu)?.scrollIntoView({ block: 'nearest' });
   };
-  const pick = i => { if (!matches[i]) return; ta.value = matches[i].prompt || `/${matches[i].name} `; closeMenu(); grow(); ta.focus(); };
+
+  // ---- Prompts with {{fields}}: the first field is selected at insertion, Tab and Shift+Tab go from one to the next.
+  const fieldsHint = $('.fields-hint', c);
+  const fields = () => [...ta.value.matchAll(PLACEHOLDER)].map(m => [m.index, m.index + m[0].length]);
+  const paintFields = () => {
+    const n = fields().length;
+    fieldsHint.hidden = !n;
+    if (n) fieldsHint.innerHTML = `${ico('textbox')}<span>${many(n) ? t('{n} champs à remplir', { n }) : t('{n} champ à remplir', { n })}</span><kbd>Tab</kbd>`;
+  };
+  /** Puts text in place of [from, to), with the undo of the field kept. A prompt with fields: its first field is selected. */
+  const putText = (text, from = ta.selectionStart, to = ta.selectionEnd) => {
+    ta.focus();
+    ta.setSelectionRange(from, to);
+    if (!document.execCommand('insertText', false, text)) { ta.setRangeText(text, from, to, 'end'); ta.dispatchEvent(new Event('input')); }
+    const f = fields().find(([a, b]) => a >= from && b <= from + text.length);
+    if (f) ta.setSelectionRange(f[0], f[1]);
+    grow(); paintFields(); paintGhost();
+  };
+  /** A prompt of the library, at the caret: a space keeps it apart from a word just before. */
+  const insertPrompt = text => {
+    const a = ta.selectionStart ?? ta.value.length;
+    putText((a && /\S$/.test(ta.value.slice(0, a)) ? ' ' : '') + text);
+  };
+  const pick = i => {
+    const m = matches[i];
+    if (!m || !tok) return;
+    closeMenu();
+    putText(m.prompt || `/${m.name} `, tok.start, tok.end);
+  };
+  $('.lib', c).onclick = () => {
+    const cur = state.sessions.get(s.id);
+    if (cur) openPromptLibrary(cur, { insert: insertPrompt, draft: ta.value });
+  };
+
+  // ---- End of the word being typed. The system's own suggestion is off (writingsuggestions="false"): it took a word
+  // as the user went on typing it. The deck's comes from the words of this conversation, of the prompts and of the
+  // messages the user sent, shows in grey after the caret, and only the right arrow takes it.
+  const ghost = $('.ta-ghost', c);
+  let sug = '', tookAt = -1;   // tookAt: where an ending was just taken; none shows there until the user types
+  const finePointer = matchMedia('(any-pointer: fine)');
+  const paintGhost = () => {
+    sug = '';
+    const pos = ta.selectionStart, before = ta.value.slice(0, pos), after = ta.value.slice(pos);
+    if (pos !== tookAt && !menu && !composing && pos === ta.selectionEnd && document.activeElement === ta && finePointer.matches && /^(\n|$)/.test(after)) {
+      const m = before.match(/[\p{L}\p{N}][\p{L}\p{N}_-]{2,}$/u);
+      if (m) sug = completeWord(s.id, m[0]);
+    }
+    if (!sug) { ghost.hidden = true; return; }
+    const cs = getComputedStyle(ta);
+    for (const k of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']) ghost.style[k] = cs[k];
+    ghost.style.width = ta.clientWidth + 'px';
+    ghost.innerHTML = `<span class="ghost-pre">${esc(before)}</span><span class="ghost-sug">${esc(sug)}</span><kbd>→</kbd>`;
+    ghost.hidden = false;
+    ghost.scrollTop = ta.scrollTop;
+  };
+  const takeGhost = () => {
+    const rest = sug, at = ta.selectionStart;
+    putText(rest, at, at);
+    tookAt = ta.selectionStart; sug = ''; ghost.hidden = true;
+  };
+
+  let fieldsWarned = 0;
   const submit = () => {
     const text = ta.value.trim();
     if (!text) return;
     if (c.closest('.pane')?._uploads) return toast(t('Attendez la fin de la copie des fichiers.'), 'info', 'hourglass');
+    // A prompt with fields still to fill: one warning, a second Enter sends it as it is.
+    const n = fields().length;
+    if (n && Date.now() - fieldsWarned > 5000) {
+      fieldsWarned = Date.now();
+      const f = fields()[0]; ta.setSelectionRange(f[0], f[1]); paintGhost();
+      return toast(many(n) ? t('Il reste {n} champs {{…}} à remplir. Envoyez de nouveau pour les laisser tels quels.', { n }) : t('Il reste 1 champ {{…}} à remplir. Envoyez de nouveau pour le laisser tel quel.'), 'info', 'textbox');
+    }
+    fieldsWarned = 0;
     // While Claude works, the server puts the message in the session's queue.
     send({ type: 'send', sessionId: s.id, text });
+    learnWords(text);
     sendBtn.classList.remove('burst'); void sendBtn.offsetWidth; sendBtn.classList.add('burst');
-    ta.value = ''; grow(); closeMenu();
+    ta.value = ''; grow(); closeMenu(); paintFields(); paintGhost();
   };
-  ta.oninput = () => { grow(); sel = 0; showMenu(); };
+  ta.oninput = () => { tookAt = -1; grow(); sel = 0; showMenu(); paintFields(); paintGhost(); };
+  ta.addEventListener('compositionstart', () => { composing = true; paintGhost(); });
+  ta.addEventListener('compositionend', () => { composing = false; });
+  // The caret moves without input: the "/" menu and the grey ending follow it.
+  ta.addEventListener('keyup', e => { if (/^(Arrow|Home|End|Page)/.test(e.key)) { showMenu(); paintGhost(); } });
+  ta.addEventListener('click', () => { showMenu(); paintGhost(); });
+  ta.addEventListener('focus', paintGhost);
+  ta.addEventListener('scroll', () => { ghost.scrollTop = ta.scrollTop; });
   ta.onkeydown = e => {
     if (menu) {
       if (e.key === 'ArrowDown' && matches.length) { e.preventDefault(); sel = (sel + 1) % matches.length; showMenu(); return; }
       if (e.key === 'ArrowUp' && matches.length) { e.preventDefault(); sel = (sel - 1 + matches.length) % matches.length; showMenu(); return; }
       if ((e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) && matches.length) { e.preventDefault(); pick(sel); return; }
-      if (e.key === 'Escape') { closeMenu(); return; }
+      if (e.key === 'Escape') { dismissed = tok?.start ?? -1; closeMenu(); return; }
+    }
+    if (e.key === 'ArrowRight' && sug && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) { e.preventDefault(); takeGhost(); return; }
+    if (e.key === 'Tab' && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      const list = fields();
+      if (list.length) {
+        e.preventDefault();
+        const a = ta.selectionStart, b = ta.selectionEnd;
+        const f = e.shiftKey ? list.findLast(([x]) => x < a) || list.at(-1) : list.find(([x]) => x >= b) || list[0];
+        ta.setSelectionRange(f[0], f[1]); paintGhost();
+        return;
+      }
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && innerWidth > 760) { e.preventDefault(); submit(); }
     if (e.key === 'Escape') { const cur = state.sessions.get(s.id); if (cur?.status === 'running' || cur?.status === 'waiting') send({ type: 'stop', sessionId: s.id }); }
   };
-  ta.onblur = () => setTimeout(closeMenu, 100);
+  ta.onblur = () => setTimeout(() => { closeMenu(); if (document.activeElement !== ta) ghost.hidden = true; }, 100);
   sendBtn.onclick = submit;
   stopBtn.onclick = () => send({ type: 'stop', sessionId: s.id });
   // Files: the clip button, a paste of files, a drop on the pane (see buildPane).
@@ -3091,6 +3194,46 @@ function buildComposer(s) {
     attachFiles(c.closest('.pane'), files);
   });
   return c;
+}
+
+// ---------- End of the word being typed ----------
+
+// The words the user sent, with how often, on this device: they weigh more than those of the conversation.
+const WORDS_KEY = 'deck.words', WORD = /[\p{L}\p{N}][\p{L}\p{N}_-]{3,40}/gu;
+const typedWords = () => { try { return JSON.parse(localStorage.getItem(WORDS_KEY) || '{}'); } catch { return {}; } };
+function learnWords(text) {
+  const all = typedWords();
+  for (const w of String(text).match(WORD) || []) all[w] = (all[w] || 0) + 1;
+  const keep = Object.entries(all).sort((a, b) => b[1] - a[1]).slice(0, 3000);
+  try { localStorage.setItem(WORDS_KEY, JSON.stringify(Object.fromEntries(keep))); } catch { /* storage full or blocked: the words of the conversation stay */ }
+  vocab.key = '';
+}
+/** The words a session knows: lower case -> { w, n }. Read again when its conversation or the library grows. */
+const vocab = { key: '', words: new Map() };
+function wordsOf(sid) {
+  const log = state.logs.get(sid) || [], s = state.sessions.get(sid);
+  const lib = s ? promptsOf(s) : [];
+  const key = `${sid}:${log.length}:${lib.length}`;
+  if (vocab.key === key) return vocab.words;
+  const words = new Map();
+  const add = (text, weight) => { for (const w of String(text || '').match(WORD) || []) { const k = w.toLowerCase(), e = words.get(k); if (e) e.n += weight; else words.set(k, { w, n: weight }); } };
+  for (const ev of log.slice(-400)) if (ev.kind === 'user' || ev.kind === 'assistant') add(ev.text, 1);
+  for (const p of lib) add(p.name + ' ' + p.text, 1);
+  for (const [w, n] of Object.entries(typedWords())) add(w, n * 2);
+  vocab.key = key; vocab.words = words;
+  return words;
+}
+/** The end of the word that starts with `prefix`, or ''. The most used word wins; at least two letters must be left to type. */
+function completeWord(sid, prefix) {
+  const k = prefix.toLowerCase();
+  let best = null;
+  for (const [key, e] of wordsOf(sid)) {
+    if (key.length < k.length + 2 || !key.startsWith(k)) continue;
+    if (!best || e.n > best.n || (e.n === best.n && key.length < best.w.length)) best = e;
+  }
+  if (!best) return '';
+  const rest = best.w.slice(prefix.length);
+  return prefix.length > 1 && prefix === prefix.toUpperCase() && prefix !== prefix.toLowerCase() ? rest.toUpperCase() : rest;
 }
 
 /** Asks the server for the "/" menu of a session, once per page: the list arrives with the sessions. */
@@ -3418,6 +3561,9 @@ async function pairDialog(onDone) {
 function settingsDialog({ tab = 'general', isNew = false } = {}) {
   const o = activeOrg();
   const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', cerebro: { on: cerebroOn(o), domains: o.cerebro?.domains ? [...o.cerebro.domains] : CEREBRO_DOMAINS.map(d => d[0]), autoApprove: !!o.cerebro?.autoApprove, monthlyCap: o.cerebro?.monthlyCap ? { ...o.cerebro.monthlyCap } : null, councilModels: [...(o.cerebro?.councilModels || [])] }, claudeLang: o.claudeLang || '', currency: currency(), editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, browser: { id: o.browser?.id || '', newWindow: !!o.browser?.newWindow }, context: o.context || '', theme: { ...(o.theme || { preset: 'nebula' }) }, lightView: !!o.lightView, worktree: { ...o.worktree }, prompts: (o.prompts || []).map(p => ({ ...p })), mcpOff: [...(o.mcpOff || [])] };
+  // The prompts of every organization are kept apart from this one: saved with it only when they changed.
+  const sharedPrompts = (state.prompts || []).map(p => ({ ...p }));
+  let sharedBefore = JSON.stringify(sharedPrompts);
   { const cur = orgSound(o); draft.sound = { ...cur, events: { ...cur.events } }; }
   const secrets = {};
   let saved = false;
@@ -3521,7 +3667,10 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
     },
     prompts() {
       const p = h('<div class="tab-pane"></div>');
-      p.append(promptsEditor(draft.prompts, { help: t('Tapez « / » dans une session pour les insérer. Ceux-ci valent pour toute l\'organisation ; chaque espace peut avoir les siens.') }));
+      p.append(h(`<h3 class="pl-sub">${ico('buildings')}<span>${t('Pour cette organisation')}</span></h3>`),
+        promptsEditor(draft.prompts, { help: t('Tapez « / » dans une session, ou ouvrez la bibliothèque à gauche de la zone de saisie, pour les insérer. Ceux-ci valent pour toute l\'organisation ; chaque espace peut avoir les siens.') }),
+        h(`<h3 class="pl-sub">${ico('globe-hemisphere-west')}<span>${t('Pour toutes les organisations')}</span></h3>`),
+        promptsEditor(sharedPrompts, { help: t('Une bibliothèque commune : ces prompts sont proposés dans les sessions de toutes vos organisations.') }));
       return p;
     },
     mcp() {
@@ -3859,6 +4008,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   async function save(closeAfter = true) {
     const patch = { name: draft.name.trim() || o.name, icon: draft.icon, root: draft.root, auth: draft.auth, configDir: draft.configDir.trim(), cerebro: draft.cerebro, claudeLang: draft.claudeLang, currency: draft.currency, context: draft.context, editor: draft.editor.kind === 'custom' ? { kind: 'custom', template: draft.editor.template.trim() } : { kind: draft.editor.kind }, browser: draft.browser.id || draft.browser.newWindow ? { ...draft.browser } : null, theme: draft.theme, sound: draft.sound, lightView: draft.lightView, worktree: draft.worktree, prompts: draft.prompts, mcpOff: draft.mcpOff, ...secrets };
     const r = await api('PATCH', `/api/orgs/${o.id}`, patch);
+    if (JSON.stringify(sharedPrompts) !== sharedBefore) { state.prompts = (await api('PUT', '/api/prompts', { prompts: sharedPrompts })).prompts; sharedBefore = JSON.stringify(sharedPrompts); }
     modelLists.delete(o.id);
     upsertOrg(r);
     for (const k of Object.keys(secrets)) delete secrets[k];
@@ -3991,6 +4141,7 @@ async function boot() {
   scramble(sub, t('Connexion au moteur Claude Code'), 700);
   const [info, ui] = await Promise.all([api('GET', '/api/info'), api('GET', '/api/ui').catch(() => ({}))]);
   state.info = info;
+  state.prompts = info.prompts || [];
   document.documentElement.toggleAttribute('data-follow', following());   // work.css hides what this device may not do
   state.orgs = info.orgs;
   const local = JSON.parse(localStorage.getItem('deck.ui') || 'null');
@@ -4034,7 +4185,7 @@ async function boot() {
   addEventListener('marcel:drag-leave', () => $$('.pane.drop-files').forEach(p => p.classList.remove('drop-files')));
   // Desktop app: it opens web links and the links of known code editors only.
   addEventListener('marcel:open-refused', e => toast(t("L'app de bureau n'ouvre pas les liens « {scheme} ».", { scheme: String(e.detail?.scheme || '').slice(0, 30) }), 'error'));
-  initWork({ h, esc, ico, uid, api, state, org, toast, popover, closePopover, confirmBox, segmented, toggle, miniTile, shortPath, procDur, openSession, askCard: ev => askCardOf(ev)(null, ev, true) });
+  initWork({ h, esc, ico, uid, api, state, org, toast, popover, closePopover, confirmBox, segmented, toggle, miniTile, shortPath, procDur, openSession, dialog, following, upsertOrg, boardOfSession, askCard: ev => askCardOf(ev)(null, ev, true) });
   initUpdate({ h, ico, dialog, toast, runningCount: () => [...state.sessions.values()].filter(s => s.status === 'running').length, procCount: () => procList().length });
   initGit({ copyText, openEditor, newSession: cwd => { closeGitView(); newSessionDialog({ cwd }); }, h, esc, ico, api, state, status, toast, popover, branchGuard, segmented, dropdown, toggle, openMenu, confirmBox, dialog, openWeb, shortPath, saveUi, visibleSessions: () => [...visibleIds()], beforeView: () => { if (statsOpen()) closeStats(); closeCerebro(); closeEditor(); closeFolderTerminal(); closePopover(); } });
   initEditor({ h, esc, ico, api, state, toast, confirmBox, openGitView, beforeView: () => { if (statsOpen()) closeStats(); closeCerebro(); closeGitView(); closeFolderTerminal(); closePopover(); } });

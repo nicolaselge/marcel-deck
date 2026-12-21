@@ -1159,7 +1159,7 @@ const REPORT_LANGS = ['French', 'English', 'Spanish', 'German', 'Italian', 'Port
 const getSession = id => { const s = sessions.get(id); if (!s) throw new Error('Unknown session'); return s; };
 
 app.get('/api/info', (req, res) => res.json({
-  runtime: RUNTIME, browsers: installedBrowsers(), modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), sep: path.sep, orgs: store.orgs.map(publicOrg),
+  runtime: RUNTIME, browsers: installedBrowsers(), modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), sep: path.sep, orgs: store.orgs.map(publicOrg), prompts: store.prompts || [],
   device: req.who?.device || null,   // set when a paired device asks, not this computer
 }));
 
@@ -1258,6 +1258,14 @@ function applyOrgPatch(o, body) {
   if (body.auth || body.apiKey !== undefined || body.oauthToken !== undefined || body.configDir !== undefined) o.lastAuthCheck = null;
 }
 const pushOrgs = () => broadcast({ type: 'orgs', orgs: store.orgs.map(publicOrg) });
+// The prompt library shared by every organization. Those of an organization or of a space are kept with it.
+app.put('/api/prompts', wrap(async (req, res) => {
+  store.prompts = cleanPrompts(req.body?.prompts);
+  if (!store.prompts.length) delete store.prompts;
+  saveSettings();
+  broadcast({ type: 'prompts', prompts: store.prompts || [] });
+  res.json({ prompts: store.prompts || [] });
+}));
 
 app.post('/api/orgs', wrap(async (req, res) => {
   const o = { id: crypto.randomUUID().slice(0, 8), name: 'Nouvelle organisation', icon: 'briefcase', root: WORKSPACE, auth: 'account', theme: { preset: 'aurora' }, sound: defaultSound() };
