@@ -1,0 +1,152 @@
+/* Local models (local.js): the "Modèles locaux" tab of the application settings, and the dictation of the composer.
+   Colours come from the theme tokens (styles.css :root), so light and dark themes follow. */
+
+/* ---------- The tab ---------- */
+.lm { display: grid; gap: 22px; min-width: 0; }
+.lm > * { min-width: 0; }
+.lm-h { margin: 0 0 10px; font: 500 13px var(--font-display); color: var(--text); }
+.lm-top { display: grid; gap: 12px; }
+.lm-machine { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 13.5px; font-weight: 500; }
+.lm-machine .ph, .lm-machine [class*=ph-] { flex: none; font-size: 20px; color: var(--accent); }
+.lm-gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.lm-gauge { display: grid; gap: 6px; }
+.lm-gl { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--muted); }
+.lm-gl b { font-weight: 500; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+.lm-gauge .lbar > i, .lm-prog .lbar > i { width: 100%; transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .5s var(--ease-out); }
+.lm-warn { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 12.5px; color: var(--wait); }
+.lm-warn .ph, .lm-warn [class*=ph-] { flex: none; margin-top: 1px; font-size: 15px; }
+.lm-pack { justify-self: start; height: 44px; padding: 0 20px; font-size: 14px; }
+.lm-pack small, .lm-get small { opacity: .7; font-weight: 500; font-size: 11.5px; }
+
+/* ---------- Cards ---------- */
+.lm-list { display: grid; gap: 8px; margin-top: 12px; }
+.lm-top + .lm-sec .lm-list { margin-top: 0; }
+.lm-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--deck2); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .2s, transform .25s var(--spring); }
+.lm-card:hover { box-shadow: inset 0 0 0 1px var(--line2); }
+.lm-inst { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+.lm-ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; font-size: 20px; color: var(--accent); background: var(--accent-soft); }
+.lm-main { display: grid; gap: 6px; min-width: 0; }
+.lm-name { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+.lm-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.lm-vendor { font-size: 12px; color: var(--muted); }
+.lm-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--muted); }
+.lm-facts { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lm-badge, .lm-fit { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; color: color-mix(in oklab, var(--muted) 55%, var(--text)); background: var(--hover); }
+.lm-badge .ph, .lm-badge [class*=ph-] { font-size: 12px; }
+.lm-badge.on { color: var(--done); background: color-mix(in oklab, var(--done) 12%, transparent); }
+.lm-badge.rec { color: var(--accent); background: var(--accent-soft); }
+.lm-badge.warn { color: var(--wait); background: var(--wait-soft); }
+.lm-fit.ideal { color: var(--done); background: color-mix(in oklab, var(--done) 12%, transparent); }
+.lm-fit.ok { color: var(--run); background: color-mix(in oklab, var(--run) 12%, transparent); }
+.lm-fit.tight { color: var(--wait); background: var(--wait-soft); }
+.lm-fit.too-big { color: var(--err); background: var(--err-soft); }
+.lm-cat-card[data-fit=too-big] .lm-name { color: var(--muted); }
+.lm-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.lm-tag { padding: 2px 8px; border-radius: 7px; font-size: 11px; color: var(--text); background: var(--accent-soft); }
+.lm-tag.mute { color: color-mix(in oklab, var(--muted) 55%, var(--text)); background: var(--hover); }
+.lm-acts { display: flex; align-items: center; gap: 4px; }
+.lm-del:hover { color: var(--err); background: var(--err-soft); }
+.lm-acts .btn.busy .ph { animation: spin 1s linear infinite; }
+
+/* Download: button, or bar with its controls */
+.lm-dl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 30px; }
+.lm-dl .lm-prog { flex: 1 1 180px; }
+.lm-prog { display: grid; gap: 5px; min-width: 0; }
+.lm-prog .lbar { height: 6px; }
+.lm-prog.paused .lbar > i { background: var(--wait); }
+.lm-pl { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lm-ctls { display: flex; gap: 2px; margin-left: auto; }
+.lm-ctl.danger:hover { color: var(--err); background: var(--err-soft); }
+.lm-err { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--err); }
+.lm-done { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--done); }
+.lm-get { margin-left: auto; }
+.lm-get:disabled { opacity: .4; }
+
+/* Roles, tasks */
+.lm-rows { display: grid; gap: 8px; }
+.lm-row { display: grid; grid-template-columns: minmax(96px, 150px) minmax(0, 1fr); align-items: center; gap: 12px; }
+.lm-rl { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.lm-rl .ph { font-size: 16px; color: var(--accent); }
+.lm-row .dd, .lm-sec > .dd { width: 100%; }
+.lm-sec > .dd { max-width: 360px; }
+
+/* Advanced */
+.lm-adv { border-radius: 14px; background: var(--deck2); box-shadow: inset 0 0 0 1px var(--line); }
+.lm-adv > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; font-weight: 600; font-size: 13px; cursor: pointer; list-style: none; user-select: none; }
+.lm-adv > summary::-webkit-details-marker { display: none; }
+.lm-adv > summary .ph { transition: transform .25s var(--spring); color: var(--muted); }
+.lm-adv[open] > summary .ph { transform: rotate(90deg); }
+.lm-adv-body { display: grid; gap: 4px; padding: 4px 14px 14px; }
+.lm-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.lm-logbar { display: flex; align-items: center; gap: 8px; }
+.lm-log { margin: 0; height: 160px; overflow: auto; padding: 10px 12px; border-radius: 10px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); font: 11.5px/1.5 var(--font-code); color: var(--muted); white-space: pre-wrap; word-break: break-all; }
+.lm-hfbar { display: flex; gap: 8px; }
+.lm-hfbar .field-input { flex: 1; }
+.lm-hfout { display: grid; gap: 4px; transition: opacity .2s; }
+.lm-hfout.busy { opacity: .5; pointer-events: none; }
+.lm-hfres, .lm-hfrow { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 10px; border-radius: 10px; text-align: left; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; transition: box-shadow .2s, transform .25s var(--spring); }
+.lm-hfres:hover { box-shadow: inset 0 0 0 1px var(--accent-line); }
+.lm-hfres:active { transform: scale(.98); }
+.lm-hfn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lm-hfm { display: inline-flex; align-items: center; gap: 8px; flex: none; font-size: 11.5px; color: var(--muted); }
+.lm-hfrow b { flex: 1; min-width: 0; font-family: var(--font-code); font-weight: 500; font-size: 12.5px; }
+.lm-back { justify-self: start; max-width: 100%; }
+.lm-back span { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- The voice offer (popover) ---------- */
+.lm-offer { display: grid; gap: 8px; min-width: 240px; padding: 4px; }
+.lm-offer > b { display: flex; align-items: center; gap: 8px; font: 500 13px var(--font-display); }
+.lm-offer > b .ph, .lm-offer > b [class*=ph-] { color: var(--accent); font-size: 18px; }
+.lm-offer .help { margin: 0; }
+.lm-offer .btn { justify-self: stretch; }
+
+/* ---------- Dictation in the composer ---------- */
+.mic-wrap { position: relative; display: inline-flex; align-items: center; flex: none; }
+.composer-box .mic { width: 36px; height: 36px; border-radius: 11px; color: var(--faint); font-size: 18px; touch-action: none; -webkit-touch-callout: none; user-select: none; }
+.composer-box .mic:hover { color: var(--text); background: var(--hover); }
+.composer-box .mic:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--accent); }
+.composer-box .mic.on { color: var(--on-accent); background: linear-gradient(135deg, var(--accent), color-mix(in oklab, var(--accent) 55%, var(--accent2))); box-shadow: 0 6px 16px -8px var(--accent); transform: scale(1.04); }
+@media (pointer: coarse) { .composer-box .mic { width: 44px; height: 44px; } }
+
+.composer-box { position: relative; }
+.composer.dictating .composer-box { box-shadow: inset 0 0 0 1px transparent, 0 0 30px -10px var(--accent), 0 0 46px -18px #ff7ad9; }
+/* The ring of the AI signature: the same blue-violet-pink gradient as the other AI surfaces, turning slowly. */
+.composer.dictating .composer-box::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none;
+  background: conic-gradient(from var(--a), var(--accent2), var(--accent), #ff7ad9, var(--accent2));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: aura 4s linear infinite, lm-in .35s var(--ease-out);
+}
+.composer.dictating.ending .composer-box::before { animation: aura 4s linear infinite; opacity: .55; transition: opacity .3s; }
+
+.dict-wave { display: none; align-items: center; gap: 2px; height: 22px; margin: 0 8px 0 4px; }
+.composer.dictating .dict-wave { display: inline-flex; }
+.dict-wave i { display: block; width: 3px; height: 100%; border-radius: 2px; background: linear-gradient(180deg, var(--accent2), var(--accent)); transform-origin: center; transform: scaleY(calc(.18 + var(--l, 0) * .82)); transition: transform .12s linear; }
+.composer.dictating.starting .dict-wave i, .composer.dictating.ending .dict-wave i { opacity: .4; }
+@keyframes lm-in { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .composer.dictating .composer-box::before { animation: none; }
+  .dict-wave i { transition: none; transform: scaleY(.5); }
+  .composer-box .mic.on { transform: none; }
+  .lm-card, .lm-hfres, .lm-adv > summary .ph { transition: none; }
+  .lm-gauge .lbar > i, .lm-prog .lbar > i { transition: none; }
+}
+html[data-motion=calm] .composer.dictating .composer-box::before { animation: none; }
+html[data-motion=calm] .dict-wave i { transition: none; transform: scaleY(.5); }
+
+@media (max-width: 520px) {
+  .lm-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .lm-inst { grid-template-columns: auto minmax(0, 1fr); }
+  .lm-inst .lm-acts { grid-column: 1 / -1; justify-content: flex-end; }
+}
+@media (pointer: coarse) {
+  .lm .btn.sm, .lm .lm-get { height: 44px; }
+  .lm .ibtn { width: 44px; height: 44px; }
+  .lm-acts { gap: 8px; }
+  .lm .toggle + .toggle { margin-top: 8px; }   /* two 44 px switches never touch under a finger */
+  .lm .seg.wordy { gap: 8px; }
+  .lm-adv .field-input { height: 44px; }
+  .lm-hfres, .lm-hfrow { min-height: 48px; }
+}

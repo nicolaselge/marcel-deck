@@ -13,6 +13,7 @@ import { initWork, openInbox, refreshInbox, waitingSessions, paintTasks, openTas
 import { ownPrivacy, initPrivacy, initChip, paintChip, onPrivacy, refreshPrivacy, tokenizeMessage, unmask, revealCard, dataWriteCard, privacyField, sourcesPane } from './privacy.js';
 import { initLevels, chainOf, valueOf, pickFrom, claudeFields, viewField, levelPatch, toolsEditor, toolsDisclosure, LEVEL_NAMES, varsEditor, varsDisclosure, varsDraft, varsFrom, envsEditor, envsDraft, envsPatch, envOf, BUILTIN_VARS } from './levels.js';
 import { initStats, cerebroOn, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf, onLimits as statsLimits, limitRows, limitHead, limLevel, pctTxt as limPct, ago } from './stats.js';
+import { initLocal, localPane, micButton, onLocal, onDictate } from './local.js';
 import { initCerebro, openCerebro, closeCerebro, cerebroViewOpen, onBrain, onOrg as cerebroOrg } from './cerebro.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -1255,6 +1256,8 @@ function connect() {
     else if (msg.type === 'event') onEvent(msg.sessionId, msg.event);
     else if (msg.type === 'orgs') { refreshPrivacy(); browserWins.clear(); onOrgs(msg.orgs); const o = activeOrg(); if (o) loadWin(o.id, board().id); }   // the browser of an organization may have changed
     else if (msg.type === 'prompts') state.prompts = msg.prompts || [];   // the library shared by every organization
+    else if (msg.type === 'local') onLocal(msg);   // a model download moved, an engine started or stopped
+    else if (typeof msg.type === 'string' && msg.type.startsWith('dictate.')) onDictate(msg);   // the text of the voice
     else if (msg.type === 'privacy') onPrivacy(msg);   // the level, the opening or the counters of a session changed
     else if (msg.type === 'locked') lockedNow(true);
     else if (msg.type === 'pairing') onPairing(msg.waiting || []);   // a device waits for the person to accept (computer only)
@@ -3297,6 +3300,7 @@ function buildComposer(s) {
     <div class="composer-meta"><button type="button" class="agent-pill" aria-haspopup="dialog" data-tip="${t('Modèle, effort et ultracode de cette session')}"></button><span class="fields-hint" hidden></span><span class="grow"></span><span class="upload-pill" hidden></span><button type="button" class="tasks-pill subs-pill" aria-haspopup="dialog" hidden></button><button type="button" class="subs-pill agents" hidden></button><button type="button" class="usage" aria-label="${t('Consommation de la session')}" data-tip="${t('Coût, tokens et contexte. Ouvre le détail dans les statistiques.')}"></button><span class="pane-acts"></span></div>
   </div>`);
   const ta = $('textarea', c), sendBtn = $('.send', c), stopBtn = $('.stop', c);
+  { const mic = micButton(ta, s); if (mic) $('.attach', c).after(mic); }   // voice dictation (local.js)
   $('.agent-pill', c).onclick = e => agentPanel(e.currentTarget, s.id);
   $('.usage', c).onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(s.id); };
   $('.tasks-pill', c).onclick = e => openTasks(e.currentTarget, s.id);
@@ -4079,9 +4083,10 @@ function appSettingsDialog({ tab = 'general' } = {}) {
     },
     keys: () => shortcutsEditor(keys),
     cerebro: () => brainFolderPane(),
+    local: () => localPane(),
     security: () => securityPane(),
   };
-  const tabs = [['general', t('Général'), 'app-window'], ['claude', t('Claude'), 'sparkle'], ['privacy', t('Confidentialité'), 'shield-check'], ['context', t('Contexte'), 'note-pencil'], ['tools', t('Outils'), 'plugs'], ['vars', t('Variables'), 'brackets-curly'], ['view', t('Affichage'), 'eye'], ...(noKeyboard() ? [] : [['keys', t('Raccourcis'), 'keyboard']]), ...(onDevice() ? [] : [['cerebro', t('Cerebro'), 'brain'], ['security', t('Sécurité'), 'lock-simple']])];
+  const tabs = [['general', t('Général'), 'app-window'], ['claude', t('Claude'), 'sparkle'], ['privacy', t('Confidentialité'), 'shield-check'], ['context', t('Contexte'), 'note-pencil'], ['tools', t('Outils'), 'plugs'], ['vars', t('Variables'), 'brackets-curly'], ['view', t('Affichage'), 'eye'], ...(noKeyboard() ? [] : [['keys', t('Raccourcis'), 'keyboard']]), ...(onDevice() ? [] : [['cerebro', t('Cerebro'), 'brain'], ['local', t('Modèles locaux'), 'cpu'], ['security', t('Sécurité'), 'lock-simple']])];
   const show = id => {
     $$('button', nav).forEach(b => b.classList.toggle('on', b.dataset.t === id));
     body.innerHTML = '';
@@ -4797,6 +4802,7 @@ async function boot() {
   addEventListener('marcel:drag-leave', () => $$('.pane.drop-files').forEach(p => p.classList.remove('drop-files')));
   // Desktop app: it opens web links and the links of known code editors only.
   addEventListener('marcel:open-refused', e => toast(t("L'app de bureau n'ouvre pas les liens « {scheme} ».", { scheme: String(e.detail?.scheme || '').slice(0, 30) }), 'error'));
+  initLocal({ h, esc, ico, api, state, toast, dialog, confirmBox, dropdown, segmented, toggle, send, popover, closePopover, following });
   initPrivacy({ h, esc, ico, api, state, toast, askAppCode, popover, closePopover, dialog, confirmBox, dropdown, segmented, toggle, following, send, copyable, isPending, closeCard });
   initLevels({ h, esc, ico, api, state, dropdown, segmented, toggle, effortMeter, effortLabel, modelOptions, modelName, modelsNow, loadModels, MODES, CLAUDE_LANGS });
   initWork({ h, esc, ico, uid, api, state, org, toast, popover, closePopover, confirmBox, segmented, toggle, miniTile, shortPath, procDur, openSession, dialog, following, upsertOrg, boardOfSession, askCard: ev => askCardOf(ev)(null, ev, true) });
