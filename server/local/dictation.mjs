@@ -110,7 +110,7 @@ export function createDictation({ id, lang = 'auto', transcribe, send, onEnd = (
 
 /** Int16 samples from a base64 string (little endian), checked: even length, 1 MB at most per chunk. */
 export function decodeChunk(b64) {
-  if (typeof b64 !== 'string' || b64.length > 1.4e6) throw new Error('Morceau de son invalide.');
+  if (typeof b64 !== 'string' || b64.length > 1.4e6 || !/^[A-Za-z0-9+/]*={0,2}$/.test(b64) || b64.length % 4) throw new Error('Morceau de son invalide.');
   const buf = Buffer.from(b64, 'base64');
   if (buf.length % 2) throw new Error('Morceau de son invalide.');
   const out = new Int16Array(buf.length / 2);

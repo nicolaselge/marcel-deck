@@ -6,7 +6,7 @@ import { validId } from './store.mjs';
 import { validRepo } from './hf.mjs';
 
 /** A route: JSON in, JSON out; an error gives 400 with the sentence the page translates. */
-const route = fn => (req, res) => Promise.resolve(fn(req, res)).then(v => { if (!res.headersSent) res.json(v ?? { ok: true }); })
+const route = fn => (req, res) => Promise.resolve().then(() => fn(req, res)).then(v => { if (!res.headersSent) res.json(v ?? { ok: true }); })
   .catch(e => res.status(e.code === 'BUSY' ? 503 : 400).json({ error: e.message, key: e.key || e.message, vars: e.vars, code: e.code || null }));
 
 const idOf = req => { const id = String(req.params.id || ''); if (!validId(id)) throw new Error('Identifiant de modèle invalide.'); return id; };

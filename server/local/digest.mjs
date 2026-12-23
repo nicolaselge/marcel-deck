@@ -112,7 +112,7 @@ export async function digest(file, question, { ask, maxLines = DIGEST_MAX_LINES,
     tokens += r.tokens || 0;
     let j;
     try { j = JSON.parse(r.text); } catch { continue; }
-    for (const x of j?.ranges || []) {
+    for (const x of Array.isArray(j?.ranges) ? j.ranges : []) {
       const from = Number(x.from), to = Number(x.to);
       // Only lines of this part: a model that points outside it is ignored.
       if (Number.isInteger(from) && Number.isInteger(to) && from >= c.from && to <= c.to && from <= to && to - from < MAX_SPAN) found.push({ from, to });

@@ -75,17 +75,23 @@ export function createBrainVectors({ dataDir, local, notesOf, log = console }) {
   /** Ids of the notes closest in meaning to a text, best first: [{ id, sim }]. Empty when the model is not there or slow. */
   async function nearest(orgId, text, { query = true, min = MIN_SIM, notes } = {}) {
     if (!on()) return [];
-    const all = notes || notesOf(orgId);
+    // The index always covers every note of the organization (a branch search must not drop the vectors of the others).
+    const every = notesOf(orgId), all = notes || every;
     const d = load(orgId);
     // Index what is missing: a few notes now, the rest in the background.
     const missing = all.filter(n => d.notes[n.id]?.h !== hashOf(n));
     if (missing.length) {
-      const now = withTimeout(index(orgId, all, { max: 32, background: false }).catch(() => 0), WAIT_MS);
-      await now;
-      if (missing.length > 32) index(orgId, all).catch(e => log.log?.(`[local] brain index: ${e.message}`));
+      await withTimeout(index(orgId, every, { max: 32, background: false }).catch(() => 0), WAIT_MS);
+      if (missing.length > 32) index(orgId, every).catch(e => log.log?.(`[local] brain index: ${e.message}`));
     }
     const r = await withTimeout(local.embed([(query ? QUERY : '') + String(text).slice(0, 2000)]).catch(() => null), WAIT_MS);
-    if (!r?.vectors?.[0] || (d.model && r.model !== d.model)) return [];
+    if (!r?.vectors?.[0]) return [];
+    if (d.model && r.model !== d.model) {
+      // Another embedding model: the old vectors mean nothing now. They are made again (a few now, the rest in the background).
+      d.notes = {}; d.model = r.model; save(orgId);
+      await withTimeout(index(orgId, every, { max: 32, background: false }).catch(() => 0), WAIT_MS);
+      if (every.length > 32) index(orgId, every).catch(e => log.log?.(`[local] brain index: ${e.message}`));
+    }
     const q = unit(r.vectors[0]);
     const out = [];
     for (const n of all) {
@@ -101,7 +107,7 @@ export function createBrainVectors({ dataDir, local, notesOf, log = console }) {
   /** Notes that say probably the same thing as this one (meaning, not words): [{ id, titre, sim }]. */
   async function duplicates(orgId, note) {
     const all = notesOf(orgId);
-    const hits = await nearest(orgId, noteText(note), { query: false, min: DUP_SIM, notes: all });
+    const hits = await nearest(orgId, noteText(note), { query: false, min: DUP_SIM });
     const byId = new Map(all.map(n => [n.id, n]));
     return hits.filter(h => h.id !== note.id).slice(0, 3).map(h => ({ id: h.id, titre: byId.get(h.id)?.titre, sim: Math.round(h.sim * 100) / 100 }));
   }
