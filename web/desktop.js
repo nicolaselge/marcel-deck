@@ -69,6 +69,15 @@
     status: () => invoke('desktop_update_status'),
   };
 
+  // ---------- Lock: Touch ID, or the password of the session ----------
+
+  // Used by lock.js. The app asks the system and tells the server itself: the page only learns yes or no.
+  window.__MARCEL_UNLOCK_READY__ = invoke('desktop_unlock_kind').then(kind => {
+    if (!kind) return;
+    window.__MARCEL_UNLOCK_KIND__ = kind;   // "touchid" or "password"
+    window.__MARCEL_UNLOCK__ = otp => invoke('desktop_unlock', { otp: otp || null });
+  }).catch(() => {});
+
   // ---------- Projects folder: the system's folder chooser ----------
 
   /** Resolves with the chosen folder, or null when the user cancels. */

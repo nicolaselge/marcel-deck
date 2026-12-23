@@ -170,6 +170,14 @@ impl Server {
         *guard
     }
 
+    /// Writes a line on the standard input of the server: a channel only this process holds (see the end of server.mjs).
+    pub fn say(&self, line: &str) -> bool {
+        use std::io::Write;
+        let mut guard = self.stdin.lock().unwrap();
+        let Some(stdin) = guard.as_mut() else { return false };
+        stdin.write_all(format!("{line}\n").as_bytes()).and_then(|_| stdin.flush()).is_ok()
+    }
+
     /// Stops the server and everything it started. Asks first (the server stops its turns and
     /// removes its lock), then kills what is left after `grace`.
     pub fn stop(&self, grace: Duration) {

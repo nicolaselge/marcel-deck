@@ -2,6 +2,7 @@
 
 import { t, lang, locale, LANGS, setLang, many, comma, pct, sep } from './i18n.js';
 import { kbd, keyText, isMac } from './keys.js';
+import { initLock, lockGate, lockedNow, noteLock, lockState, securityPane } from './lock.js';
 import { sc, hit, setCustom, paintShortcuts, SHORTCUTS, FIXED, comboOf, usable, takenBy, defaultOf } from './shortcuts.js';
 import { initGit, paintGit, onGit, gitEvent, openGitView, closeGitView, gitOpen, branchPicker } from './git.js';
 import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pruneTerminals, setTerminal, toggleTerminal, terminalOpen, termKey, openFolderTerminal, closeFolderTerminal, folderTerminalOpen, showTerminalTab, paintTermProcs } from './terminal.js';
@@ -239,6 +240,7 @@ async function api(method, url, body) {
   const r = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));
   // `status` and `data` ride on the error: a 409 carries what the caller shows (a file conflict, running processes).
+  if (r.status === 423 && data.code === 'locked') lockedNow(true);   // the deck was locked meanwhile: the lock screen
   if (r.status === 401 && data.key === 'auth') { signedOut(); throw Object.assign(new Error(t("Cet appareil n'est plus connecté à l'ordinateur.")), { status: 401, data }); }
   if (!r.ok) throw Object.assign(new Error(data.key ? t(data.key, data.vars) : data.error ? t(data.error) : t('Erreur {status}', { status: r.status })), { status: r.status, data });
   return data;
@@ -1156,7 +1158,8 @@ function socketClosed(ws) {
   if (!ws._opened) link.fails++;
   paintQuota();   // no server: the rings say their figures are old
   if (onDevice()) api('GET', '/api/auth/me').catch(() => {});
-  if (signedOutShown) return;
+  if (signedOutShown || document.documentElement.classList.contains('locked')) return;   // the lock screen loads the page again
+  if (!ws._opened) lockedNow();   // a socket refused at once: maybe the lock (lockedNow asks the server, and does nothing when it is open)
   if (inShell && link.fails >= 3 && state.info?.device?.id) return toShell(`reconnect=${encodeURIComponent(state.info.device.id)}`);
   setTimeout(connect, link.fails ? 1500 : 300);
 }
@@ -1191,6 +1194,8 @@ function connect() {
     else if (msg.type === 'event') onEvent(msg.sessionId, msg.event);
     else if (msg.type === 'orgs') onOrgs(msg.orgs);
     else if (msg.type === 'prompts') state.prompts = msg.prompts || [];   // the library shared by every organization
+    else if (msg.type === 'locked') lockedNow(true);
+    else if (msg.type === 'lock') noteLock(msg.lock);   // the lock was turned on or off, or its settings changed
     else if (msg.type === 'app') { state.app = msg.app || {}; setCustom(state.app.keys); paintShortcuts(); $$('.pane[data-sid]').forEach(pane => { const s = state.sessions.get(pane.dataset.sid); if (s) { updatePane(pane, s); paintLight(pane, s); } }); }   // settings of the application
     else if (msg.type === 'toast') toast(msg.key ? t(msg.key, msg.vars) : t(msg.text), msg.level);
     else if (msg.type === 'stats') onStats(msg.sessionId, msg.sum);
@@ -1212,7 +1217,7 @@ function connect() {
     termSocket(); watchLimits(); paintQuota();   // open terminals join their shell again; the server learns which account is on screen
     if (again) catchUp();   // what the sessions said while the link was down
   };
-  ws.onclose = () => socketClosed(ws);
+  ws.onclose = e => { if (e.code === 4423) lockedNow(true); socketClosed(ws); };
 }
 // After a cut, the conversations on screen get the events they missed. The server writes every event to the log of
 // its session before it sends it, so the log has them all: the page draws those after the last one it has.
@@ -3692,11 +3697,27 @@ function secretField({ label, placeholder, isSet, onInput, onClear }) {
   return f;
 }
 
+/** The code of the authenticator app, before a new device is paired. Resolves to the code, or null when cancelled. */
+function askOtp() {
+  return new Promise(resolve => {
+    let given = null;
+    const { el, close } = dialog(`<header><h2>${ico('shield-check')} ${t('Code de vérification')}</h2></header><div class="body"><input class="field-input" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="000000" aria-label="${t('Code de vérification')}"></div><footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="ok">${t('Continuer')}</button></footer>`, { className: 'small', onClose: () => resolve(given) });
+    const input = $('input', el);
+    const ok = () => { if (!input.value.trim()) return input.focus(); given = input.value.trim(); close(); };
+    $('[data-a=ok]', el).onclick = ok;
+    $('[data-a=no]', el).onclick = close;
+    input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+    setTimeout(() => input.focus(), 60);
+  });
+}
+
 /** Shows the QR code of a pairing code until a device answers it, the code gets too old, or the dialog is closed. */
 async function pairDialog(onDone) {
   let card, before;
-  try { before = (await api('GET', '/api/auth/devices')).devices.map(d => d.id); card = await api('POST', '/api/auth/pairings'); }
-  catch (e) { return toast(e.message, 'error'); }
+  let otp;
+  if (lockState()?.totp) { otp = await askOtp(); if (!otp) return onDone?.(); }   // a new device: the second factor first
+  try { before = (await api('GET', '/api/auth/devices')).devices.map(d => d.id); card = await api('POST', '/api/auth/pairings', { otp }); }
+  catch (e) { return toast(e.data?.code === 'otp' ? t('Code de vérification incorrect.') : e.message, 'error'); }
   const n = card.qr.size, pad = 3;
   // 100.64.0.0/10 is the range private networks such as Tailscale give their devices: with one, the phone connects from anywhere.
   const away = (card.addresses || []).some(u => { const m = /\/\/100\.(\d+)\./.exec(u); return m && m[1] >= 64 && m[1] <= 127; });
@@ -3836,8 +3857,9 @@ function appSettingsDialog({ tab = 'general' } = {}) {
       return box;
     },
     keys: () => shortcutsEditor(keys),
+    security: () => securityPane(),
   };
-  const tabs = [['general', t('Général'), 'app-window'], ['claude', t('Claude'), 'sparkle'], ['context', t('Contexte'), 'note-pencil'], ['tools', t('Outils'), 'plugs'], ['view', t('Affichage'), 'eye'], ...(noKeyboard() ? [] : [['keys', t('Raccourcis'), 'keyboard']])];
+  const tabs = [['general', t('Général'), 'app-window'], ['claude', t('Claude'), 'sparkle'], ['context', t('Contexte'), 'note-pencil'], ['tools', t('Outils'), 'plugs'], ['view', t('Affichage'), 'eye'], ...(noKeyboard() ? [] : [['keys', t('Raccourcis'), 'keyboard']]), ...(onDevice() ? [] : [['security', t('Sécurité'), 'lock-simple']])];
   const show = id => {
     $$('button', nav).forEach(b => b.classList.toggle('on', b.dataset.t === id));
     body.innerHTML = '';
@@ -4461,6 +4483,8 @@ async function boot() {
   const sub = $('#bootSub');
   const started = performance.now();
   scramble(sub, t('Connexion au moteur Claude Code'), 700);
+  initLock({ h, ico, state, toast, dialog, dropdown, toggle, copyText });
+  await lockGate();   // locked: the lock screen first, nothing of the deck is read before it opens
   const [info, ui] = await Promise.all([api('GET', '/api/info'), api('GET', '/api/ui').catch(() => ({}))]);
   state.info = info;
   state.prompts = info.prompts || [];

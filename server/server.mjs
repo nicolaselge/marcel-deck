@@ -30,6 +30,7 @@ import { fsTree, fsFind, fsRead, fsWrite, watchSession, unwatchSession, closeWat
 import { initUsage, ledgerSeed, repairStats, repairLedger, flushLedger, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, deckAgents, cerebroOn, CEREBRO_POLICY, family, TZ, priceOf, units, EXPERT_DOMAINS } from './usage.mjs';
 import * as council from './council.mjs';
 import * as levels from './levels.mjs';
+import { createLock } from './lock.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3737);
@@ -164,6 +165,10 @@ if (!store.app || typeof store.app !== 'object') store.app = {};
 // The MCP servers an organization turned off (older versions): now its tools.
 for (const o of store.orgs) if (o.mcpOff) { levels.applyLevel(o, { tools: { mcp: Object.fromEntries(o.mcpOff.map(n => [n, false])) } }); delete o.mcpOff; }
 saveSettings();
+// The lock of the application (lock.mjs). Its settings live apart from store.app, which every page receives.
+// The desktop app runs this server: it may unlock with the system (Touch ID, password of the session), see the end of this file.
+const lock = createLock({ get: () => store.security, save: v => { store.security = v; saveSettings(); }, os: RUNTIME === 'desktop', onChange: st => onLock(st) });
+setInterval(() => lock.tick(), 15e3).unref();
 for (const s of sessions.values()) if (!s.orgId || !store.orgs.some(o => o.id === s.orgId)) s.orgId = store.orgs[0].id;
 
 const getOrg = id => { const o = store.orgs.find(x => x.id === id); if (!o) throw new Error('Unknown organization'); return o; };
@@ -1052,6 +1057,11 @@ app.use((req, res, next) => {
   res.status(403).type('text/plain').send('Forbidden: unknown Host header. See ALLOWED_HOSTS in CONTRIBUTING.md.\n');
 });
 app.get('/api/health', (req, res) => res.json({ ok: true, runtime: RUNTIME, version: VERSION, pid: process.pid }));
+// Locked: the API answers only the lock screen. The files of the interface stay open (they hold no data).
+// The router does not mind the case of a path, so neither does the test of /api.
+// Only these two doors stay open, by method and exact path: reading the state, and unlocking.
+const lockOpen = req => (req.method === 'GET' && /^\/api\/lock\/?$/.test(req.path)) || (req.method === 'POST' && /^\/api\/lock\/unlock\/?$/.test(req.path));
+app.use((req, res, next) => !lock.isLocked() || !/^\/+api(?:\/|$)/i.test(req.path) || lockOpen(req) ? next() : res.status(423).json({ error: 'Marcel Deck is locked.', code: 'locked' }));
 // Another site open in a browser can send a request here (a form, no script needed). The browser says where it comes
 // from: a request that changes something is refused when that is not this server. Programs send no Origin and pass.
 app.use((req, res, next) => {
@@ -1071,6 +1081,24 @@ app.post('/api/auth/ticket', authRoute(req => auth.ticket(req.who.token)));
 app.post('/api/auth/signout', authRoute((req, res) => { auth.signOut(req.who.token); if (req.who.device) res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`); }));
 // Pairing and the list of devices: on the computer only. A device cannot add or remove a device.
 const localOnly = (req, res, next) => req.who.local ? next() : res.status(403).json({ error: 'Do this on the computer.' });
+// ---------- Lock ----------
+// `code` of an error: 'code' or 'otp' (wrong), 'wait' (too many tries), 'short', 'nocode', 'expired'.
+const lockRoute = fn => (req, res) => { try { res.json(fn(req) ?? lock.status()); } catch (e) { res.status(e.status || 400).json({ error: e.message, code: e.key || undefined }); } };
+app.get('/api/lock', (req, res) => res.json(lock.status()));
+app.post('/api/lock/unlock', slow, lockRoute(req => lock.unlock({ code: req.body?.code, otp: req.body?.otp })));   // the system unlocks through the desktop app only
+app.post('/api/lock/lock', lockRoute(() => { lock.lock(); }));
+// The settings: on the computer, unlocked.
+app.put('/api/lock', localOnly, lockRoute(req => lock.settings(req.body || {})));
+app.put('/api/lock/code', localOnly, lockRoute(req => lock.setCode(req.body || {})));
+app.post('/api/lock/off', localOnly, lockRoute(req => lock.turnOff(req.body || {})));
+app.post('/api/lock/totp', localOnly, lockRoute(() => { const p = lock.totpStart(); return { ...p, qr: qrPath(p.uri) }; }));
+app.post('/api/lock/totp/confirm', localOnly, lockRoute(req => lock.totpConfirm(req.body || {})));
+app.post('/api/lock/totp/off', localOnly, lockRoute(req => lock.totpOff(req.body || {})));
+/** Locked: every page closes (the lock screen takes over); unlocked or changed: the pages hear the new state. */
+function onLock(st) {
+  if (!st.locked) return broadcast({ type: 'lock', lock: st });
+  for (const ws of clients) { try { ws.send(JSON.stringify({ type: 'locked' })); ws.close(4423, 'Locked'); } catch { /* closing */ } }
+}
 // ---------- Remote access ----------
 // The server of the desktop app listens on this machine only, on a port that changes at each start. Remote access opens a
 // second door: the same app on a fixed port, for the other machines of the network. It is off until the user turns it on,
@@ -1122,10 +1150,14 @@ function openRemote() {
 /** The pairing code as a link the mobile app opens (`marceldeck://pair#…`) and as a QR code (an SVG path, one unit per module). */
 function pairingCard(code) {
   const link = `marceldeck://pair#${Buffer.from(JSON.stringify({ v: 1, name: remoteState().name, urls: lanAddresses(), code })).toString('base64url')}`;
-  const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+  return { link, qr: qrPath(link) };
+}
+/** A QR code as an SVG path, one unit per module. */
+function qrPath(text) {
+  const qr = qrcode(0, 'M'); qr.addData(text); qr.make();
   const n = qr.getModuleCount(); let d = '';
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
-  return { link, qr: { size: n, path: d } };
+  return { size: n, path: d };
 }
 app.get('/api/auth/devices', localOnly, authRoute(() => ({ devices: auth.list(), remote: remoteState() })));
 app.put('/api/auth/remote', localOnly, async (req, res) => {
@@ -1140,7 +1172,7 @@ app.put('/api/auth/remote', localOnly, async (req, res) => {
     res.json({ remote: remoteState() });
   } catch (e) { authFail(res, e); }
 });
-app.post('/api/auth/pairings', localOnly, authRoute(() => { const p = auth.startPairing(); return { ...p, ...pairingCard(p.code), addresses: lanAddresses() }; }));
+app.post('/api/auth/pairings', localOnly, lockRoute(req => { lock.pairing({ otp: req.body?.otp }); const p = auth.startPairing(); return { ...p, ...pairingCard(p.code), addresses: lanAddresses() }; }));
 app.delete('/api/auth/pairings', localOnly, authRoute(() => auth.cancelPairings()));
 app.patch('/api/auth/devices/:id', localOnly, authRoute(req => {
   const { name, access } = req.body || {};
@@ -2315,7 +2347,7 @@ function termTarget(id) {
 const server = createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws',
   // Same Host rule as HTTP, before the upgrade.
-  verifyClient: (info, done) => { const who = whoAsks(info.req); info.req.who = who; who ? done(true) : done(false, REMOTE_AUTH && !isLocal(info.req) ? 401 : 403, 'Forbidden'); } });
+  verifyClient: (info, done) => { const who = whoAsks(info.req); info.req.who = who; lock.isLocked() ? done(false, 423, 'Locked') : who ? done(true) : done(false, REMOTE_AUTH && !isLocal(info.req) ? 401 : 403, 'Forbidden'); } });
 
 // A phone that changes network (Wi-Fi left for a VPN, app sent to the background) can lose its socket without a word:
 // every 30 s each socket must answer a ping, or it is closed. The page does the same on its side (connect() in app.js).
@@ -2349,7 +2381,9 @@ wss.on('connection', (ws, req) => {
     if (!msg || typeof msg !== 'object') return;   // `null` or a number is valid JSON: nothing below may read a field of it
     const device = token ? auth.check(token) : null;
     if (token && !device) { ws.close(1008, 'Session ended'); return; }
+    if (lock.isLocked()) { ws.close(4423, 'Locked'); return; }
     if (msg.type === 'ping') { ws.send('{"type":"pong"}'); return; }   // the page checks that the link is alive
+    if (msg.type === 'active') { lock.active(); return; }   // a person is at a window: the idle clock of the lock starts again
     if (device?.access === 'follow' && !followMaySay(msg.type)) { ws.send(JSON.stringify({ type: 'toast', level: 'error', text: FOLLOW_ONLY.error, key: FOLLOW_ONLY.key, code: FOLLOW_ONLY.code })); return; }
     try {
       if (msg.type === 'send') {
@@ -2409,7 +2443,21 @@ async function shutdown(code = 0) {
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => shutdown(0));
 process.on('exit', () => { flushLedger(); council.flushCounters(); killAllTerminals(); });   // any other way out: the spend history is written, no shell is left behind
 // The desktop app holds our stdin: when it closes (the app quit or crashed), stop too. Works on Windows, which has no SIGTERM.
-if (RUNTIME === 'desktop') { process.stdin.on('end', () => shutdown(0)).on('error', () => shutdown(0)).resume(); }
+if (RUNTIME === 'desktop') {
+  // The desktop app holds the other end of stdin: only it can write there. "unlock-os [code]" after Touch ID or the
+  // password of the session said yes (desktop/src-tauri/src/lock.rs); the code is the second factor, when it is asked.
+  let line = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', chunk => {
+    line += chunk;
+    for (let i; (i = line.indexOf('\n')) >= 0;) {
+      const [cmd, otp] = line.slice(0, i).trim().split(/\s+/); line = line.slice(i + 1);
+      if (cmd === 'unlock-os') try { lock.unlock({ os: true, otp }); } catch { /* the page reads the state again and says it */ }
+    }
+    if (line.length > 4096) line = '';
+  });
+  process.stdin.on('end', () => shutdown(0)).on('error', () => shutdown(0)).resume();
+}
 
 server.listen(PORT, HOST, () => {
   // PORT=0 lets the system choose a free port: read the real one.

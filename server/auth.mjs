@@ -45,8 +45,8 @@ const accessOf = d => d.access === 'follow' ? 'follow' : 'full';
 
 const ID = '[^/]+';
 const FOLLOW = {
-  GET: new RegExp(`^/api/(?:health|info|ui|browsers|sessions|pending|procs|rates|stats|auth/me|orgs/${ID}/(?:limits|models)|sessions/${ID}/(?:log|stats|git|git/(?:branches|graph|status|index-file|forge|diff|file)))$`),
-  POST: new RegExp(`^/api/(?:auth/(?:ticket|signout)|sessions/${ID}/(?:commands|tasks/${ID}/stop))$`),
+  GET: new RegExp(`^/api/(?:health|lock|info|ui|browsers|sessions|pending|procs|rates|stats|auth/me|orgs/${ID}/(?:limits|models)|sessions/${ID}/(?:log|stats|git|git/(?:branches|graph|status|index-file|forge|diff|file)))$`),
+  POST: new RegExp(`^/api/(?:auth/(?:ticket|signout)|lock/(?:lock|unlock)|sessions/${ID}/(?:commands|tasks/${ID}/stop))$`),
   PUT: /^\/api\/ui$/,              // its own layout, kept apart from the layout of the computer
   PATCH: new RegExp(`^/api/sessions/${ID}$`),
 };

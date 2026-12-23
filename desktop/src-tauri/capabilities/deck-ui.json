@@ -16,6 +16,8 @@
     "allow-desktop-pick-files",
     "allow-desktop-update-check",
     "allow-desktop-update-install",
-    "allow-desktop-update-status"
+    "allow-desktop-update-status",
+    "allow-desktop-unlock-kind",
+    "allow-desktop-unlock"
   ]
 }

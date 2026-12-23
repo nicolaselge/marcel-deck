@@ -19,6 +19,8 @@ fn main() {
             "desktop_update_check",
             "desktop_update_install",
             "desktop_update_status",
+            "desktop_unlock_kind",
+            "desktop_unlock",
         ]),
     ))
     .expect("failed to run tauri-build");

@@ -1,0 +1,65 @@
+/* Marcel Deck — the lock screen and the Security tab (web/lock.js). */
+
+/* ---------- Lock screen: the deck behind goes dark and blurred, one card in the middle ---------- */
+.lock-screen { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; padding: 24px; overflow-y: auto;
+  background: radial-gradient(60% 50% at 50% 38%, color-mix(in oklab, var(--glow1) 70%, transparent), transparent 70%), color-mix(in oklab, var(--bg) 82%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(140%); backdrop-filter: blur(28px) saturate(140%);
+  opacity: 0; transition: opacity .25s ease-out; }
+.lock-screen.in { opacity: 1; }
+html.locked body > :not(.lock-screen) { visibility: hidden; }   /* nothing of the deck can be read under the blur */
+.lock-card { display: grid; justify-items: center; gap: 12px; width: min(340px, 100%); transform: translateY(8px) scale(.98); transition: transform .45s var(--spring); }
+.lock-screen.in .lock-card { transform: none; }
+.lock-mark { position: relative; display: grid; place-items: center; width: 84px; height: 84px; margin-bottom: 6px; border-radius: 26px;
+  background: linear-gradient(145deg, color-mix(in oklab, var(--accent) 22%, transparent), color-mix(in oklab, var(--accent2) 10%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in oklab, white 18%, transparent), 0 18px 50px -18px var(--accent); }
+.lock-mark svg { width: 54px; height: 54px; overflow: visible; }
+.lock-mark .am-ring { fill: none; stroke: var(--accent); stroke-width: 2.2; }
+.lock-mark .am-sat { fill: var(--accent2); transform-origin: 16px 16px; animation: lock-orbit 9s linear infinite; }
+.lock-mark .ph-fill { position: absolute; font-size: 22px; color: var(--text); }
+@keyframes lock-orbit { to { transform: rotate(360deg); } }
+.lock-card h1 { margin: 0 0 8px; font: 400 22px/1.1 var(--font-display); letter-spacing: -.01em; }
+.lock-field { width: 100%; }
+.lock-field input { width: 100%; height: 46px; padding: 0 16px; border: 0; border-radius: 14px; text-align: center; font: 500 16px var(--font-ui); letter-spacing: .08em; color: var(--text);
+  background: color-mix(in oklab, var(--sunken) 80%, transparent); box-shadow: inset 0 0 0 1px var(--line2); transition: box-shadow .2s; }
+.lock-field input::placeholder { letter-spacing: 0; color: var(--faint); }
+.lock-field input:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px color-mix(in oklab, var(--accent) 18%, transparent); }
+.lock-err { min-height: 18px; margin: 0; font-size: 13px; color: var(--err); text-align: center; }
+.lock-err:empty { min-height: 0; }
+.lock-card .btn { width: 100%; height: 44px; justify-content: center; }
+.lock-card.shake { animation: lock-shake .42s cubic-bezier(.36, .07, .19, .97); }
+@keyframes lock-shake { 15%, 85% { transform: translateX(-2px); } 30%, 70% { transform: translateX(5px); } 45%, 55% { transform: translateX(-7px); } }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- Security tab ---------- */
+.sec-hero { display: grid; justify-items: center; gap: 14px; max-width: 380px; margin: 12px auto 0; text-align: center; }
+.sec-hero h3 { margin: 0; font: 400 17px var(--font-display); }
+.sec-pair { display: grid; gap: 8px; width: 100%; }
+.sec-ico { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; font-size: 24px; color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 25%, transparent); }
+.sec-ico.on { width: 36px; height: 36px; border-radius: 11px; font-size: 18px; color: var(--done); background: color-mix(in oklab, var(--done) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--done) 30%, transparent); }
+.sec-head { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+.sec-head .grow { flex: 1; }
+.sec-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 4px 0; }
+.sec-row > .ph { font-size: 18px; color: var(--muted); }
+.sec-t { display: grid; gap: 2px; font-size: 13.5px; }
+.sec-t small { font-size: 12px; color: var(--muted); }
+.sec-c { display: flex; justify-content: flex-end; min-width: 0; }
+.sec-c .dropdown, .sec-c .dd { min-width: 132px; }
+.sec-c .toggle { width: auto; padding: 0; }
+.sec-twofa { display: flex; align-items: center; gap: 8px; }
+.sec-on { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--done); background: color-mix(in oklab, var(--done) 14%, transparent); }
+.sec-foot { display: flex; justify-content: flex-end; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.sec-ask { display: grid; gap: 8px; }
+.totp-setup { display: grid; justify-items: center; gap: 12px; }
+.totp-qr { width: 196px; height: 196px; border-radius: 14px; shape-rendering: crispEdges; }
+.totp-key { text-wrap: balance; text-align: center; padding: 6px 10px; border-radius: 8px; font: 500 12.5px var(--font-code); letter-spacing: .04em; color: var(--muted); background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); max-width: 100%; overflow-wrap: anywhere; }
+.totp-key:hover { color: var(--text); }
+.totp-otp { max-width: 180px; text-align: center; font: 500 18px var(--font-code); letter-spacing: .3em; height: 44px; }
+.backup-codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; margin: 0; padding: 0; list-style: none; counter-reset: b; }
+.backup-codes li { display: flex; align-items: center; gap: 8px; counter-increment: b; }
+.backup-codes li::before { content: counter(b); width: 14px; font-size: 11px; color: var(--faint); text-align: right; }
+.backup-codes code { font: 500 14px var(--font-code); letter-spacing: .04em; }
+@media (max-width: 760px) { .sec-row { grid-template-columns: 22px minmax(0, 1fr); } .sec-c { grid-column: 2; justify-content: flex-start; } }
+@media (pointer: coarse) { .lock-field input { height: 52px; } .lock-card .btn { height: 50px; } }
+@media (prefers-reduced-motion: reduce) { .lock-mark .am-sat, .lock-card.shake { animation: none; } .lock-card { transition: none; transform: none; } }
+@media (prefers-reduced-transparency: reduce) { .lock-screen { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }

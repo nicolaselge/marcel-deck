@@ -6,6 +6,7 @@
 
 mod i18n;
 mod instance;
+mod lock;
 mod server;
 
 use std::{
@@ -330,6 +331,28 @@ fn startup_open_existing(app: AppHandle, deck: State<Deck>) -> Result<(), String
     }
     *deck.ports.lock().unwrap() = vec![port];
     main_window(&app).ok_or("no window")?.navigate(local_url(port)).map_err(|e| e.to_string())
+}
+
+/// How this computer can unlock the deck: "touchid", "password" (the session password), or nothing (the app code only).
+#[tauri::command]
+fn desktop_unlock_kind() -> Option<&'static str> {
+    lock::kind()
+}
+
+/// Asks the system (Touch ID, or the password of the session). On a yes, tells the server on its stdin, with the code of
+/// the authenticator app when the page has one. Returns false when the person cancelled.
+#[tauri::command(async)]
+fn desktop_unlock(app: AppHandle, otp: Option<String>) -> Result<bool, String> {
+    let deck = app.state::<Deck>();
+    let server = deck.server.lock().unwrap().clone().ok_or("no server")?;
+    if !lock::ask(deck.strings().unlock_reason)? {
+        return Ok(false);
+    }
+    let otp: String = otp.unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(16).collect();
+    if !server.say(format!("unlock-os {otp}").trim_end()) {
+        return Err("no server".into());
+    }
+    Ok(true)
 }
 
 #[tauri::command]
@@ -729,7 +752,9 @@ pub fn run() {
             desktop_pick_files,
             desktop_update_check,
             desktop_update_install,
-            desktop_update_status
+            desktop_update_status,
+            desktop_unlock_kind,
+            desktop_unlock
         ])
         .setup(|app| {
             let handle = app.handle().clone();
