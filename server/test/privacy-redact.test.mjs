@@ -90,8 +90,9 @@ test('redactToolOutput: Bash, Read, Grep, MCP shapes', () => {
 
   const grep = { mode: 'content', numFiles: 1, filenames: ['/a/Jean Dupont.txt'], content: '/a/Jean Dupont.txt:3:jean@x.fr', numLines: 1 };
   const rg = redactToolOutput('Grep', grep, { vault });
-  assert.deepEqual(rg.output.filenames, grep.filenames);
-  assert.equal(rg.output.content, '/a/Jean Dupont.txt:3:personne1@masque.invalid');
+  // A file can be named after a person: the names of Grep, Glob and LS are redacted too (the paths of a Read are not).
+  assert.deepEqual(rg.output.filenames, ['/a/Personne1.txt']);
+  assert.equal(rg.output.content, '/a/Personne1.txt:3:personne1@masque.invalid');
 
   assert.equal(redactToolOutput('mcp__x__y', 'mail jean@x.fr', { vault }).output, 'mail personne1@masque.invalid');
   const mcp = [{ type: 'text', text: 'Jean Dupont' }, { type: 'image', data: 'AAAA', mimeType: 'image/png' }];

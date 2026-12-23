@@ -1803,4 +1803,7 @@ export default {
   "Télémétrie coupée, données repérées.": "Telemetría desactivada, datos detectados.",
   "Données personnelles masquées pour Claude.": "Datos personales ocultos para Claude.",
   "Tout est masqué, rien ne peut être montré.": "Todo está oculto, nada puede mostrarse.",
+  "Domaines autorisés": "Hosts permitidos",
+  "Domaine": "Host",
+  "Cette commande contient des valeurs réelles et utilise le réseau. Elle peut les envoyer à l’extérieur.": "Este comando contiene valores reales y usa la red. Puede enviarlos al exterior.",
 };

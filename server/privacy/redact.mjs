@@ -6,6 +6,9 @@ import { detect } from './detect.mjs';
 /** Keys whose strings are structure, not content: paths, ids, types, media data. They are never redacted. */
 export const SKIP_KEYS = new Set(['type', 'filePath', 'file_path', 'filenames', 'rawOutputPath', 'backgroundTaskId', 'mediaType', 'media_type', 'mimeType', 'tool_use_id', 'mode', 'base64', 'path', 'cwd', 'task_id', 'cell_id']);
 
+/** Tools whose output lists file names. */
+const NAME_TOOLS = new Set(['Glob', 'Grep', 'LS']);
+
 const needVault = opts => { if (!opts?.vault) throw new Error('redact needs a vault'); return opts.vault; };
 
 /**
@@ -68,16 +71,28 @@ export function rehydrate(text, vault) {
   });
 }
 
-const isImageBlock = v => v && typeof v === 'object' && (v.type === 'image' || (v.type === 'base64' && typeof v.data === 'string') || typeof v.base64 === 'string');
+export const isImageBlock = v => v && typeof v === 'object' && (v.type === 'image' || (v.type === 'base64' && typeof v.data === 'string') || typeof v.base64 === 'string');
+
+/** A document that is not text (a PDF): Claude would read it itself, past the filter. */
+export const isDocumentBlock = v => !!v && typeof v === 'object' && !isImageBlock(v) && (
+  v.type === 'pdf' || (v.type === 'document' && v.source?.type !== 'text') || v.source?.media_type === 'application/pdf' || typeof v.file?.base64 === 'string');
+export const DOCUMENT_TEXT = '[document withheld by the privacy filter: extract its text with a command (for example pdftotext); the output of a command is masked]';
+/** What stands in the place of a document, in the shape of the output that held it. */
+export const documentStandIn = v => (v.file && typeof v.file === 'object'
+  ? { type: 'text', file: { filePath: typeof v.file.filePath === 'string' ? v.file.filePath : '', content: DOCUMENT_TEXT, numLines: 1, startLine: 1, totalLines: 1 } }
+  : { type: 'text', text: DOCUMENT_TEXT });
 
 /**
  * Redacts every string of a value (objects and arrays, any depth). Keys, numbers and booleans are kept.
  * Image blocks are not touched; they are returned in `images` ({path, block}) so the caller can blur them.
- * @returns {{value: any, hits: {kind: string, token: string}[], images: {path: (string|number)[], block: object}[]}}
+ * Documents (PDF) are replaced by a text block: `docs` counts them. `opts.unskip`: keys that are redacted although they are structure.
+ * @returns {{value: any, hits: {kind: string, token: string}[], images: {path: (string|number)[], block: object}[], docs: number}}
  */
 export function redactDeep(value, opts = {}) {
   needVault(opts);
-  const skip = opts.skipKeys ? new Set([...SKIP_KEYS, ...opts.skipKeys]) : SKIP_KEYS;
+  const skip = new Set([...SKIP_KEYS, ...(opts.skipKeys || [])]);
+  for (const k of opts.unskip || []) skip.delete(k);
+  let docs = 0;
   const hits = [], images = [], seen = new WeakSet();
   const walk = (v, path, depth) => {
     if (typeof v === 'string') {
@@ -87,6 +102,7 @@ export function redactDeep(value, opts = {}) {
     }
     if (!v || typeof v !== 'object' || depth > 64 || seen.has(v)) return v;
     if (isImageBlock(v)) { images.push({ path, block: v }); return v; }
+    if (isDocumentBlock(v)) { docs++; return documentStandIn(v); }
     seen.add(v);
     if (Array.isArray(v)) return v.map((x, i) => walk(x, [...path, i], depth + 1));
     const out = {};
@@ -94,25 +110,27 @@ export function redactDeep(value, opts = {}) {
     return out;
   };
   const out = walk(value, [], 0);
-  return { value: out, hits, images };
+  return { value: out, hits, images, docs };
 }
 
 /**
  * Redacts the output of a tool, keeping its exact shape (Bash {stdout, stderr, interrupted, isImage}, Read {type, file},
  * Grep {content, filenames}, an MCP string or array of blocks). Paths and file names are kept as they are.
- * @returns {{output: any, hits: object[], images: object[]}}
+ * The file names that Glob, Grep and LS return are redacted too (a file can be named after a person).
+ * @returns {{output: any, hits: object[], images: object[], docs: number}}
  */
 export function redactToolOutput(toolName, output, opts = {}) {
   needVault(opts);
-  if (typeof output === 'string') { const r = redactText(output, opts); return { output: r.text, hits: r.hits, images: [] }; }
-  if (!output || typeof output !== 'object') return { output, hits: [], images: [] };
+  if (typeof output === 'string') { const r = redactText(output, opts); return { output: r.text, hits: r.hits, images: [], docs: 0 }; }
+  if (!output || typeof output !== 'object') return { output, hits: [], images: [], docs: 0 };
+  if (NAME_TOOLS.has(toolName)) opts = { ...opts, unskip: [...(opts.unskip || []), 'filenames'] };
   // Bash with isImage: stdout is the picture itself.
   if (toolName === 'Bash' && output.isImage === true) {
     const r = redactDeep({ ...output, stdout: '' }, opts);
-    return { output: { ...r.value, stdout: output.stdout }, hits: r.hits, images: [{ path: ['stdout'], block: output }] };
+    return { output: { ...r.value, stdout: output.stdout }, hits: r.hits, images: [{ path: ['stdout'], block: output }], docs: 0 };
   }
   const r = redactDeep(output, opts);
-  return { output: r.value, hits: r.hits, images: r.images };
+  return { output: r.value, hits: r.hits, images: r.images, docs: r.docs };
 }
 
 /** Puts the real values back in every string of a value, for the input of a tool that executes (Bash). */

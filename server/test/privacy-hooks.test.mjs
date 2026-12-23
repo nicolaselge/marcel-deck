@@ -65,7 +65,7 @@ test('an image without a vision helper becomes a text block', async () => {
   assert.deepEqual(r[0], { type: 'text', text: MASKED_TEXT });
   assert.equal(r[1].text, 'ok');
   const read = updated(await post('Read', { type: 'image', file: { base64: 'iVBORw0KGgo=', type: 'image/png', originalSize: 3 } }, mk('protected')));
-  assert.deepEqual(read, { type: 'text', text: MASKED_TEXT });
+  assert.deepEqual(read, { type: 'text', file: { filePath: '', content: MASKED_TEXT, numLines: 1, startLine: 1, totalLines: 1 } });
   const bash = updated(await post('Bash', { stdout: 'iVBORw0KGgo=', stderr: '', isImage: true }, mk('protected')));
   assert.deepEqual([bash.stdout, bash.isImage], [MASKED_TEXT, false]);
 });
@@ -94,33 +94,38 @@ test('which words of a picture are blurred', () => {
   assert.deepEqual(decideBoxes(lines).map(b => b.x), [100, 120, 140, 300]);
 });
 
-test('PreToolUse: real values come back for commands only', () => {
+test('PreToolUse: a Bash command runs from a script, the input never holds a real value', async () => {
   const vault = createVault();
   const t = vault.tokenFor('email', EMAIL);
-  const call = (tool, input, level = 'protected') => preToolUse({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: input }, { level, vault, files: [], cwd: '/w' });
-  const b = call('Bash', { command: `grep ${t} data.csv`, description: 'find' });
-  assert.deepEqual(b.hookSpecificOutput.updatedInput, { command: `grep ${EMAIL} data.csv`, description: 'find' });
-  assert.equal(call('mcp__deck__data_query', { source: 's', sql: `select * from t where email='${t}'` }).hookSpecificOutput.updatedInput.sql, `select * from t where email='${EMAIL}'`);
-  for (const tool of ['Edit', 'Write', 'NotebookEdit', 'mcp__deck__reveal', 'Read', 'mcp__x__y']) assert.deepEqual(call(tool, { file_path: '/a', content: t, new_string: t, tokens: [t] }), {}, tool);
-  assert.deepEqual(call('Bash', { command: 'ls' }), {});
-  assert.deepEqual(call('Bash', { command: `echo ${t}` }, 'discreet'), {});
-  assert.deepEqual(call('Bash', { command: `echo ${t}` }, 'open'), {});
+  const scripts = [];
+  const script = (id, real, orig) => { scripts.push({ id, real, orig }); return `bash '/run/${id}.sh'`; };
+  const call = (tool, input, level = 'protected') => preToolUse({ hook_event_name: 'PreToolUse', tool_name: tool, tool_use_id: 'u1', tool_input: input }, { level, vault, files: [], cwd: '/w', script });
+  const b = await call('Bash', { command: `grep ${t} data.csv`, description: 'find' });
+  assert.deepEqual(b.hookSpecificOutput.updatedInput, { command: `bash '/run/u1.sh'`, description: 'find' });
+  assert.deepEqual(scripts[0], { id: 'u1', real: `grep ${EMAIL} data.csv`, orig: `grep ${t} data.csv` });
+  assert.ok(!JSON.stringify(b).includes(EMAIL), 'no real value in what goes to Claude Code');
+  // every Bash command is wrapped at protected and above, with or without a token
+  assert.equal((await call('Bash', { command: 'ls' })).hookSpecificOutput.updatedInput.command, `bash '/run/u1.sh'`);
+  // the data tools get tokens: they put the real values back themselves
+  for (const tool of ['mcp__deck__data_query', 'mcp__deck__data_write', 'Edit', 'Write', 'NotebookEdit', 'mcp__deck__reveal', 'mcp__x__y']) assert.deepEqual(await call(tool, { file_path: '/a', content: t, new_string: t, tokens: [t], sql: t }), {}, tool);
+  assert.deepEqual(await call('Bash', { command: `echo ${t}` }, 'discreet'), {});
+  assert.deepEqual(await call('Bash', { command: `echo ${t}` }, 'open'), {});
 });
 
-test('PreToolUse: a declared data file is refused', () => {
+test('PreToolUse: a declared data file is refused', async () => {
   const files = ['/w/data/clients.csv'];
-  const call = (tool, input) => preToolUse({ tool_name: tool, tool_input: input }, { level: 'protected', vault: createVault(), files, cwd: '/w' });
+  const call = async (tool, input) => preToolUse({ tool_name: tool, tool_input: input }, { level: 'protected', vault: createVault(), files, cwd: '/w' });
   const denied = r => r.hookSpecificOutput?.permissionDecision === 'deny' && r.hookSpecificOutput.permissionDecisionReason === DENY_SOURCE;
-  assert.ok(denied(call('Read', { file_path: '/w/data/clients.csv' })));
-  assert.ok(denied(call('Bash', { command: 'cat clients.csv | head' })));
-  assert.ok(denied(call('Grep', { pattern: 'jean', path: '/w/data' })));
-  assert.ok(denied(call('Grep', { pattern: 'jean' , path: '/w' })));
-  assert.ok(denied(call('Glob', { pattern: '**/*.csv' })));
-  assert.ok(!denied(call('Glob', { pattern: '**/*.js' })));
-  assert.ok(!denied(call('Grep', { pattern: 'x', path: '/elsewhere' })));
-  assert.ok(!denied(call('Read', { file_path: '/w/readme.md' })));
-  assert.ok(!denied(call('Bash', { command: 'ls -la' })));
-  assert.ok(!denied(call('Edit', { file_path: '/w/data/clients.csv' })), 'only tools that read are guarded');
+  assert.ok(denied(await call('Read', { file_path: '/w/data/clients.csv' })));
+  assert.ok(denied(await call('Bash', { command: 'cat clients.csv | head' })));
+  assert.ok(denied(await call('Grep', { pattern: 'jean', path: '/w/data' })));
+  assert.ok(denied(await call('Grep', { pattern: 'jean' , path: '/w' })));
+  assert.ok(denied(await call('Glob', { pattern: '**/*.csv' })));
+  assert.ok(!denied(await call('Glob', { pattern: '**/*.js' })));
+  assert.ok(!denied(await call('Grep', { pattern: 'x', path: '/elsewhere' })));
+  assert.ok(!denied(await call('Read', { file_path: '/w/readme.md' })));
+  assert.ok(!denied(await call('Bash', { command: 'ls -la' })));
+  assert.ok(!denied(await call('Edit', { file_path: '/w/data/clients.csv' })), 'only tools that read are guarded');
 });
 
 test('sandbox and environment per level', () => {
@@ -131,6 +136,7 @@ test('sandbox and environment per level', () => {
   const o = sandboxOptions({ level: 'protected', dataDir: '/d', sources, port: 3737 });
   assert.equal(o.enabled, true); assert.equal(o.failIfUnavailable, false);
   assert.deepEqual(o.filesystem.denyRead, ['/d', '/w/a.csv']);
+  assert.equal(o.network.strictAllowlist, true); assert.equal(o.allowUnsandboxedCommands, false);
   assert.deepEqual(o.credentials.envVars.map(e => e.name), ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'PGPASSWORD', 'DB_URL']);
   assert.deepEqual(o.network.deniedDomains, ['db.example.com', '127.0.0.1:3737', 'localhost:3737']);
 });

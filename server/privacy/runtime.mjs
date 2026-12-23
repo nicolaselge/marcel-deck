@@ -10,12 +10,14 @@ import { classify, applyClassification, dictionaryFor, tableKey } from '../datas
 import { openSource } from '../datasources/index.mjs';
 import { createJournal } from './journal.mjs';
 import { effectiveLevel, fromOf, rank, addStats, countKinds, allowSet, allowTokens, allowedView, revealNote, openMinutes } from './session.mjs';
-import { preToolUse, postToolUse } from './hooks.mjs';
+import { preToolUse, postToolUse, TERMINAL_RUN, WITHHELD_TEXT } from './hooks.mjs';
+import { domainsOf, writeScript, linkFor, clearDir } from './guard.mjs';
 import { sourcesOf, filesOf, sandboxOptions, levelEnv, mergeProtective, passwordName, toTables, EVENT_SKIP } from './sources.mjs';
 import { rehydrateDeep } from './index.mjs';
 
+const safeId = id => String(id).replace(/[^\w-]/g, '');
+
 const vaultName = id => `vault:${id}`;
-const WITHHELD = 'Marcel Deck: this output could not be checked for personal data and was withheld.';
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const mergeMissing = (stored = {}, proposal = {}) => {
   const out = {};
@@ -26,6 +28,7 @@ const mergeMissing = (stored = {}, proposal = {}) => {
 /**
  * deps: dataDir, secrets, chainOf(s), whoOf(s) -> {session, space, org, app}, sourcesFor(s) -> declared sources, sessions (Map),
  *   saveSessions(), broadcast(msg), port(), vision (vision.mjs), askCard(s, event, signal) -> 'once'|'session'|'deny',
+ *   askApproval(s, event, signal) -> boolean (an approval card), uploadDir(s), domainsFor(s) -> the hosts of the organization,
  *   presenceMode() -> 'os'|'code'|'none', configDirOf(s), log(msg)
  */
 export function createPrivacy(deps) {
@@ -40,6 +43,12 @@ export function createPrivacy(deps) {
   const dicts = new Map();       // source id -> { list, mode }
   const proposals = new Map();   // source id + mode -> classification proposal
   const sandboxNotes = new Map(); // session id -> 'unavailable' when Claude Code said it could not start the sandbox
+  const scripts = new Map();     // tool call id -> script file of a Bash command (real values: deleted when the call ends)
+  const wrappers = new Map();    // command of a wrapper -> the command as Claude wrote it (tokens), for the approval card
+  const writes = new Map();      // card id -> { sid, sql }: the real statement of a data_write card, for this computer only
+  fs.rmSync(path.join(dataDir, 'privacy', 'run'), { recursive: true, force: true });   // scripts of an earlier run hold real values
+  const runDir = s => path.join(dataDir, 'privacy', 'run', safeId(s.id));
+  const linkDir = s => path.join(dataDir, 'privacy', 'links', safeId(s.id));
   let saveTimer = null;
 
   const chain = s => deps.chainOf(s);
@@ -125,14 +134,21 @@ export function createPrivacy(deps) {
 
   // ---------- Recording ----------
 
+  /** The tokens the user let Claude see. Never in a vault. */
+  const allowOf = s => (level(s) === 'vault' ? new Set() : allowSet(s));
+  /** Are the values of the masked columns of every data source loaded for the level of the session? */
+  const ready = s => {
+    const mode = level(s) === 'vault' ? 'vault' : 'protected';
+    return sourcesFor(s).every(src => dicts.get(src.id)?.mode === mode);
+  };
   /** The hook context of a session now. The level is read on every call. */
   function ctxOf(s) {
-    const lv = level(s);
+    const lv = level(s), up = rank(lv) >= 2;
     return {
-      level: lv, cwd: s.cwd, files: rank(lv) >= 2 ? filesOf(sourcesFor(s)) : [],
-      vault: rank(lv) >= 2 ? vaultOf(s) : null, dictionary: dictOf(s), allow: allowSet(s),
+      level: lv, cwd: s.cwd, files: up ? filesOf(sourcesFor(s)) : [], dataDir, allowDirs: [deps.uploadDir(s)],
+      vault: up ? vaultOf(s) : null, dictionary: dictOf(s), allow: allowOf(s), ready: !up || ready(s),
       vision: { available: () => vision.available(), redactImage: (...a) => vision.redactImage(...a) },
-      record: ev => record(s, ev),
+      record: ev => record(s, ev), log: m => deps.log?.(m),
     };
   }
   function record(s, ev) {
@@ -151,37 +167,85 @@ export function createPrivacy(deps) {
       if (r.count) record(s, { type: 'seen', tool: 'user', kinds: r.byKind, count: r.count });
       return text;
     }
-    const r = redactText(text, { vault: vaultOf(s), dictionary, allow: allowSet(s) });
+    const r = redactText(text, { vault: vaultOf(s), dictionary, allow: allowOf(s) });
     if (r.hits.length) record(s, { type: 'masked', tool: 'user', kinds: countKinds(r.hits), count: r.hits.length, tokens: r.hits.map(h => h.token) });
     return r.text;
+  }
+  /** A message that waits in the queue: masked at once when the level asks for it, and again when it is sent (at the level of that moment). */
+  const maskQueued = (s, text) => (rank(level(s)) >= 2 ? redactText(text, { vault: vaultOf(s), dictionary: dictOf(s), allow: allowOf(s) }).text : text);
+
+  /**
+   * A text that goes to Claude outside a tool output (title, contexts, variables, the brain, answers to a question): personal data
+   * is replaced by tokens at 'protected' and above. A string or any value (its strings). `allow: false` ignores what the user let through.
+   * It never passes unchecked: when the filter fails, the text is replaced.
+   */
+  function forClaude(s, value, { allow = true } = {}) {
+    if (rank(level(s)) < 2 || value === undefined || value === null || value === '') return value;
+    try {
+      const opts = { vault: vaultOf(s), dictionary: dictOf(s), allow: allow ? allowOf(s) : undefined };
+      return typeof value === 'string' ? redactText(value, opts).text : redactDeep(value, opts).value;
+    } catch { return typeof value === 'string' ? '[texte masqué]' : {}; }
+  }
+  /** The text that an external model gets (ask_model): no allow-list, and none at all in a vault. */
+  function forExternal(s, text) {
+    if (level(s) === 'vault') throw new Error('A vault does not send anything to an external model.');
+    return forClaude(s, text, { allow: false });
   }
 
   /** A deck event as it goes to the log and to the pages: personal data replaced by tokens at 'protected' and above. */
   function cleanEvent(s, event) {
-    if (rank(level(s)) < 2 || event.kind === 'reveal' || event.kind === 'data_write') return event;
-    try { return redactDeep(event, { vault: vaultOf(s), dictionary: dictOf(s), allow: allowSet(s), skipKeys: EVENT_SKIP }).value; } catch { return event; }
+    if (rank(level(s)) < 2 || event.kind === 'reveal') return event;
+    try { return redactDeep(event, { vault: vaultOf(s), dictionary: dictOf(s), allow: allowOf(s), skipKeys: EVENT_SKIP }).value; }
+    catch { return { kind: 'info', id: event.id, ts: event.ts, text: WITHHELD_TEXT }; }   // never the raw event
   }
 
   // ---------- Hooks ----------
 
-  const PRE = 'Read|Grep|Glob|Bash|PowerShell|Monitor|mcp__deck__terminal_run|mcp__deck__data_query|mcp__deck__data_write';
-  function hooks(s) {
+  const PRE = ['Read', 'Grep', 'Glob', 'LS', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'Bash', 'PowerShell', 'Monitor', TERMINAL_RUN].join('|');
+  const dropScript = id => { const f = scripts.get(id); if (!f) return; scripts.delete(id); fs.rmSync(f, { force: true }); for (const [k, v] of wrappers) if (v.file === f) wrappers.delete(k); };
+  /** What a command shows on an approval card: the command as Claude wrote it (tokens), not the script that runs. */
+  const shownInput = (toolName, input) => (toolName === 'Bash' && wrappers.has(input?.command) ? { ...input, command: wrappers.get(input.command).orig } : input);
+
+  /** Waits for the dictionary of the data sources: a short try, never more. */
+  async function ensureReady(s) {
+    if (rank(level(s)) < 2 || ready(s)) return;
+    await Promise.race([prepare(s), new Promise(r => setTimeout(r, 8e3).unref())]);
+  }
+  /** `sandboxed`: the query started with the sandbox of 'protected'. A query that did not cannot run commands once the level rose. */
+  function hooks(s, { sandboxed = false } = {}) {
     return {
-      PreToolUse: [{ matcher: PRE, timeout: 30, onFailure: 'block', hooks: [async input => {
-        const c = ctxOf(s);
-        if (rank(c.level) < 2) return {};
+      PreToolUse: [{ matcher: PRE, timeout: 3600, onFailure: 'block', hooks: [async (input, id, extra) => {
+        if (rank(level(s)) < 2) return {};
+        const c = { ...ctxOf(s), sandboxed,
+          script: (callId, real, orig) => {
+            const { file, command } = writeScript(runDir(s), callId, real);
+            scripts.set(callId, file); wrappers.set(command, { orig, file });
+            return command;
+          },
+          link: (tokenised, real) => linkFor(linkDir(s), tokenised, real),
+          approveNetwork: info => deps.askApproval(s, { toolName: info.tool, input: { command: info.command }, net: true }, extra?.signal),
+        };
         return preToolUse(input, c);
       }] }],
       PostToolUse: [{ matcher: '.*', timeout: 180, hooks: [async input => {
-        const c = ctxOf(s);
-        if (rank(c.level) < 1) return {};
-        try { return await postToolUse(input, c); }
-        catch (e) {
+        try {
+          if (rank(level(s)) < 1) return {};
+          if (rank(level(s)) >= 2) await ensureReady(s);
+          return await postToolUse(input, ctxOf(s));
+        } catch (e) {
           deps.log?.(`Privacy: ${e.message}`);
-          return rank(c.level) >= 2 ? { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: WITHHELD } } : {};
-        }
+          return rank(level(s)) >= 2 ? { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: WITHHELD_TEXT } } : {};
+        } finally { dropScript(input?.tool_use_id); }
       }] }],
+      // The output of a failed call cannot be rewritten: this only removes the script. At 'protected' every Bash call ends with status 0.
+      PostToolUseFailure: [{ matcher: '.*', timeout: 30, hooks: [async input => { dropScript(input?.tool_use_id); return {}; }] }],
     };
+  }
+  /** A turn ended: no script of a command stays on the disk. */
+  function endTurn(s) {
+    try { clearDir(runDir(s)); } catch { /* gone */ }
+    for (const [k, v] of scripts) if (v.startsWith(runDir(s))) scripts.delete(k);
+    for (const [k, v] of wrappers) if (v.file.startsWith(runDir(s))) wrappers.delete(k);
   }
 
   // ---------- Options of the query ----------
@@ -193,17 +257,20 @@ export function createPrivacy(deps) {
     if (process.platform === 'linux') return ['bwrap', 'socat'].every(c => spawnSync('which', [c]).status === 0) ? 'on' : 'unavailable';
     return 'unavailable';
   };
+  const domains = s => domainsOf(deps.domainsFor?.(s));
   /** Options that Claude Code reads at start: environment, sandbox, tools it may not use. A change of level restarts the query. */
   function queryOptions(s) {
-    const lv = level(s);
+    const lv = level(s), up = rank(lv) >= 2;
+    const off = [...(lv === 'vault' ? ['mcp__deck__reveal'] : []), ...(up ? [TERMINAL_RUN] : [])];
+    if (up) { fs.mkdirSync(linkDir(s), { recursive: true, mode: 0o700 }); fs.mkdirSync(runDir(s), { recursive: true, mode: 0o700 }); }
     return {
       env: levelEnv(lv),
-      ...(rank(lv) >= 2 ? { sandbox: sandboxOptions({ level: lv, dataDir, sources: sourcesFor(s), port: deps.port() }) } : {}),
-      ...(lv === 'vault' ? { disallowedTools: ['mcp__deck__reveal'] } : {}),
+      ...(up ? { sandbox: sandboxOptions({ level: lv, dataDir, sources: sourcesFor(s), port: deps.port(), domains: domains(s), readable: [deps.uploadDir(s), runDir(s)] }), directories: [linkDir(s)] } : {}),
+      ...(off.length ? { disallowedTools: off } : {}),
     };
   }
   /** What the query was started with: when it differs, the query restarts before the next message. */
-  const signature = s => `${level(s)}|${rank(level(s)) >= 2 ? sourcesFor(s).map(x => x.id + (x.classification ? '*' : '')).join(',') : ''}`;
+  const signature = s => `${level(s)}|${rank(level(s)) >= 2 ? sourcesFor(s).map(x => x.id + (x.classification ? '*' : '')).join(',') + '|' + domains(s).join(',') : ''}`;
   /** A line of the stderr of Claude Code: tells when the sandbox could not start. */
   function noteStderr(s, line) {
     if (/sandbox/i.test(line) && /(unavailable|not (supported|available)|missing|cannot|failed)/i.test(line) && !sandboxNotes.get(s.id)) {
@@ -218,6 +285,12 @@ export function createPrivacy(deps) {
   /** The floor of a vault session: once it ran at 'vault' it never goes below. Call when a message goes in. */
   function touch(s) {
     if (effective(s).level === 'vault' && s.privacyFloor !== 'vault') { s.privacyFloor = 'vault'; deps.saveSessions(); }
+    if (effective(s).level === 'vault') dropReveals(s);
+  }
+  /** A vault shows nothing: what the user let through, and what waits to be told to Claude, are forgotten. */
+  function dropReveals(s) {
+    if (s.privacyAllow) { delete s.privacyAllow; deps.saveSessions(); }
+    notes.delete(s.id);
   }
   /** Looks for sessions whose effective level changed since the last look. Journals and pushes. Returns them. */
   function sync(list = [...sessions.values()]) {
@@ -226,6 +299,7 @@ export function createPrivacy(deps) {
       const now = level(s), before = last.get(s.id);
       last.set(s.id, now);
       if (rank(now) >= 2) vaultOf(s);   // the vault exists as soon as it may be needed
+      if (now === 'vault') dropReveals(s);
       if (before === undefined || before === now) continue;
       journal.add(s.id, { type: 'level', kinds: [before, now] });
       changed.push(s); push(s);
@@ -289,6 +363,8 @@ export function createPrivacy(deps) {
           const vault = vaultOf(s), known = a.tokens.filter(t => vault.has(t));
           if (!known.length) throw new Error('None of these tokens is known.');
           const decision = await deps.askCard(s, { kind: 'reveal', tokens: known, reason: String(a.reason).slice(0, 300), presence: deps.presenceMode() }, extra?.signal);
+          // The level may have gone up to 'vault' while the card waited.
+          if (level(s) !== 'protected') throw new Error('The privacy level changed: nothing is shown. Work with the tokens.');
           if (decision === 'deny') { journal.add(s.id, { type: 'reveal', who: 'claude', tokens: known, count: 0, note: 'denied' }); throw new Error('The user refused to show these values. Work with the tokens.'); }
           if (decision === 'session') allowTokens(s, known);
           journal.add(s.id, { type: 'reveal', who: 'claude', tokens: known, count: known.length, note: decision });
@@ -302,7 +378,7 @@ export function createPrivacy(deps) {
     const mode = lv === 'vault' ? 'vault' : 'protected';
     const hide = (result, cls) => {
       const r = applyClassification(result, cls, { vault: vaultOf(s), dictionary: dictOf(s) });
-      return rehydrateDeep(r, allowedView(vaultOf(s), allowSet(s)));
+      return rehydrateDeep(r, allowedView(vaultOf(s), allowOf(s)));
     };
     out.push(
       tool('data_sources', 'Lists the data sources the user declared for this session: id, name, type. You never get their credentials. Read them with data_schema and data_query.', {}, run(async () =>
@@ -315,7 +391,9 @@ export function createPrivacy(deps) {
         { source: z.string().min(1), sql: z.string().min(1).max(20000), params: z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])).max(100).optional(), limit: z.number().int().min(1).max(5000).optional().describe('Rows at most, 200 by default.') },
         run(async a => {
           const src = find(a.source), h = await handleFor(src);
-          const r = await h.query(a.sql, a.params || [], { limit: a.limit || 200 });
+          // The statement comes with tokens: the real values are put back here, in this process, and nowhere else.
+          const real = rehydrateDeep({ sql: a.sql, params: a.params || [] }, vaultOf(s));
+          const r = await h.query(real.sql, real.params, { limit: a.limit || 200 });
           const shown = hide({ columns: r.columns, rows: r.rows }, await classificationFor(src, mode));
           return toolText(JSON.stringify({ columns: shown.columns, rows: shown.rows, truncated: r.truncated }, null, 1));
         })),
@@ -323,10 +401,16 @@ export function createPrivacy(deps) {
         { source: z.string().min(1), sql: z.string().min(1).max(20000), params: z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])).max(100).optional() },
         run(async (a, extra) => {
           const src = find(a.source), h = await handleFor(src);
-          // The statement arrives with the real values (hooks.mjs): the card shows them to the user, never to Claude.
-          const decision = await deps.askCard(s, { kind: 'data_write', source: src.name, sql: String(a.sql).slice(0, 4000) }, extra?.signal);
+          // The log and the pages get the statement as Claude wrote it (tokens). The real one waits in memory, and the page of
+          // this computer fetches it (writeSql) to show it on the card. Claude never sees it.
+          const real = rehydrateDeep({ sql: a.sql, params: a.params || [] }, vaultOf(s));
+          const id = crypto.randomUUID();
+          writes.set(id, { sid: s.id, sql: String(real.sql).slice(0, 4000) });
+          let decision;
+          try { decision = await deps.askCard(s, { kind: 'data_write', id, source: src.name, sql: String(a.sql).slice(0, 4000) }, extra?.signal); }
+          finally { writes.delete(id); }
           if (decision === 'deny') throw new Error('The user refused this change.');
-          const r = await h.write(a.sql, a.params || []);
+          const r = await h.write(real.sql, real.params);
           journal.add(s.id, { type: 'write', tool: src.name, count: r.rowsAffected ?? 0 });
           push(s);
           return toolText(`Done. Rows changed: ${r.rowsAffected ?? 'unknown'}.`);
@@ -350,6 +434,9 @@ export function createPrivacy(deps) {
     };
   }
 
+  /** The real statement of a data_write card that waits, for this computer only. */
+  const writeSql = (sid, id) => { const w = writes.get(id); return w && w.sid === sid ? w.sql : undefined; };
+
   // ---------- Cleaning up ----------
 
   function transcriptFiles(s) {
@@ -372,6 +459,7 @@ export function createPrivacy(deps) {
     fs.rmSync(path.join(vaultDir, `${s.id.replace(/[^\w-]/g, '')}.vault`), { force: true });
     await secrets.del(vaultName(s.id)).catch(() => {});
     states.delete(s.id); last.delete(s.id); notes.delete(s.id); sandboxNotes.delete(s.id);
+    endTurn(s); clearDir(linkDir(s));
     journal.remove(s.id);
     for (const f of transcriptFiles(s)) fs.rmSync(f, { recursive: true, force: true });
   }
@@ -388,8 +476,20 @@ export function createPrivacy(deps) {
     vision.analyze(f).catch(() => {}).finally(() => fs.rmSync(f, { force: true }));
   }
 
+  // ---------- A conversation that started in the open ----------
+
+  /** Claude Code keeps the conversation: what it holds was said at a level that showed it. Called when a turn starts. */
+  const noteStart = s => { if (rank(level(s)) < 2 && !s.convRaw) { s.convRaw = true; deps.saveSessions(); } };
+  /** A session that rose to 'protected' with a conversation that started below: the next query starts a new one. */
+  const needsFresh = s => rank(level(s)) >= 2 && !!s.sdkSessionId && !!s.convRaw;
+  function markFresh(s) {
+    journal.add(s.id, { type: 'fresh' });
+    s.sdkSessionId = null; delete s.convRaw; s.privacyFresh = true;
+    deps.saveSessions(); push(s);
+  }
+
   return {
-    effective, level, hooks, ctxOf, queryOptions, signature, noteStderr, userText, cleanEvent, takeNote, prepare, tools, touch, sync, armOpening, open, closeOpening,
+    effective, level, hooks, endTurn, shownInput, ctxOf, queryOptions, signature, forClaude, forExternal, maskQueued, writeSql, noteStart, needsFresh, markFresh, noteStderr, userText, cleanEvent, takeNote, prepare, tools, touch, sync, armOpening, open, closeOpening,
     userReveal, state, remove, warmVision, journal, vaultOf, sourcesFor, handleFor, forget, propose, classificationFor, push, sandboxState, record,
     dropDict: id => dicts.delete(id), toTables, close: () => { for (const st of states.values()) { try { st.vault?.flush(); } catch { /* destroyed */ } } for (const { source } of handles.values()) source.close().catch(() => {}); },
   };

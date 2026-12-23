@@ -1803,4 +1803,7 @@ export default {
   "Télémétrie coupée, données repérées.": "Telemetrie aus, Daten erkannt.",
   "Données personnelles masquées pour Claude.": "Personenbezogene Daten für Claude maskiert.",
   "Tout est masqué, rien ne peut être montré.": "Alles ist maskiert, nichts kann gezeigt werden.",
+  "Domaines autorisés": "Erlaubte Hosts",
+  "Domaine": "Host",
+  "Cette commande contient des valeurs réelles et utilise le réseau. Elle peut les envoyer à l’extérieur.": "Dieser Befehl enthält echte Werte und nutzt das Netzwerk. Er kann sie nach außen senden.",
 };

@@ -90,3 +90,21 @@ export function revealNote(vault, tokens) {
   for (const t of tokens) { const v = vault.reveal(t); if (v !== undefined) lines.push(`${t} = ${v}`); }
   return lines.length ? `Revealed by the user: ${lines.join('; ')}` : '';
 }
+
+/** The fields of a PATCH of a session that change the settings it inherits: its space, its environment and its own level. */
+export function sessionPatch(body = {}) {
+  const patch = {};
+  if (typeof body.spaceId === 'string') patch.spaceId = body.spaceId.replace(/[^\w-]/g, '').slice(0, 40) || undefined;
+  if (body.envId !== undefined) patch.envId = String(body.envId || '') || undefined;
+  if (body.privacy !== undefined) patch.privacy = LEVELS.includes(body.privacy) ? body.privacy : undefined;
+  return patch;
+}
+/**
+ * Would a session work at a lower level with other settings? `chainFor(session)`: the chain of settings of a session, most specific first.
+ * Compared on the level that applies now (an opening counts), not on what a body says.
+ */
+export function wouldLower(chainFor, session, patch) {
+  if (!patch || !Object.keys(patch).length) return false;
+  const next = { ...session, ...patch };
+  return lowers(effectiveLevel(chainFor(session), session).effective, effectiveLevel(chainFor(next), next).effective);
+}

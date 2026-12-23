@@ -191,7 +191,7 @@ function openPopover(anchor, sid) {
 
 const EVENTS = () => ({
   seen: ['eye', t('Repéré')], masked: ['eye-slash', t('Masqué')], reveal: ['hand-pointing', t('Montré')], open: ['lock-key-open', t('Ouvert')], close: ['lock-key', t('Refermé')],
-  level: ['shield', t('Niveau')], image: ['image', t('Image')], write: ['database', t('Écriture')],
+  level: ['shield', t('Niveau')], image: ['image', t('Image')], write: ['database', t('Écriture')], fresh: ['arrow-counter-clockwise', t('Nouvelle conversation')], deny: ['prohibit', t('Refusé')],
 });
 const when = at => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
@@ -267,6 +267,14 @@ export function tokenize(root, sid) {
     }
   }
 }
+/** A text with the real values in place of the tokens of a session. On this computer only: a paired device has no values. */
+export function unmask(text, sid) {
+  const re = tokenPattern(states.get(sid)?.tokens);
+  const map = states.get(sid)?.tokens || {};
+  if (!re || typeof text !== 'string') return text;
+  re.lastIndex = 0;
+  return text.replace(re, m => (map[m] !== undefined && map[m] !== null && map[m] !== '' ? String(map[m]) : m));
+}
 /** The chips of a message that was just drawn. */
 export const tokenizeMessage = (el, sid) => { if (el && sid) tokenize(el, sid); };
 
@@ -335,16 +343,24 @@ export function revealCard(pane, ev, live) {
   return card;
 }
 
-/** Claude wants to write in a data source: the real statement, shown here and never to Claude. */
+/**
+ * Claude wants to write in a data source: the real statement, shown here and never to Claude. The log and the pages hold the
+ * statement as Claude wrote it (tokens); this computer fetches the real one while the card waits.
+ */
 export function dataWriteCard(pane, ev, live) {
   const card = x.h(`<div class="ask perm dwrite" data-id="${x.esc(ev.id)}">
     <h4>${x.ico('database', 'duotone')} <span class="dw-t"></span></h4>
-    ${x.copyable(`<pre>${x.esc(ev.sql)}</pre>`)}
+    ${x.copyable('<pre></pre>')}
     <div class="actions">
       <button class="btn warn sm" data-d="once">${x.ico('check')} ${t('Autoriser')}</button>
       <button class="btn danger sm" data-d="deny">${x.ico('x')} ${t('Refuser')}</button>
     </div></div>`);
+  const sid = pane?.dataset.sid, pre = $('pre', card);
+  pre.textContent = ev.sql || '';
   $('.dw-t', card).textContent = t('Écrire dans « {source} »', { source: ev.sourceName || ev.source || '' });
+  if (sid && live !== false && !x.following()) {
+    x.api('GET', `/api/sessions/${sid}/privacy/write/${encodeURIComponent(ev.id)}`).then(r => { if (typeof r?.sql === 'string') pre.textContent = r.sql; }).catch(() => {});
+  }
   decide(card, ev); deskNote(card);
   if (pane && !live && !x.isPending(pane, ev.id)) x.closeCard(card, null);
   return card;
@@ -386,11 +402,50 @@ const TYPES = () => [
 const typeOf = v => TYPES().find(o => o.value === v) || TYPES()[0];
 const list = r => Array.isArray(r) ? r : r?.sources || [];
 
+// Hosts that commands reach without a question at 'protected' and above (the same list as server/privacy/guard.mjs).
+const DEFAULT_HOSTS = ['registry.npmjs.org', '*.npmjs.org', 'github.com', '*.githubusercontent.com', 'pypi.org', 'files.pythonhosted.org', 'crates.io', 'static.crates.io', 'rubygems.org', 'proxy.golang.org'];
+
+/** The hosts that a command may reach from a protected session: the usual ones of development, and a list of the organization. */
+function domainsBlock(org) {
+  let list = [...(org.allowedDomains || [])];
+  const el = x.h(`<section class="dom-block"><h3 class="pl-sub">${x.ico('globe')}<span>${t('Domaines autorisés')}</span></h3>
+    <div class="dom-chips dom-base"></div><div class="dom-chips dom-own"></div>
+    <form class="dom-add"><input class="field-input mono" autocomplete="off" spellcheck="false" maxlength="253" placeholder="exemple.com" aria-label="${x.esc(t('Domaine'))}"><button type="submit" class="btn sm">${x.ico('plus')}<span>${t('Ajouter')}</span></button></form></section>`);
+  const base = $('.dom-base', el), own = $('.dom-own', el), form = $('.dom-add', el), input = $('input', form);
+  for (const d of DEFAULT_HOSTS) { const c = x.h('<span class="dom-chip base"></span>'); c.textContent = d; base.append(c); }
+  const save = async next => {
+    try { const o = await x.api('PATCH', `/api/orgs/${org.id}`, { allowedDomains: next }); list = [...(o?.allowedDomains || [])]; org.allowedDomains = list; }
+    catch (e) { if (!e.cancelled) x.toast(e.message, 'error'); }
+    paint();
+  };
+  function paint() {
+    own.replaceChildren();
+    for (const d of list) {
+      const c = x.h(`<span class="dom-chip"><span></span><button type="button" class="ibtn sm" aria-label="${x.esc(t('Retirer'))}">${x.ico('x')}</button></span>`);
+      $('span', c).textContent = d;
+      $('button', c).onclick = () => save(list.filter(v => v !== d));
+      if (x.following()) $('button', c).hidden = true;
+      own.append(c);
+    }
+  }
+  form.onsubmit = e => {
+    e.preventDefault();
+    const v = input.value.trim().toLowerCase();
+    if (!v || list.includes(v) || DEFAULT_HOSTS.includes(v)) { input.value = ''; return; }
+    input.value = '';
+    save([...list, v]);
+  };
+  if (x.following()) form.hidden = true;
+  paint();
+  return el;
+}
+
 /** The data sources of an organization: one card each, with its test, its columns, its edit and its removal. */
 export function sourcesPane(org, spaceId = '') {
   const base = `/api/orgs/${org.id}${spaceId ? `/spaces/${spaceId}` : ''}/privacy/sources`;
   const el = x.h(`<div class="tab-pane src-pane"><div class="src-top"><h3 class="pl-sub">${x.ico('database')}<span>${t('Sources de données')}</span></h3><button type="button" class="btn sm" data-a="add">${x.ico('plus')}<span>${t('Source')}</span></button></div><div class="src-list"></div></div>`);
   const box = $('.src-list', el);
+  if (!spaceId) el.append(domainsBlock(org));
   const status = new Map();   // source id -> 'ok' | 'bad' | 'busy'
   let sources = [];
   const load = async () => {

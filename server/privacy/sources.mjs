@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { SKIP_KEYS } from './redact.mjs';
+import { realish, forms, PATH_KEYS } from './guard.mjs';
 
 export const SOURCE_TYPES = ['sqlite', 'csv', 'postgres', 'mysql', 'sqlserver'];
 const FILE_TYPES = ['sqlite', 'csv'];
@@ -54,8 +55,8 @@ export function sourcesOf(org, space) {
   return [...map.values()];
 }
 
-/** Absolute paths of the file sources: Claude never reads them. */
-export const filesOf = sources => sources.filter(s => isFileType(s.type) && s.file).map(s => path.resolve(s.file));
+/** Absolute paths of the file sources: Claude never reads them. Each file is listed as written and with its links followed. */
+export const filesOf = sources => [...new Set(sources.filter(s => isFileType(s.type) && s.file).flatMap(s => [path.resolve(s.file), realish(s.file)]))];
 /** Hosts of the server sources. */
 export const hostsOf = sources => [...new Set(sources.filter(s => s.host).map(s => s.host))];
 /** Names of environment variables that hold credentials of a source (option `envVars`: "A,B"). */
@@ -72,44 +73,51 @@ const inside = (dir, p) => p === dir || p.startsWith(dir.endsWith(path.sep) ? di
 
 /**
  * Does the input of a tool name one of the declared files? For Read, Grep, Glob, Bash.
- * It names a file by its full path, by its file name, or (Grep, Glob) by a folder that holds it.
+ * Read, Grep and Glob are compared by path: resolved, and again with the links followed (a file of the same name elsewhere
+ * is not the source). A search is refused when its folder holds a declared file that its pattern can match.
+ * Bash is compared by text (the full path or the file name); the sandbox is its real guard.
  */
 export function namesFile(toolName, input, files, cwd = process.cwd()) {
   if (!files?.length || !input) return false;
-  const strings = stringsOf(input);
-  for (const f of files) {
-    const base = path.basename(f);
-    if (strings.some(s => s.includes(f) || s.includes(base))) return true;
-  }
-  if (toolName === 'Grep' || toolName === 'Glob') {
-    const dir = path.resolve(cwd, typeof input.path === 'string' && input.path ? input.path : '.');
+  if (toolName === 'Read' || toolName === 'Grep' || toolName === 'Glob') {
+    const named = [];
+    for (const k of PATH_KEYS[toolName] || []) if (typeof input[k] === 'string' && input[k]) named.push(...forms(input[k], cwd));
+    if (toolName === 'Glob' && typeof input.pattern === 'string' && path.isAbsolute(input.pattern)) named.push(...forms(input.pattern.split(/[*?[{]/)[0] || '/', cwd));
+    if (named.some(p => files.some(f => p === f))) return true;
+    if (toolName === 'Read') return false;
+    const root = typeof input.path === 'string' && input.path ? input.path : '.';
     const pattern = toolName === 'Glob' ? input.pattern : input.glob;
-    return files.some(f => {
+    return forms(root, cwd).some(dir => files.some(f => {
       if (!inside(dir, f)) return false;
       if (!pattern) return true;
       try { return path.matchesGlob(path.relative(dir, f), pattern) || path.matchesGlob(path.basename(f), pattern); } catch { return true; }
-    });
+    }));
   }
-  return false;
+  const strings = stringsOf(input);
+  return files.some(f => { const base = path.basename(f); return strings.some(s => s.includes(f) || s.includes(base)); });
 }
 
 // ---------- The sandbox ----------
 
 /**
  * The `sandbox` option of the Agent SDK for a level, or undefined below 'protected'.
- * The network keeps its default (a new host is asked about in the permission flow), so ordinary commands work.
+ * Network: only `domains` are reachable (strictAllowlist: a host that is not listed is refused in every permission mode,
+ * also when the mode asks nothing). `readable`: folders inside the data folder that a command may read (the uploads of the
+ * session, its scripts). Paths are given as written and with their links followed: the sandbox compares real paths.
  */
-export function sandboxOptions({ level, dataDir, sources = [], port } = {}) {
+export function sandboxOptions({ level, dataDir, sources = [], port, domains = [], readable = [] } = {}) {
   if (level !== 'protected' && level !== 'vault') return undefined;
   const names = ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', ...envNamesOf(sources)];
   const denied = [...hostsOf(sources)];
   if (port) denied.push(`127.0.0.1:${port}`, `localhost:${port}`);
+  const both = list => [...new Set(list.flatMap(p => [path.resolve(p), realish(p)]))];
   return {
     enabled: true,
     failIfUnavailable: false,
-    filesystem: { denyRead: [path.resolve(dataDir), ...filesOf(sources)] },
+    allowUnsandboxedCommands: false,
+    filesystem: { denyRead: [...new Set([...both([dataDir]), ...filesOf(sources)])], ...(readable.length ? { allowRead: both(readable) } : {}) },
     credentials: { envVars: names.map(name => ({ name, mode: 'deny' })) },
-    ...(denied.length ? { network: { deniedDomains: denied } } : {}),
+    network: { allowedDomains: domains, strictAllowlist: true, ...(denied.length ? { deniedDomains: denied } : {}) },
   };
 }
 
@@ -147,6 +155,22 @@ export function parseClassification(v) {
   return out;
 }
 
+/**
+ * Does a new classification protect less than the one before? A column that was masked and is not masked now (kept, dropped or gone):
+ * its real values no longer feed the detector. A dropped column that is kept or gone is shown.
+ * Both are maps {table: {column: {action}}}.
+ */
+export function classificationLowers(before = {}, after = {}) {
+  for (const [t, cols] of Object.entries(before)) {
+    for (const [c, p] of Object.entries(cols || {})) {
+      const next = after?.[t]?.[c]?.action;
+      if (p?.action === 'mask' && next !== 'mask') return true;
+      if (p?.action === 'drop' && next !== 'drop' && next !== 'mask') return true;
+    }
+  }
+  return false;
+}
+
 /** A stored classification (or a proposal) as the page reads it. `schema` gives the column types, `samples` the first values. */
 export function toTables(classification, schema, samples = {}) {
   const types = new Map();
@@ -161,4 +185,4 @@ export function toTables(classification, schema, samples = {}) {
 }
 
 /** The skipped keys of a source event, so that a log line never holds more than names. */
-export const EVENT_SKIP = [...SKIP_KEYS, 'kind', 'id', 'uuid', 'name', 'toolName', 'sub', 'ts', 'decision', 'sql', 'source', 'canAlways', 'guard'];
+export const EVENT_SKIP = [...SKIP_KEYS, 'kind', 'id', 'uuid', 'name', 'toolName', 'sub', 'ts', 'decision', 'source', 'canAlways', 'guard', 'net'];

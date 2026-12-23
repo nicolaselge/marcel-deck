@@ -40,7 +40,8 @@ import * as vision from './vision/vision.mjs';
 import { createPrivacy } from './privacy/runtime.mjs';
 import { registerPrivacyRoutes } from './privacy/routes.mjs';
 import { sourcesOf, passwordName } from './privacy/sources.mjs';
-import { privacyLowers, rank as levelRank } from './privacy/session.mjs';
+import { privacyLowers, rank as levelRank, wouldLower, sessionPatch } from './privacy/session.mjs';
+import { cleanDomains } from './privacy/guard.mjs';
 
 // The local launch key. Read it first and take it out of the environment: Claude Code, the terminals and every
 // child process copy process.env, and none of them may know the key.
@@ -273,7 +274,8 @@ const priv = createPrivacy({
   whoOf: s => { const org = getOrg(s.orgId); return { session: s, space: getSpace(org, s.spaceId), org, app: store.app }; },
   sourcesFor: s => { const org = getOrg(s.orgId); return sourcesOf(org, getSpace(org, s.spaceId)); },
   saveSessions: () => saveSessions(), broadcast: m => broadcast(m), port: () => server.address()?.port || PORT,
-  askCard: (s, event, signal) => askCard(s, event, signal), presenceMode: () => presence.mode(),
+  askCard: (s, event, signal) => askCard(s, event, signal), askApproval: (s, event, signal) => askApproval(s, event, signal), presenceMode: () => presence.mode(),
+  uploadDir: s => uploadDir(s.id), domainsFor: s => getOrg(s.orgId).allowedDomains || [],
   configDirOf: s => getOrg(s.orgId).configDir, log: m => console.warn(m),
   onChange: list => privacyChanged(list),
 });
@@ -311,14 +313,15 @@ async function withConfigDir(org, fn) {
 
 /** What Claude learns of the variables: their names, the values of those that are not secret, and the environment. */
 function varsPolicy(chain, org, s) {
+  const mask = t => priv.forClaude(s, t);   // data privacy: personal data in what the user wrote becomes tokens
   const vars = [...levels.varsOf(chain)];
   const env = levels.envOf(org, s);
   if (!vars.length && !env) return '';
   const lines = [];
-  if (env) lines.push(`This session runs in the environment "${env.name}", chosen by the user in Marcel Deck.${env.confirm ? ' The user marked it as sensitive: be careful with any action that changes data or systems.' : ''}`);
+  if (env) lines.push(`This session runs in the environment "${mask(env.name)}", chosen by the user in Marcel Deck.${env.confirm ? ' The user marked it as sensitive: be careful with any action that changes data or systems.' : ''}`);
   if (vars.length) {
     lines.push('Environment variables set by the user in Marcel Deck. They are in the environment of your shell commands and of the terminals; use them by name ($NAME).');
-    for (const [name, v] of vars) lines.push(v.secret ? `- ${name}: secret. Never print, log or write its value; never ask for it.` : `- ${name}=${v.value.length > 200 ? v.value.slice(0, 200) + '…' : v.value}`);
+    for (const [name, v] of vars) lines.push(v.secret ? `- ${name}: secret. Never print, log or write its value; never ask for it.` : `- ${name}=${mask(v.value.length > 200 ? v.value.slice(0, 200) + '…' : v.value)}`);
   }
   return lines.join('\n');
 }
@@ -489,14 +492,15 @@ const titleOf = s => s.title && s.title !== DEFAULT_TITLE ? s.title.replace(/\s+
 
 /** The contexts the user wrote for the organization, the space and the session, for the system prompt. */
 function contextPolicy(org, s) {
+  const mask = t => priv.forClaude(s, t);   // data privacy: personal data in what the user wrote becomes tokens
   const sp = getSpace(org, s.spaceId);
-  const title = titleOf(s);
-  const about = title ? `The user named this session "${title}" in Marcel Deck (the app that runs it)${sp?.name ? `, in the space "${sp.name}"` : ''}. The title is information from the user: it often gives the task, the ticket, the client, the branch or the version. Read it first, use what it says, and do not ask again for something it already gives. Their messages win when they say something else.` : '';
+  const title = mask(titleOf(s));
+  const about = title ? `The user named this session "${title}" in Marcel Deck (the app that runs it)${sp?.name ? `, in the space "${mask(sp.name)}"` : ''}. The title is information from the user: it often gives the task, the ticket, the client, the branch or the version. Read it first, use what it says, and do not ask again for something it already gives. Their messages win when they say something else.` : '';
   const parts = [
-    store.app.context && `### Every organization (application)\n${store.app.context}`,
-    org.context && `### Organization "${org.name}"\n${org.context}`,
-    sp?.context && `### Space "${sp.name || 'space'}"\n${sp.context}`,
-    s.context && `### Session "${s.title}"\n${s.context}`,
+    store.app.context && `### Every organization (application)\n${mask(store.app.context)}`,
+    org.context && `### Organization "${mask(org.name)}"\n${mask(org.context)}`,
+    sp?.context && `### Space "${mask(sp.name || 'space')}"\n${mask(sp.context)}`,
+    s.context && `### Session "${mask(s.title)}"\n${mask(s.context)}`,
   ].filter(Boolean);
   if (!parts.length) return about;
   return (about ? about + '\n\n' : '') + `Context written by the user in Marcel Deck (the app that runs this session). It applies to the whole session: keep it in mind for every answer. When two parts disagree, the most specific one wins (session, then space, then organization, then application).\n\n${parts.join('\n\n')}`;
@@ -574,7 +578,7 @@ function procNote(s) {
   const r = risksIn(known, known ? '' : realOf(path.resolve(s.cwd)));
   const seen = new Set(r.same.concat(r.other).map(j => `${j.term}:${j.pgid}`));
   const own = procTerms().filter(t => t.owner.sessionId === s.id).flatMap(t => t.jobs.filter(j => !seen.has(`${t.id}:${j.pgid}`)).map(j => ({ ...j, term: t.id, tab: t.tab, owner: t.owner, title: t.title })));
-  const lines = [...r.same.concat(own).map(j => `- ${procLine(j, s)}`), ...r.other.map(j => `- ${procLine(j, s)} — same repository, another working tree: its files do not move with yours, but a database or a port can be shared`)].slice(0, 12);
+  const lines = [...r.same.concat(own).map(j => `- ${procLine(j, s)}`), ...r.other.map(j => `- ${procLine(j, s)} — same repository, another working tree: its files do not move with yours, but a database or a port can be shared`)].slice(0, 12).map(l => priv.forClaude(s, l));
   if (!lines.length) return '';
   return `<deck-processes>Programs that run now in the terminals of Marcel Deck, in this project (the user started them, or you did with terminal_run). Do not change the branch or the files under them and do not stop them without the user's agreement; do not start a second server on a port in use.\n${lines.join('\n')}</deck-processes>`;
 }
@@ -589,6 +593,29 @@ function guardKeyFile(input) {
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Marcel Deck: this file holds the key of the application. It is not for Claude. Do not try to read it another way.' } };
 }
 const GUARD_WAIT = 55 * 60e3;   // under the hook's own timeout: no answer is a refusal, never a pass
+/**
+ * An approval card that a hook waits on (not canUseTool): true when the user allows. No answer, or a stop, is a refusal.
+ * `event`: { toolName, input, guard?, net? }; the input goes to the card as it is (tokens at 'protected' and above).
+ */
+function askApproval(s, event, signal) {
+  return new Promise(resolve => {
+    const id = crypto.randomUUID();
+    let timer;
+    const end = ok => { clearTimeout(timer); resolve(ok); };
+    // No answer (stop, or the wait is over): the card closes as refused.
+    const drop = () => {
+      if (!pending.delete(id)) return;
+      end(false);
+      emit(s, { kind: 'answered', id, decision: 'deny' });
+      if (working(s.id)) update(s, { status: [...pending.values()].some(x => x.sessionId === s.id) ? 'waiting' : 'running' });
+    };
+    pending.set(id, { sessionId: s.id, resolve: r => end(r?.behavior === 'allow'), kind: 'approval', toolName: event.toolName, input: event.input });
+    emit(s, { kind: 'approval', id, toolName: event.toolName, input: truncate(event.input, 3000), canAlways: false, ...(event.guard ? { guard: event.guard } : {}), ...(event.net ? { net: true } : {}) });
+    update(s, { status: 'waiting' });
+    timer = setTimeout(drop, GUARD_WAIT); timer.unref?.();
+    if (signal?.aborted) drop(); else signal?.addEventListener('abort', drop, { once: true });
+  });
+}
 async function guardTool(s, input, signal) {
   let risks, hit;
   try {
@@ -604,25 +631,9 @@ async function guardTool(s, input, signal) {
     console.warn(`Process guard: ${String(e?.message || e).split('\n')[0]}`);
     return {};   // a fault of the guard never blocks Claude's commands
   }
-  const allowed = await new Promise(resolve => {
-    const id = crypto.randomUUID();
-    let timer;
-    const end = ok => { clearTimeout(timer); resolve(ok); };
-    // No answer (stop, or the wait is over): the card closes as refused.
-    const drop = () => {
-      if (!pending.delete(id)) return;
-      end(false);
-      emit(s, { kind: 'answered', id, decision: 'deny' });
-      if (working(s.id)) update(s, { status: [...pending.values()].some(x => x.sessionId === s.id) ? 'waiting' : 'running' });
-    };
-    pending.set(id, { sessionId: s.id, resolve: r => end(r?.behavior === 'allow'), kind: 'approval', toolName: input.tool_name, input: input.tool_input });
-    // No "always": the answer holds for this command and these processes only.
-    emit(s, { kind: 'approval', id, toolName: input.tool_name, input: truncate(input.tool_input, 3000), canAlways: false,
-      guard: { what: hit.what, procs: risks.slice(0, 12).map(j => ({ cmd: j.cmd, ports: j.ports, since: j.since, cwd: j.cwd, branch: j.repo?.branch || '', fg: j.fg, suspended: j.suspended, term: j.term, tab: j.tab, pgid: j.pgid, owner: j.owner, title: j.title })) } });
-    update(s, { status: 'waiting' });
-    timer = setTimeout(drop, GUARD_WAIT); timer.unref?.();
-    if (signal?.aborted) drop(); else signal?.addEventListener('abort', drop, { once: true });
-  });
+  // No "always": the answer holds for this command and these processes only.
+  const allowed = await askApproval(s, { toolName: input.tool_name, input: input.tool_input,
+    guard: { what: hit.what, procs: risks.slice(0, 12).map(j => ({ cmd: j.cmd, ports: j.ports, since: j.since, cwd: j.cwd, branch: j.repo?.branch || '', fg: j.fg, suspended: j.suspended, term: j.term, tab: j.tab, pgid: j.pgid, owner: j.owner, title: j.title })) } }, signal);
   const list = risks.slice(0, 6).map(j => procLine(j, s)).join('; ');
   if (!allowed) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `Marcel Deck: the user refused "${hit.what}" because programs run in this working tree: ${list}. Do not try another command with the same effect. Ask the user to stop them first, or work in another worktree.` } };
   // The user just approved this exact command: no second question. In plan mode the usual rules still decide.
@@ -637,7 +648,7 @@ async function guardTool(s, input, signal) {
  */
 function askCard(s, event, signal, toolName = 'mcp__deck__' + event.kind) {
   return new Promise(resolve => {
-    const id = crypto.randomUUID();
+    const id = event.id || crypto.randomUUID();
     let timer;
     const end = d => { clearTimeout(timer); resolve(d); };
     const drop = () => {
@@ -664,7 +675,7 @@ async function councilBudget(s, a) {
   const org = getOrg(s.orgId), c = councilOf(s);
   if (!c) throw new Error('No turn in progress.');
   if (c.budget) return { approved: true, budget_id: c.budget.id, external_models: c.budget.models, note: 'A budget is already approved in this turn: use it.' };
-  const models = a.external ? await council.councilModels(org, orgSecret(org, 'openrouterKey')) : [];
+  const models = a.external && priv.level(s) !== 'vault' ? await council.councilModels(org, orgSecret(org, 'openrouterKey')) : [];   // a vault sends nothing to an external model
   const estimate = Math.round(Number(a.estimate_usd || 0) * 10000) / 10000;
   const dec = council.autoDecision(DATA_DIR, org, estimate, await getRates());
   let approved = dec.auto;
@@ -678,6 +689,7 @@ async function councilBudget(s, a) {
   c.budget = { id: crypto.randomUUID(), estimate, spent: 0, models };
   return { approved: true, auto: dec.auto, budget_id: c.budget.id, external_models: models,
     note: models.length ? 'Run the experts in parallel, each with its role, and ask each external model with ask_model.'
+      : a.external && priv.level(s) === 'vault' ? 'This session is a vault: no text goes to an external model. The council runs with Claude experts only.'
       : a.external && !orgSecret(org, 'openrouterKey') ? 'No OpenRouter key in this organization: the council runs with Claude experts only.' : 'Run the experts in parallel, each with its role.' };
 }
 
@@ -687,7 +699,9 @@ async function councilAsk(s, a) {
   if (!b || b.id !== a.budget_id) throw new Error('No approved budget with this id in this turn: call cerebro_budget first.');
   if (!b.models.includes(a.model)) throw new Error(`This model is not in the approved council. Approved: ${b.models.join(', ') || 'none'}.`);
   if (b.spent >= b.estimate) throw new Error(`The approved budget is spent (${b.spent.toFixed(4)} of ${b.estimate} USD). Write the synthesis with what you have.`);
-  const r = await council.askModel(orgSecret(org, 'openrouterKey'), { model: a.model, system: a.system, prompt: a.prompt, maxTokens: a.max_tokens });
+  // Data privacy: the text leaves Claude. At 'protected' it goes with tokens, without the allow-list; a vault sends nothing out (it throws).
+  const prompt = priv.forExternal(s, a.prompt), system = a.system ? priv.forExternal(s, a.system) : a.system;
+  const r = await council.askModel(orgSecret(org, 'openrouterKey'), { model: a.model, system, prompt, maxTokens: a.max_tokens });
   b.spent += r.cost;
   council.noteExternal(DATA_DIR, org.id, a.model, r.cost);
   if (r.cost || r.tokens) ledgerAdd(org.id, { cost: r.cost, tokens: r.tokens, byFamily: { openrouter: r.cost } });
@@ -855,9 +869,9 @@ function deckTools(s) {
 /** What Claude must hear once, with the next message: a new title, files the user put back. */
 function deckNote(s) {
   const notes = [], title = titleOf(s);
-  if (s.told !== undefined && title !== s.told && title) notes.push(`The user renamed this session: "${title}". The title is information from the user.`);
+  if (s.told !== undefined && title !== s.told && title) notes.push(`The user renamed this session: "${priv.forClaude(s, title)}". The title is information from the user.`);
   s.told = title;
-  if (s.tell) { notes.push(s.tell); delete s.tell; }
+  if (s.tell) { notes.push(priv.forClaude(s, s.tell)); delete s.tell; }
   return notes.length ? `<deck-note>${notes.join('\n')}</deck-note>` : '';
 }
 /** Settings given to Claude Code: ultracode, and the tools (MCP servers, connectors, plugins, skills) the levels turn off. */
@@ -869,8 +883,14 @@ function flagSettings(org, { ultracode = false, chain = levels.chainOf(store.app
   return Object.keys(settings).length ? { settings } : {};
 }
 
+const FRESH_NOTE = 'Marcel Deck: this conversation was started again because the data privacy level of the session went up. What was said before is not available to you. Ask the user to repeat what you need.';
+
 async function runTurn(s, text) {
   if (running.has(s.id)) throw userError('Cette session travaille déjà. Attendez ou arrêtez-la.');
+  priv.sync([s]);
+  // A conversation that started at a level that showed everything stays in Claude Code: a new one starts instead (no resume).
+  if (priv.needsFresh(s)) priv.markFresh(s);
+  priv.noteStart(s);
   const abort = new AbortController();
   const firstId = crypto.randomUUID();
   emit(s, { kind: 'user', text, uuid: firstId });
@@ -889,10 +909,10 @@ async function runTurn(s, text) {
   // The settings of the levels: session, space, organization, application (levels.mjs).
   const chain = chainOfSession(s, org), lang = langOf(chain), answer = levels.pick(chain, 'answer');
   await priv.prepare(s);   // the values of the masked columns of the data sources feed the detector
-  const privacy = priv.queryOptions(s), privacyHooks = priv.hooks(s), privacySig = priv.signature(s);
+  const privacy = priv.queryOptions(s), privacyHooks = priv.hooks(s, { sandboxed: !!privacy.sandbox }), privacySig = priv.signature(s);
   const drive = driveServer(browserFor(org, getSpace(org, s.spaceId)), DATA_DIR, org.id);
   const win = drive ? browserWindow(org, s.spaceId) : null;
-  const append = [smart ? CEREBRO_POLICY : '', cerebroOn(org) ? cerebro.brainPolicy(brainProfiles.get(s.id)?.profile, brainProfiles.get(s.id)?.map) : '', lang ? LANG_POLICY(lang) : '', levels.answerPolicy(answer), terminalAvailable() ? PROC_POLICY : '', contextPolicy(org, s), varsPolicy(chain, org, s), win ? BROWSER_POLICY : ''].filter(Boolean).join('\n\n');
+  const append = [smart ? CEREBRO_POLICY : '', cerebroOn(org) ? cerebro.brainPolicy(priv.forClaude(s, brainProfiles.get(s.id)?.profile), priv.forClaude(s, brainProfiles.get(s.id)?.map)) : '', lang ? LANG_POLICY(lang) : '', levels.answerPolicy(answer), terminalAvailable() ? PROC_POLICY : '', contextPolicy(org, s), varsPolicy(chain, org, s), win ? BROWSER_POLICY : '', s.privacyFresh && levelRank(priv.level(s)) >= 2 ? FRESH_NOTE : ''].filter(Boolean).join('\n\n');
   refreshGit(s, { quiet: true });   // the position before Claude works: moves made outside the turn are not Claude's
 
   // Every tool that needs the user goes through here, including AskUserQuestion.
@@ -900,9 +920,10 @@ async function runTurn(s, text) {
     const id = crypto.randomUUID();
     const kind = toolName === 'AskUserQuestion' ? 'question' : 'approval';
     pending.set(id, { sessionId: s.id, resolve, kind, toolName, input, suggestions });
+    // A command that runs from a script (data privacy) is shown as Claude wrote it.
     emit(s, kind === 'question'
       ? { kind: 'question', id, questions: input.questions || [] }
-      : { kind: 'approval', id, toolName, input: truncate(input, 3000), canAlways: !!suggestions?.length });
+      : { kind: 'approval', id, toolName, input: truncate(priv.shownInput(toolName, input), 3000), canAlways: !!suggestions?.length });
     update(s, { status: 'waiting' });
     signal.addEventListener('abort', () => {
       if (pending.delete(id)) resolve({ behavior: 'deny', message: 'Interrupted by the user.' });
@@ -932,7 +953,7 @@ async function runTurn(s, text) {
     options: {
       cwd: s.cwd,
       // Files attached from a browser are copied outside the project: Claude may read them without asking.
-      ...(fs.existsSync(uploadDir(s.id)) ? { additionalDirectories: [uploadDir(s.id)] } : {}),
+      ...(fs.existsSync(uploadDir(s.id)) || privacy.directories ? { additionalDirectories: [...(fs.existsSync(uploadDir(s.id)) ? [uploadDir(s.id)] : []), ...(privacy.directories || [])] } : {}),
       resume: s.sdkSessionId || undefined,
       permissionMode: s.permissionMode,
       allowDangerouslySkipPermissions: s.permissionMode === 'bypassPermissions',
@@ -946,7 +967,7 @@ async function runTurn(s, text) {
       // Before a command that changes the files of a working tree where processes run, in every permission mode (see guardTool).
       // The timeout is in seconds: the user has time to answer. A hook that fails blocks the command instead of letting it pass.
       // Cerebro: a second expert in the same turn is a council, and needs a budget first (guardCouncil).
-      hooks: { PostToolUse: privacyHooks.PostToolUse,
+      hooks: { PostToolUse: privacyHooks.PostToolUse, PostToolUseFailure: privacyHooks.PostToolUseFailure,
         PreToolUse: [...privacyHooks.PreToolUse, { matcher: 'Read|Grep|Glob|Bash|PowerShell|Monitor|mcp__deck__terminal_run', hooks: [async input => guardKeyFile(input)] },
         { matcher: 'Bash|PowerShell|Monitor|mcp__deck__terminal_run', timeout: 3600, onFailure: 'block', hooks: [(input, toolUseID, { signal }) => guardTool(s, input, signal)] },
         ...(cerebroOn(org) ? [{ matcher: 'Agent|Task', hooks: [async input => guardCouncil(s, input)] }] : []),
@@ -1062,6 +1083,7 @@ async function runTurn(s, text) {
     queueLimits(limitState(org));   // a stopped or failed turn spent on the plan too
     if (spent) { spend(s.orgId, spent); update(s, { cost: ensureStats(s).cost }); }
     run.stored();
+    priv.endTurn(s);   // the scripts of the commands (real values) do not stay on the disk
     // Questions left of this turn end with it, before a next turn can ask its own.
     for (const [id, p] of pending) if (p.sessionId === s.id) { pending.delete(id); p.resolve({ behavior: 'deny', message: 'Turn ended.' }); }
     running.delete(s.id);
@@ -1115,27 +1137,29 @@ function inject(s, run, text) {
 function enqueue(s, text) {
   s.queue ||= [];
   if (s.queue.length >= MAX_QUEUE) throw userError("La file d'attente est pleine.");
-  s.queue.push({ id: crypto.randomUUID(), text, at: Date.now() });
+  // Masked now when the level asks for it, and again when the message is sent: the level of that moment counts.
+  s.queue.push({ id: crypto.randomUUID(), text: priv.maskQueued(s, text), at: Date.now() });
   saveSessions(); pushSessions();
 }
 function drainQueue(s) {
   if (!sessions.has(s.id) || running.has(s.id) || !s.queue?.length || s.queuePaused) return;
   const next = s.queue.shift();
   saveSessions(); pushSessions();
-  runTurn(s, next.text).catch(e => emit(s, { kind: 'error', text: String(e?.message || e) }));
+  runTurn(s, priv.userText(s, next.text)).catch(e => emit(s, { kind: 'error', text: String(e?.message || e) }));
 }
 /** Sends a message: at once when the session is free, else at the end of the queue. */
 function sendMessage(s, text) {
   priv.touch(s);
-  text = priv.userText(s, text);   // counted at 'discreet', masked at 'protected' and above
   const r = running.get(s.id);
   // The query started under another level or other data sources: it ends, and this message starts a new one.
   const stale = r && r.privacy !== priv.signature(s);
   if (stale && !r.turn && !r.stopped) { r.closed = true; r.put(null); }
-  if (r && !r.closed && !r.stopped && !s.queuePaused && !stale) return inject(s, r, text);
+  // A message that goes to Claude now is counted at 'discreet' and masked at 'protected' and above (the level of this moment).
+  // A message that waits is masked again when it leaves the queue.
+  if (r && !r.closed && !r.stopped && !s.queuePaused && !stale) return inject(s, r, priv.userText(s, text));
   if (r) return enqueue(s, text);
   if (s.queue?.length) { enqueue(s, text); s.queuePaused = false; return drainQueue(s); }
-  return runTurn(s, text);
+  return runTurn(s, priv.userText(s, text));
 }
 
 /** After a level or the data sources moved: a query that started under other options ends when it is idle, else at the next message. */
@@ -1150,12 +1174,26 @@ function privacyChanged(list) {
 }
 /** The settings moved: look at every session. */
 function privacyAfter() { priv.sync(); privacyChanged([...sessions.values()]); }
-/** A level goes down or a session opens: the person must be at the computer (presence.mjs, reason 'privacy'). */
-const lowersPrivacy = (req, chain, body) => { if (privacyLowers(chain, 0, body)) needPresence(req, 'privacy'); };
+/**
+ * A level goes down, a session opens, or values are shown: the person must be at the computer (presence.mjs, reason 'privacy').
+ * Without any way to prove it (presence mode 'none'), only this computer may do it: a paired device may not.
+ */
+function needPrivacy(req) {
+  if (presence.mode() === 'none' && !req.who?.local) throw userError("À faire sur l'ordinateur.");
+  needPresence(req, 'privacy');
+}
+const lowersPrivacy = (req, chain, body) => { if (privacyLowers(chain, 0, body)) needPrivacy(req); };
+/** Would a PATCH of a session lower the level that applies to it? Its own level, its space and its environment decide. */
+const sessionLowers = (s, body) => wouldLower(x => chainOfSession(x), s, sessionPatch(body));
+/** Does anything of this organization work at 'protected' or above (its own level, or a session)? */
+const orgProtected = o => levelRank(levels.pick([o, store.app], 'privacy') || 'open') >= 2 || [...sessions.values()].some(x => x.orgId === o.id && levelRank(priv.level(x)) >= 2);
 /** Showing the real values of a reveal card to Claude for the whole session needs presence too (the page sends `code` in code mode). */
-async function revealGate(msg) {
+async function revealGate(msg, device) {
   const p = pending.get(msg.id);
-  if (!p || p.kind !== 'reveal' || msg.decision !== 'session') return;
+  if (!p || p.kind !== 'reveal' || msg.decision === 'deny') return;
+  // Nothing proves a person at a paired device: it may not show values at all.
+  if (device && presence.mode() === 'none') throw userError("À faire sur l'ordinateur.");
+  if (msg.decision !== 'session') return;
   const m = presence.mode();
   if (m === 'os') { if (!(await presence.confirmPresence({ reason: 'privacy' }))) throw userError('Refusé.'); }
   else if (m === 'code') presence.require('privacy', { code: msg.code });
@@ -1187,7 +1225,7 @@ function answer(id, { decision, answers }, device) {
   const s = sessions.get(p.sessionId);
   if (p.kind === 'question') {
     if (decision === 'deny') p.resolve({ behavior: 'deny', message: 'The user dismissed the question.' });
-    else p.resolve({ behavior: 'allow', updatedInput: { ...p.input, answers: answers || {} } });
+    else p.resolve({ behavior: 'allow', updatedInput: { ...p.input, answers: s ? priv.forClaude(s, answers || {}) : (answers || {}) } });   // what the user typed goes to Claude: tokens at 'protected' and above
   } else if (decision === 'deny') {
     p.resolve({ behavior: 'deny', message: 'The user denied this action.', decision: 'deny' });
   } else {
@@ -1559,6 +1597,8 @@ function applyOrgPatch(o, body) {
   }
   // The OpenRouter key is a secret like the API key (never sent back, only openrouterKeySet): see patchSecrets.
   if (typeof body.context === 'string') o.context = cleanContext(body.context) || undefined;
+  // Hosts that commands may reach at 'protected' and above, besides the usual ones of development (privacy/guard.mjs).
+  if (body.allowedDomains !== undefined) { const d = cleanDomains(body.allowedDomains); if (d.length) o.allowedDomains = d; else delete o.allowedDomains; }
   // Code editor that "Open in editor" links target. The link is opened by the browser: no command runs here.
   if (body.editor !== undefined) o.editor = cleanEditor(body.editor);
   // Browser that links open in, and that Claude drives (browsers.mjs). null = the system's default browser.
@@ -1617,7 +1657,7 @@ app.post('/api/prompts/export', wrap(async (req, res) => {
 }));
 
 // Data privacy: state of a session, opening, reveal, data sources (privacy/routes.mjs).
-registerPrivacyRoutes(app, { priv, getSession, getOrg, getSpace, wrap, localOnly, needPresence, secrets, saveSettings, pushOrgs, base: org => org.root,
+registerPrivacyRoutes(app, { priv, getSession, getOrg, getSpace, wrap, localOnly, needPresence, needPrivacy, secrets, saveSettings, pushOrgs, base: org => org.root,
   changed: list => { priv.sync(list); privacyChanged(list); },
   sessionsOf: (org, space) => [...sessions.values()].filter(x => x.orgId === org.id && (!space || x.spaceId === space.id)) });
 
@@ -1655,6 +1695,8 @@ app.patch('/api/orgs/:id', wrap(async (req, res) => {
   if (touchesSecrets(req.body)) needPresence(req, 'secret');
   if (turnsOnBypass(o.permissionMode, req.body?.permissionMode) || bypassInEnvs(req.body?.envs, o.envs)) needPresence(req, 'bypass');
   lowersPrivacy(req, [o, store.app], req.body);
+  // More hosts that a command may reach: a hole in the network rules of the sandbox, so the presence check where data is protected.
+  if (req.body?.allowedDomains !== undefined && cleanDomains(req.body.allowedDomains).some(d => !(o.allowedDomains || []).includes(d)) && orgProtected(o)) needPrivacy(req);
   applyOrgPatch(o, req.body); await secrets.settled(); saveSettings(); pushOrgs(); privacyAfter();
   modelCache.delete(o.id);
   // Another login, key or token: the rings of the old account must not stay.
@@ -1713,6 +1755,8 @@ app.delete('/api/orgs/:id/spaces/:space', wrap(async (req, res) => {
   const o = getOrg(req.params.id);
   const asked = String(req.query.to || '');
   const to = asked !== req.params.space && getSpace(o, asked) ? asked : '';   // an unknown space: the sessions go back to the organization
+  // The sessions of the space take the settings of their new place: a lower level needs the presence check.
+  if ([...sessions.values()].some(x => x.orgId === o.id && x.spaceId === req.params.space && wouldLower(y => chainOfSession(y), x, { spaceId: to || undefined }))) needPrivacy(req);
   let moved = false;
   for (const s of sessions.values()) if (s.orgId === o.id && s.spaceId === req.params.space) { s.spaceId = to || undefined; moved = true; }
   if (moved) { saveSessions(); pushSessions(); }
@@ -2263,9 +2307,11 @@ app.post('/api/sessions', wrap(async (req, res) => {
     createdAt: Date.now(), updatedAt: Date.now(),
   };
   if (resumeId) {
-    // Import the transcript so the history shows in the deck.
+    // Import the transcript so the history shows in the deck. The conversation was not under the filters: it counts as one that
+    // started in the open (a level of 'protected' or above starts a new conversation), and the imported log is cleaned like any other.
+    s.convRaw = true;
     const msgs = await withConfigDir(org, () => getSessionMessages(resumeId, { dir: cwd })).catch(() => []);
-    const lines = msgs.flatMap(toEvents).map(e => JSON.stringify({ ...e, imported: true }));
+    const lines = msgs.flatMap(toEvents).map(e => JSON.stringify({ ...priv.cleanEvent(s, { ...e }), imported: true }));
     if (lines.length) await fsp.writeFile(logPath(s.id), lines.join('\n') + '\n', { mode: 0o600 });
   }
   sessions.set(s.id, s);
@@ -2289,7 +2335,8 @@ app.post('/api/sessions/:id/fork', wrap(async (req, res) => {
   if (!from.sdkSessionId) throw userError("Cette session n'a pas encore de conversation à dupliquer.");
   const upTo = String(req.body.uuid || '');
   const r = await withConfigDir(org, () => forkSession(from.sdkSessionId, { dir: from.cwd, ...(upTo ? { upToMessageId: upTo } : {}) }));
-  const { stats, gitTrail, sdk, queue, queuePaused, git, gitStart, gitLog, told, tell, pinned, order, activeModel, ...keep } = from;
+  // A copy does not inherit an opening nor what the user let Claude see: it starts with its own vault.
+  const { stats, gitTrail, sdk, queue, queuePaused, git, gitStart, gitLog, told, tell, pinned, order, activeModel, privacyOpenUntil, privacyAllow, privacyStats, ...keep } = from;
   const s = { ...keep, id: crypto.randomUUID(), title: String(req.body.title || '').trim() || from.title, sdkSessionId: r.sessionId, status: 'idle', unread: false, cost: 0, createdAt: Date.now(), updatedAt: Date.now() };
   const lines = [];
   for (const l of (await fsp.readFile(logPath(from.id), 'utf8').catch(() => '')).split('\n').filter(Boolean)) {
@@ -2407,7 +2454,7 @@ app.get('/api/orgs/:id/mcp', wrap(async (req, res) => {
 app.patch('/api/sessions/:id', wrap(async (req, res) => {
   const s = getSession(req.params.id);
   if (MODES.includes(req.body.permissionMode) && turnsOnBypass(s.permissionMode, req.body.permissionMode)) needPresence(req, 'bypass');
-  lowersPrivacy(req, chainOfSession(s), req.body);
+  if (sessionLowers(s, req.body)) needPrivacy(req);
   const patch = {};
   if (typeof req.body.title === 'string') patch.title = req.body.title.trim() || s.title;
   if (typeof req.body.pinned === 'boolean') patch.pinned = req.body.pinned;
@@ -2788,7 +2835,7 @@ wss.on('connection', (ws, req) => {
         const s = getSession(msg.sessionId);
         s.queuePaused = false; saveSessions(); pushSessions(); drainQueue(s);
       }
-      else if (msg.type === 'answer') { await revealGate(msg); answer(msg.id, msg, device); }
+      else if (msg.type === 'answer') { await revealGate(msg, device); answer(msg.id, msg, device); }
       else if (msg.type === 'limits.watch') {
         // The organization this page shows (none when the page is hidden): its account is read every minute.
         // `now`: the user opened the detail, a read older than 10 s is done again.

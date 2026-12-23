@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const TYPES = ['seen', 'masked', 'reveal', 'open', 'close', 'level', 'image', 'write'];
+export const TYPES = ['seen', 'masked', 'reveal', 'open', 'close', 'level', 'image', 'write', 'fresh', 'deny'];
 const MAX_TOKENS = 50, KEEP = 200;
 const word = v => String(v ?? '').replace(/[^\w.@ -]/g, '').slice(0, 40);
 

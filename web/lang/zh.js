@@ -1803,4 +1803,7 @@ export default {
   "Télémétrie coupée, données repérées.": "已关闭遥测，识别数据。",
   "Données personnelles masquées pour Claude.": "个人数据对 Claude 已遮盖。",
   "Tout est masqué, rien ne peut être montré.": "全部遮盖，无法显示任何内容。",
+  "Domaines autorisés": "允许的主机",
+  "Domaine": "主机",
+  "Cette commande contient des valeurs réelles et utilise le réseau. Elle peut les envoyer à l’extérieur.": "此命令包含真实值并使用网络，可能将其发送到外部。",
 };

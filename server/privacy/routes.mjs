@@ -1,5 +1,5 @@
 // HTTP routes of the privacy layer: the state of a session, opening and revealing, and the data sources.
-import { cleanSource, parseClassification, passwordName, toTables, sourcesOf } from './sources.mjs';
+import { cleanSource, parseClassification, passwordName, toTables, classificationLowers } from './sources.mjs';
 
 const sampleOf = (samples, key) => {
   const s = samples[key];
@@ -10,7 +10,7 @@ const sampleOf = (samples, key) => {
 };
 
 /**
- * deps: priv, getSession, getOrg, getSpace, wrap, localOnly, needPresence(req, reason), secrets, saveSettings, pushOrgs,
+ * deps: priv, getSession, getOrg, getSpace, wrap, localOnly, needPresence(req, reason), needPrivacy(req) (presence for what lowers a level or shows data), secrets, saveSettings, pushOrgs,
  *   changed(sessions) (restarts what must restart), sessionsOf(org, space) , base(org) (folder for relative files)
  */
 export function registerPrivacyRoutes(app, deps) {
@@ -21,7 +21,7 @@ export function registerPrivacyRoutes(app, deps) {
   app.post('/api/sessions/:id/privacy/open', wrap(async (req, res) => {
     const s = getSession(req.params.id);
     if (priv.effective(s).level !== 'protected') throw Object.assign(new Error('Only a protected session can be opened.'), { key: 'Seule une session protégée peut être ouverte.' });
-    needPresence(req, 'privacy');
+    deps.needPrivacy(req);
     priv.open(s, req.body?.minutes);
     deps.changed([s]);
     res.json(priv.state(s, { local: local(req) }));
@@ -33,8 +33,17 @@ export function registerPrivacyRoutes(app, deps) {
   }));
   app.post('/api/sessions/:id/privacy/reveal', localOnly, wrap(async (req, res) => {
     const s = getSession(req.params.id);
+    deps.needPrivacy(req);   // showing a value to Claude: the person is at the computer
     priv.userReveal(s, req.body?.tokens);
     res.json(priv.state(s, { local: true }));
+  }));
+
+  // The statement of a data_write card, as the user must see it. Claude and the log hold tokens; this computer holds the real one.
+  app.get('/api/sessions/:id/privacy/write/:card', localOnly, wrap(async (req, res) => {
+    getSession(req.params.id);
+    const sql = priv.writeSql(req.params.id, req.params.card);
+    if (sql === undefined) throw new Error('No statement waits for this card.');
+    res.json({ sql });
   }));
 
   // ---------- Data sources: the same routes for an organization and for one of its spaces ----------
@@ -81,6 +90,7 @@ export function registerPrivacyRoutes(app, deps) {
     }));
     app.delete(`${root}/:sid`, wrap(async (req, res) => {
       const h = holderOf(req), prev = find(h.holder, req.params.sid);
+      deps.needPrivacy(req);   // a source that goes away protects nothing any more
       h.holder.dataSources = h.holder.dataSources.filter(x => x !== prev);
       if (!h.holder.dataSources.length) delete h.holder.dataSources;
       await secrets.del(passwordName(prev.id));
@@ -103,7 +113,10 @@ export function registerPrivacyRoutes(app, deps) {
     }));
     app.put(`${root}/:sid/classification`, wrap(async (req, res) => {
       const h = holderOf(req), src = find(h.holder, req.params.sid);
-      src.classification = parseClassification(req.body?.classification);
+      const next = parseClassification(req.body?.classification);
+      // Un-masking a column (or leaving it out) shows its values to Claude: the person must be at the computer.
+      if (classificationLowers(await priv.classificationFor(src, 'protected').catch(() => src.classification || {}), next)) deps.needPrivacy(req);
+      src.classification = next;
       priv.dropDict(src.id);
       deps.saveSettings(); deps.pushOrgs(); touched(h);
       res.json({ tables: toTables(src.classification) });

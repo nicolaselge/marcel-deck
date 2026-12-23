@@ -1803,4 +1803,7 @@ export default {
   "Télémétrie coupée, données repérées.": "텔레메트리 끄기, 데이터 감지.",
   "Données personnelles masquées pour Claude.": "개인 데이터를 Claude에게 가립니다.",
   "Tout est masqué, rien ne peut être montré.": "모든 것이 가려지며 보여줄 수 없습니다.",
+  "Domaines autorisés": "허용된 호스트",
+  "Domaine": "호스트",
+  "Cette commande contient des valeurs réelles et utilise le réseau. Elle peut les envoyer à l’extérieur.": "이 명령에는 실제 값이 들어 있고 네트워크를 사용합니다. 값을 외부로 보낼 수 있습니다.",
 };

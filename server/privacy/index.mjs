@@ -16,4 +16,4 @@
 // under the GDPR: it is not anonymised.
 export { detect, fold, buildDictionary, DictionaryIndex, DEFAULT_KINDS, ALL_KINDS } from './detect.mjs';
 export { createVault, labelOf } from './vault.mjs';
-export { redactText, scanText, rehydrate, rehydrateDeep, redactDeep, redactToolOutput, SKIP_KEYS } from './redact.mjs';
+export { redactText, scanText, rehydrate, rehydrateDeep, redactDeep, redactToolOutput, SKIP_KEYS, isImageBlock, isDocumentBlock, DOCUMENT_TEXT } from './redact.mjs';

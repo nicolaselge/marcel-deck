@@ -1803,4 +1803,7 @@ export default {
   "Télémétrie coupée, données repérées.": "テレメトリ停止、データを検出。",
   "Données personnelles masquées pour Claude.": "個人データはClaudeに対してマスクされます。",
   "Tout est masqué, rien ne peut être montré.": "すべてマスクされ、表示はできません。",
+  "Domaines autorisés": "許可されたホスト",
+  "Domaine": "ホスト",
+  "Cette commande contient des valeurs réelles et utilise le réseau. Elle peut les envoyer à l’extérieur.": "このコマンドは実際の値を含み、ネットワークを使います。値を外部へ送る可能性があります。",
 };

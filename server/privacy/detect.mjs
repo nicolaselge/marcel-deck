@@ -238,7 +238,8 @@ const SURNAME = "(\\p{Lu}\\p{Ll}+(?:['’\\-]\\p{Lu}?\\p{Ll}+)*|Mc\\p{Lu}\\p{Ll}
 const PARTICLE = "(?:(?:de[ \\u00a0]la|de|du|des|del|della|di|da|van[ \\u00a0]der|van[ \\u00a0]den|van|von|der|[Ll]e|[Ll]a|el|al|ben)[ \\u00a0]+|[dl]['’])*";
 const NEXT_SURNAME_RE = new RegExp(`[ \\u00a0]${PARTICLE}${SURNAME}`, 'uy');
 const NEXT_FIRST_RE = /[  ](\p{Lu}\p{Ll}+(?:-\p{Lu}\p{Ll}+)?)(?![\p{L}\p{N}_@'’])/uy;
-const CAP_WORD_RE = /(?<![\p{L}\p{N}_@/\\.\-$#%])\p{Lu}[\p{L}'’\-]*/gu;
+// A name after a slash counts (a file or a folder named after a person: "./Jean Dupont notes.txt"). Findings are always two words or more.
+const CAP_WORD_RE = /(?<![\p{L}\p{N}_@.\-$#%])\p{Lu}[\p{L}'’\-]*/gu;
 const TITLE_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:M\\.|Mme\\.?|Mlle\\.?|Mr\\.?|Mrs\\.?|Ms\\.?|Monsieur|Madame|Mademoiselle)[ \\u00a0]+(?=\\p{Lu})`, 'gu');
 
 const isUpper = w => w.length >= 2 && w === w.toUpperCase() && w !== w.toLowerCase();

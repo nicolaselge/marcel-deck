@@ -187,3 +187,16 @@
 .priv-field .field-label .ph { font-size: 15px; color: var(--faint); }
 .priv-desc { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
 .priv-desc [class*=ph-] { font-size: 15px; color: var(--lv); flex: none; }
+
+/* ---------- Hosts a command may reach ---------- */
+.dom-block { display: grid; gap: 8px; margin-top: 8px; }
+.dom-block .pl-sub { margin: 0; }
+.dom-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dom-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; font: 12px var(--font-code); color: var(--text); background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line2); overflow-wrap: anywhere; }
+.dom-chip.base { padding-right: 10px; color: var(--faint); box-shadow: inset 0 0 0 1px var(--line); }
+.dom-chip .ibtn { width: 22px; height: 22px; color: var(--muted); }
+.dom-chip .ibtn:hover { color: var(--text); }
+.dom-add { display: flex; gap: 8px; align-items: center; }
+.dom-add input { flex: 1; min-width: 0; }
+.ask-net { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px; font-size: 12.5px; color: var(--wait); }
+.ask-net .ph { flex: none; margin-top: 2px; }

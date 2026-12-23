@@ -10,7 +10,7 @@ import { openInEditor } from './external.js';
 import { initUpdate, check as checkUpdate, canUpdate, updateInfo, openUpdate } from './update.js';
 import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButton, onFs, openOutside } from './editor.js';
 import { initWork, openInbox, refreshInbox, waitingSessions, paintTasks, openTasks, undoFrom, forkSession, worktreeOf, worktreeFields, worktreeChoice, promptsEditor, promptsOf, promptScopeTag, openPromptLibrary, PLACEHOLDER, PROMPT_SIGN, promptSlug, skillsEditor } from './work.js';
-import { ownPrivacy, initPrivacy, initChip, paintChip, onPrivacy, refreshPrivacy, tokenizeMessage, revealCard, dataWriteCard, privacyField, sourcesPane } from './privacy.js';
+import { ownPrivacy, initPrivacy, initChip, paintChip, onPrivacy, refreshPrivacy, tokenizeMessage, unmask, revealCard, dataWriteCard, privacyField, sourcesPane } from './privacy.js';
 import { initLevels, chainOf, valueOf, pickFrom, claudeFields, viewField, levelPatch, toolsEditor, toolsDisclosure, LEVEL_NAMES, varsEditor, varsDisclosure, varsDraft, varsFrom, envsEditor, envsDraft, envsPatch, envOf, BUILTIN_VARS } from './levels.js';
 import { initStats, cerebroOn, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf, onLimits as statsLimits, limitRows, limitHead, limLevel, pctTxt as limPct, ago } from './stats.js';
 import { initCerebro, openCerebro, closeCerebro, cerebroViewOpen, onBrain, onOrg as cerebroOrg } from './cerebro.js';
@@ -3066,9 +3066,12 @@ function approvalCard(pane, ev, live) {
   else if ((ev.toolName === 'Edit' || ev.toolName === 'MultiEdit') && i.file_path) detail = `${i.file_path}\n\n− ${String(i.old_string ?? '').slice(0, 600)}\n+ ${String(i.new_string ?? '').slice(0, 600)}`;
   else if (/^mcp__deck__browser_/.test(ev.toolName || '') && (i.control || i.url || i.key)) detail = [i.url, i.control, i.text != null ? `→ ${String(i.text).slice(0, 600)}` : '', i.option != null ? `→ ${i.option}` : '', i.key].filter(Boolean).join('\n');
   else if (ev.toolName === 'Write' && i.file_path) detail = `${i.file_path}\n\n${String(i.content ?? '').slice(0, 900)}`;
+  // Data privacy: the command carries real values and talks to the network. The real command, on this computer only.
+  if (ev.net && pane) detail = unmask(detail, pane.dataset.sid);
   const card = h(`<div class="ask perm${ev.guard ? ' guard' : ''}" data-id="${ev.id}">
     <h4>${ico('shield-warning', 'duotone')} ${t('Claude veut utiliser {tool}', { tool: esc(toolLabel(ev.toolName)) })}</h4>
     ${copyable(`<pre>${esc(detail)}</pre>`)}
+    ${ev.net ? `<p class="ask-net">${ico('warning')}<span>${esc(t('Cette commande contient des valeurs réelles et utilise le réseau. Elle peut les envoyer à l’extérieur.'))}</span></p>` : ''}
     ${ev.guard ? `<div class="ask-guard"><p>${ico('warning')}<span>${esc(t('Claude veut lancer une commande qui modifie les fichiers alors que des processus tournent dans ce dossier.'))}</span></p><div class="pp-list"></div><p class="pp-note">${esc(t('Marcel Deck pose cette question dans tous les modes de permission, même ceux qui ne demandent rien.'))}</p></div>` : ''}
     <div class="actions">
       <button class="btn warn sm" data-d="allow">${ico('check')} ${t('Autoriser')}</button>
