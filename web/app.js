@@ -7,7 +7,7 @@ import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pru
 import { openInEditor } from './external.js';
 import { initUpdate, check as checkUpdate, canUpdate } from './update.js';
 import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButton, onFs, openOutside } from './editor.js';
-import { initWork, openInbox, refreshInbox, waitingSessions, paintTasks, openTasks, undoFrom, forkSession, worktreeOf, worktreeFields, worktreeChoice, promptsEditor, promptsOf, promptScopeTag, openPromptLibrary, PLACEHOLDER, mcpEditor, skillsEditor } from './work.js';
+import { initWork, openInbox, refreshInbox, waitingSessions, paintTasks, openTasks, undoFrom, forkSession, worktreeOf, worktreeFields, worktreeChoice, promptsEditor, promptsOf, promptScopeTag, openPromptLibrary, PLACEHOLDER, PROMPT_SIGN, promptSlug, mcpEditor, skillsEditor } from './work.js';
 import { initStats, cerebroOn, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf, onLimits as statsLimits, limitRows, limitHead, limLevel, pctTxt as limPct, ago } from './stats.js';
 import { initCerebro, openCerebro, closeCerebro, cerebroViewOpen, onBrain, onOrg as cerebroOrg } from './cerebro.js';
 
@@ -1532,6 +1532,15 @@ function paintCerebroBtn() {
   if (b) b.hidden = !on;
   cerebroOrg();
 }
+// The prompt library of the organization, from the top bar. A click inserts the prompt in the session in focus, at
+// the caret of its message box; with no session open, it copies the prompt.
+function openPrompts() {
+  const sp = board(), id = sp.panes[orgUi().focus], cur = id && state.sessions.get(id);
+  const ta = cur && $(`.pane[data-sid="${id}"] .composer textarea`);
+  openPromptLibrary({ orgId: activeOrg().id, spaceId: sp.id, spaceName: sp.name },
+    ta?._insertPrompt ? { insert: ta._insertPrompt, target: cur.title || t('Session'), draft: ta.value } : {});
+}
+
 function toggleCerebro() {
   if (cerebroViewOpen()) { closeCerebro(); return; }
   if (cerebroOn(activeOrg())) openCerebro();
@@ -3002,7 +3011,7 @@ function buildComposer(s) {
   const c = h(`<div class="composer">
     <div class="queue" hidden></div>
     <div class="composer-box">
-      <div class="composer-tools"><button type="button" class="attach" aria-label="${t('Joindre des fichiers')}" data-tip="${t('Joindre des fichiers (par leur chemin)')}">${ico('paperclip')}</button><button type="button" class="lib" aria-haspopup="dialog" aria-label="${t('Bibliothèque de prompts')}" data-tip="${t('Bibliothèque de prompts')}">${ico('books')}</button></div>
+      <div class="composer-tools"><button type="button" class="attach" aria-label="${t('Joindre des fichiers')}" data-tip="${t('Joindre des fichiers (par leur chemin)')}">${ico('paperclip')}</button></div>
       <div class="ta-wrap"><div class="ta-ghost" aria-hidden="true" hidden></div><textarea rows="1" writingsuggestions="false" placeholder="${t('Écrivez à Claude…')}" aria-label="${t('Message pour Claude')}"></textarea></div>
       <button class="send" aria-label="${t('Envoyer')}" data-tip="${t('Envoyer')}" data-kbd="enter" disabled>${ico('paper-plane-tilt', 'fill')}</button>
       <button class="stop" aria-label="${t('Arrêter')}" data-tip="${t('Arrêter Claude')}" data-kbd="esc" hidden>${ico('stop', 'fill')}</button>
@@ -3017,51 +3026,63 @@ function buildComposer(s) {
   let menu = null, sel = 0, matches = [], tok = null, dismissed = -1, composing = false;
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 200) + 'px'; sendBtn.disabled = !ta.value.trim(); };
   const closeMenu = () => { menu?.remove(); menu = null; };
-  // The "/" word under the caret: at the start of the message or after a space, anywhere in the text, while the caret
-  // stays at its end. `head`: nothing before it, the only place where Claude Code runs its own commands.
-  const slashToken = () => {
+  // The word under the caret that opens a menu: "/" for the commands and skills of Claude Code, "&" for the prompts of
+  // the library. At the start of the message or after a space, anywhere in the text, while the caret stays at its end.
+  // `head`: nothing before it, the only place where Claude Code runs its own commands.
+  const menuToken = () => {
     const pos = ta.selectionStart;
     if (pos !== ta.selectionEnd) return null;
-    const m = ta.value.slice(0, pos).match(/(?:^|\s)\/([^\s/]*)$/);
+    const m = ta.value.slice(0, pos).match(/(?:^|\s)([/&])([^\s/&]*)$/);
     if (!m || /^\S/.test(ta.value.slice(pos))) return null;
-    const start = pos - m[1].length - 1;
-    return { start, end: pos, q: m[1], head: !ta.value.slice(0, start).trim() };
+    const start = pos - m[2].length - 1;
+    return { sign: m[1], start, end: pos, q: m[2], head: !ta.value.slice(0, start).trim() };
   };
-  // The "/" menu: the prompts of the library, the commands and skills of the session, with their descriptions. A session
-  // without a list asks the server for one (Claude Code reads it without a turn); until it comes, the names from the last turn show, if any.
-  const showMenu = () => {
-    tok = slashToken();
-    if (!tok) dismissed = -1;
-    const cur = state.sessions.get(s.id);
-    if (!tok || tok.start === dismissed || !cur) return closeMenu();
-    const loading = !cur.commandInfo;
-    if (loading) loadCommands(s.id);
-    const mine = promptsOf(cur).map(p => ({ name: p.name, desc: p.text.replace(/\s+/g, ' ').slice(0, 200), prompt: p.text, scope: p.scope }));
-    // In the middle of a text, Claude reads a skill by its name; the built-in commands work only at the start.
-    const cmds = (cur.commandInfo || (cur.commands || []).map(name => ({ name, desc: '' }))).filter(c => tok.head || !c.builtin);
-    const all = [...mine, ...cmds];
-    const q = tok.q.toLowerCase();
-    const rank = c => { const n = c.name.toLowerCase(); return n.startsWith(q) ? 0 : n.includes(q) ? 1 : c.desc.toLowerCase().includes(q) ? 2 : 3; };
-    matches = all.map(c => ({ c, r: rank(c) })).filter(x => x.r < 3)
-      .sort((a, b) => (b.c.prompt ? 1 : 0) - (a.c.prompt ? 1 : 0) || a.r - b.r || (a.c.builtin ? 1 : 0) - (b.c.builtin ? 1 : 0) || a.c.name.localeCompare(b.c.name))
-      .slice(0, 60).map(x => x.c);
-    if (!tok.head && !matches.length && !loading) return closeMenu();   // a path or a word with "/" in a sentence: no empty menu
-    const skills = all.filter(c => !c.builtin && !c.prompt).length;
-    const head = loading && !all.length ? t('Chargement des commandes et skills…')
-      : !cur.commandInfo ? t('Liste du dernier tour, mise à jour en cours…')
-      : !matches.length ? t('Aucune commande ni skill pour « {q} »', { q: esc(tok.q) })
-      : t('{skills} skills et {commands} commandes chargées', { skills, commands: all.length - skills - mine.length });
+  const paintMenu = (label, head, spin) => {
     sel = Math.min(sel, Math.max(matches.length - 1, 0));
     if (!menu) { menu = h('<div class="slash-menu" role="listbox"></div>'); c.prepend(menu); }
-    menu.setAttribute('aria-label', t('Commandes et skills'));
-    menu.innerHTML = `<p class="slash-head">${loading && !all.length ? ico('circle-notch') : ''}${head}</p>` + matches.map((x, i) => `
+    menu.setAttribute('aria-label', label);
+    menu.innerHTML = `<p class="slash-head">${spin ? ico('circle-notch') : ''}${head}</p>` + matches.map((x, i) => `
       <div role="option" class="slash-opt${i === sel ? ' sel' : ''}" aria-selected="${i === sel}" data-i="${i}">
-        <span class="slash-name">${x.prompt ? '' : '/'}${esc(x.name)}${x.hint ? ` <i>${esc(x.hint)}</i>` : ''}</span>
-        ${x.prompt ? `<span class="slash-tag mine">${t('Prompt')} · ${esc(promptScopeTag(x.scope))}</span>` : x.builtin ? '' : `<span class="slash-tag">${t('Skill')}</span>`}
+        <span class="slash-name">${x.prompt ? PROMPT_SIGN : '/'}${esc(x.name)}${x.hint ? ` <i>${esc(x.hint)}</i>` : ''}</span>
+        ${x.prompt ? `<span class="slash-tag mine">${esc(promptScopeTag(x.scope))}</span>` : x.builtin ? '' : `<span class="slash-tag">${t('Skill')}</span>`}
         ${x.desc ? `<span class="slash-desc">${esc(x.desc)}</span>` : ''}
       </div>`).join('');
     $$('.slash-opt', menu).forEach(d => d.onmousedown = e => { e.preventDefault(); pick(+d.dataset.i); });
     $('.sel', menu)?.scrollIntoView({ block: 'nearest' });
+  };
+  const showMenu = () => {
+    tok = menuToken();
+    if (!tok) dismissed = -1;
+    const cur = state.sessions.get(s.id);
+    if (!tok || tok.start === dismissed || !cur) return closeMenu();
+    const q = tok.q.toLowerCase();
+    // "&": the prompts of the space, of the organization and of every organization, by their short name.
+    if (tok.sign === PROMPT_SIGN) {
+      const all = promptsOf(cur).map(p => ({ name: p.slug, title: p.name, desc: `${p.name} — ${p.text.replace(/\s+/g, ' ').slice(0, 200)}`, prompt: p.text, scope: p.scope }));
+      const rank = p => !q ? 0 : p.name.startsWith(q) || p.title.toLowerCase().startsWith(q) ? 0 : p.name.includes(q) || p.title.toLowerCase().includes(q) ? 1 : p.prompt.toLowerCase().includes(q) ? 2 : 3;
+      matches = all.map(p => ({ p, r: rank(p) })).filter(v => v.r < 3).sort((a, b) => a.r - b.r).slice(0, 60).map(v => v.p);
+      if (q && !matches.length) return closeMenu();   // "R&D", "a&b": a word with "&" in a sentence, no empty menu
+      const head = !all.length ? t('La bibliothèque est vide : ajoutez des prompts depuis le bouton de la barre du haut.')
+        : many(all.length) ? t('{n} prompts de la bibliothèque', { n: all.length }) : t('{n} prompt de la bibliothèque', { n: all.length });
+      return paintMenu(t('Prompts de la bibliothèque'), head, false);
+    }
+    // "/": the commands and skills of the session, with their descriptions. A session without a list asks the server
+    // for one (Claude Code reads it without a turn); until it comes, the names from the last turn show, if any.
+    const loading = !cur.commandInfo;
+    if (loading) loadCommands(s.id);
+    // In the middle of a text, Claude reads a skill by its name; the built-in commands work only at the start.
+    const all = (cur.commandInfo || (cur.commands || []).map(name => ({ name, desc: '' }))).filter(x => tok.head || !x.builtin);
+    const rank = x => { const n = x.name.toLowerCase(); return n.startsWith(q) ? 0 : n.includes(q) ? 1 : x.desc.toLowerCase().includes(q) ? 2 : 3; };
+    matches = all.map(x => ({ x, r: rank(x) })).filter(v => v.r < 3)
+      .sort((a, b) => a.r - b.r || (a.x.builtin ? 1 : 0) - (b.x.builtin ? 1 : 0) || a.x.name.localeCompare(b.x.name))
+      .slice(0, 60).map(v => v.x);
+    if (!tok.head && !matches.length && !loading) return closeMenu();   // a path or a word with "/" in a sentence: no empty menu
+    const skills = all.filter(x => !x.builtin).length;
+    const head = loading && !all.length ? t('Chargement des commandes et skills…')
+      : !cur.commandInfo ? t('Liste du dernier tour, mise à jour en cours…')
+      : !matches.length ? t('Aucune commande ni skill pour « {q} »', { q: esc(tok.q) })
+      : t('{skills} skills et {commands} commandes chargées', { skills, commands: all.length - skills });
+    paintMenu(t('Commandes et skills'), head, loading && !all.length);
   };
 
   // ---- Prompts with {{fields}}: the first field is selected at insertion, Tab and Shift+Tab go from one to the next.
@@ -3092,9 +3113,17 @@ function buildComposer(s) {
     closeMenu();
     putText(m.prompt || `/${m.name} `, tok.start, tok.end);
   };
-  $('.lib', c).onclick = () => {
+  ta._insertPrompt = insertPrompt;   // the library of the top bar inserts in the session in focus
+  // A prompt called by its short name and not picked from the menu ("&relire-le-ticket" typed in full) becomes its
+  // text before the message leaves, in the field, so that its {{fields}} can still be filled.
+  const expandCalls = () => {
     const cur = state.sessions.get(s.id);
-    if (cur) openPromptLibrary(cur, { insert: insertPrompt, draft: ta.value });
+    if (!cur || !ta.value.includes(PROMPT_SIGN)) return 0;
+    const bySlug = new Map(promptsOf(cur).map(p => [p.slug, p]));
+    let n = 0;
+    const next = ta.value.replace(/(^|\s)&([\p{L}\p{N}_-]+)(?=\s|$)/gu, (m, sp, slug) => { const p = bySlug.get(promptSlug(slug)); if (!p) return m; n++; return sp + p.text; });
+    if (n) { ta.focus(); ta.select(); if (!document.execCommand('insertText', false, next)) { ta.value = next; ta.dispatchEvent(new Event('input')); } }
+    return n;
   };
 
   // ---- End of the word being typed. The system's own suggestion is off (writingsuggestions="false"): it took a word
@@ -3126,9 +3155,10 @@ function buildComposer(s) {
 
   let fieldsWarned = 0;
   const submit = () => {
-    const text = ta.value.trim();
-    if (!text) return;
+    if (!ta.value.trim()) return;
     if (c.closest('.pane')?._uploads) return toast(t('Attendez la fin de la copie des fichiers.'), 'info', 'hourglass');
+    expandCalls();
+    const text = ta.value.trim();
     // A prompt with fields still to fill: one warning, a second Enter sends it as it is.
     const n = fields().length;
     if (n && Date.now() - fieldsWarned > 5000) {
@@ -3431,7 +3461,7 @@ function spaceDialog(b) {
   $('[data-slot=folder]', el).replaceWith(dirPicker({ orgId: o.id, root: o.root, value: dir, noneLabel: t("Dossier de l'organisation"), onChange: v => { dir = v; } }));
   const wtree = { ...sp.worktree }, prompts = (sp.prompts || []).map(p => ({ ...p }));
   $('[data-slot=worktree]', el).replaceWith(worktreeFields(wtree, worktreeOf(o), { follow: true }));
-  $('[data-slot=prompts]', el).replaceWith(promptsEditor(prompts, { help: t("Ils s'ajoutent à ceux de l'organisation dans le menu « / » des sessions de cet espace.") }));
+  $('[data-slot=prompts]', el).replaceWith(promptsEditor(prompts, { help: t("Ils s'ajoutent à ceux de l'organisation dans le menu « {sign} » des sessions de cet espace.", { sign: PROMPT_SIGN }) }));
   // '' = the browser of the organization.
   const browserOptions = () => [{ value: '', label: t("Celui de l'organisation ({name})", { name: browserName(o, '') }) }, ...browsers.map(x => ({ value: x.id, label: x.name })),
     ...(browser && !browsers.some(x => x.id === browser) ? [{ value: browser, label: t('{name} (introuvable sur cette machine)', { name: browser }) }] : [])];
@@ -3668,7 +3698,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
     prompts() {
       const p = h('<div class="tab-pane"></div>');
       p.append(h(`<h3 class="pl-sub">${ico('buildings')}<span>${t('Pour cette organisation')}</span></h3>`),
-        promptsEditor(draft.prompts, { help: t('Tapez « / » dans une session, ou ouvrez la bibliothèque à gauche de la zone de saisie, pour les insérer. Ceux-ci valent pour toute l\'organisation ; chaque espace peut avoir les siens.') }),
+        promptsEditor(draft.prompts, { help: t("Tapez « {sign} » dans une session, ou ouvrez la bibliothèque dans la barre du haut, pour les insérer. Ceux-ci valent pour toute l'organisation ; chaque espace peut avoir les siens.", { sign: PROMPT_SIGN }) }),
         h(`<h3 class="pl-sub">${ico('globe-hemisphere-west')}<span>${t('Pour toutes les organisations')}</span></h3>`),
         promptsEditor(sharedPrompts, { help: t('Une bibliothèque commune : ces prompts sont proposés dans les sessions de toutes vos organisations.') }));
       return p;
@@ -4053,6 +4083,7 @@ function palette() {
     { t: t('Réglages de « {name} »', { name: board().name }), ic: ico('sliders-horizontal'), run: () => spaceDialog(board()) },
     ...folderItems(activeOrg()).map(i => ({ t: `${i.label} (${activeOrg().name})`, ic: `<i class="${i.icon}"></i>`, run: i.run })),
     ...(cerebroOn(activeOrg()) ? [{ t: t("Cerebro, le cerveau de l'organisation"), keys: 'alt+C', ic: ico('brain'), run: () => openCerebro() }] : []),
+    { t: t('Bibliothèque de prompts'), keys: 'alt+P', ic: ico('books'), run: openPrompts },
     { t: t('Statistiques et dépenses'), keys: 'alt+S', ic: ico('chart-line-up'), run: () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(); } },
     { t: t('Nouvelle organisation'), ic: ico('plus-circle'), run: createOrg },
     { t: t('À vous de jouer'), keys: 'mod+I', ic: ico('bell-ringing'), run: () => openInbox($('#radar')) },
@@ -4108,6 +4139,7 @@ document.addEventListener('keydown', e => {
   else if (e.altKey && e.shiftKey && !mod && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest?.('input, textarea, [contenteditable=true]')) { const id = board().panes[orgUi().focus]; if (id) { e.preventDefault(); shiftPane(id, e.key === 'ArrowLeft' ? -1 : 1); } }
   else if (alt && e.code === 'KeyN') { e.preventDefault(); newSessionDialog(); }
   else if (alt && e.code === 'KeyC') { if (cerebroOn(activeOrg())) { e.preventDefault(); toggleCerebro(); } }
+  else if (alt && e.code === 'KeyP') { e.preventDefault(); openPrompts(); }
   else if (alt && e.code === 'KeyS') { e.preventDefault(); closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(); }
   else if (termKey(e)) { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id) && !statsOpen() && !gitOpen() && !editorOpen() && !folderTerminalOpen()) { e.preventDefault(); toggleTerminal(id); } }
   else if (alt && e.code === 'KeyE') { const id = board().panes[orgUi().focus]; if (editorOpen()) { e.preventDefault(); requestClose(); } else if (id && state.sessions.get(id)) { e.preventDefault(); openEditor(id); } }
@@ -4165,6 +4197,7 @@ async function boot() {
   $('#orgSwitch').onclick = () => $('#orgSwitch').classList.contains('open') ? closePopover() : openOrgMenu();
   $('#quota').onclick = () => $('#quota').classList.contains('open') ? closePopover() : openQuota();
   $('#openCerebro').onclick = toggleCerebro;
+  $('#openPrompts').onclick = openPrompts;
   $('#openStats').onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(); };
   initTerminal({ h, esc, ico, state, saveUi, motionOn, confirmBox, procDur, beforeView: () => { if (statsOpen()) closeStats(); closeCerebro(); closeGitView(); closeEditor(); closePopover(); } });
   initRailGrip();

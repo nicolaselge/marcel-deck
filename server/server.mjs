@@ -1183,10 +1183,16 @@ function mergeSound(cur, patch) {
 }
 
 /** Prompts the user keeps, for an organization or a space: the "/" menu inserts them. */
-const cleanPrompts = list => (Array.isArray(list) ? list : []).slice(0, 200).map(p => ({
-  id: String(p?.id || crypto.randomUUID().slice(0, 8)).replace(/[^\w-]/g, '').slice(0, 40),
-  name: String(p?.name || '').replace(/\s+/g, ' ').trim().slice(0, 80), text: String(p?.text || '').replace(/\r\n?/g, '\n').trim().slice(0, 20000),
-})).filter(p => p.name && p.text);
+// `slug`: the short name chosen by hand ("&relire"); without it, the page makes one from the name.
+const cleanSlug = v => String(v || '').toLowerCase().replace(/[^\p{L}\p{N}-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+const cleanPrompts = list => (Array.isArray(list) ? list : []).slice(0, 200).map(p => {
+  const slug = cleanSlug(p?.slug);
+  return {
+    id: String(p?.id || crypto.randomUUID().slice(0, 8)).replace(/[^\w-]/g, '').slice(0, 40),
+    name: String(p?.name || '').replace(/\s+/g, ' ').trim().slice(0, 80), text: String(p?.text || '').replace(/\r\n?/g, '\n').trim().slice(0, 20000),
+    ...(slug ? { slug } : {}),
+  };
+}).filter(p => p.name && p.text);
 /** Worktree settings: { on?, dir?, name? }. A key that is not there comes from the level above (session, space, organization). */
 function cleanWorktree(w) {
   if (!w || typeof w !== 'object') return undefined;
@@ -1265,6 +1271,22 @@ app.put('/api/prompts', wrap(async (req, res) => {
   saveSettings();
   broadcast({ type: 'prompts', prompts: store.prompts || [] });
   res.json({ prompts: store.prompts || [] });
+}));
+// Export of prompts for the desktop app, whose web view does not download files: the file goes to the
+// Downloads folder of this computer, under a name that does not overwrite an older one.
+app.post('/api/prompts/export', wrap(async (req, res) => {
+  const list = (Array.isArray(req.body?.prompts) ? req.body.prompts : []).slice(0, 2000).map(p => ({
+    name: String(p?.name || '').slice(0, 80), text: String(p?.text || '').slice(0, 20000),
+    ...(cleanSlug(p?.slug) ? { slug: cleanSlug(p.slug) } : {}),
+    ...(['space', 'org', 'all'].includes(p?.scope) ? { scope: p.scope } : {}),
+  })).filter(p => p.name && p.text);
+  if (!list.length) throw new Error('Nothing to export');
+  const dir = isDir(path.join(os.homedir(), 'Downloads')) ? path.join(os.homedir(), 'Downloads') : os.homedir();
+  const day = new Date().toISOString().slice(0, 10);
+  let file = path.join(dir, `marcel-deck-prompts-${day}.json`);
+  for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `marcel-deck-prompts-${day}-${n}.json`);
+  fs.writeFileSync(file, JSON.stringify({ format: 'marcel-deck-prompts', version: 1, exportedAt: new Date().toISOString(), prompts: list }, null, 2) + '\n');
+  res.json({ path: file });
 }));
 
 app.post('/api/orgs', wrap(async (req, res) => {

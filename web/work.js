@@ -209,64 +209,124 @@ export function promptsEditor(list, { help }) {
 
 // ---------- Prompt library ----------
 
-// Three shelves: the space of the session, its organization, and every organization ("all", kept by the server
-// apart from the organizations). The "/" menu and the library show them in this order.
+// Three shelves: the space, its organization, and every organization ("all", kept by the server apart from the
+// organizations). The library and the "&" menu of a session show them in this order. A context `c` is
+// { orgId, spaceId, spaceName }: a session fits, the top bar gives the active organization and space.
 const SCOPES = ['space', 'org', 'all'];
 const scopeName = k => ({ space: t('Cet espace'), org: t('Cette organisation'), all: t('Toutes les organisations') })[k];
 const scopeTag = k => ({ space: t('Espace'), org: t('Organisation'), all: t('Commun') })[k];
-const spaceOfSession = s => (x.org(s.orgId)?.spaces || []).find(v => v.id === s.spaceId);
+const SCOPE_ICON = { space: 'squares-four', org: 'buildings', all: 'globe-hemisphere-west' };
+const spaceOf = c => (x.org(c.orgId)?.spaces || []).find(v => v.id === c.spaceId);
 /** The list kept at one shelf, as the server has it. */
-const shelf = (s, scope) => scope === 'all' ? (x.state.prompts || []) : scope === 'org' ? (x.org(s.orgId)?.prompts || []) : (spaceOfSession(s)?.prompts || []);
-/** Every prompt a session can insert, with its shelf: its space, its organization, then every organization. */
-export const promptsOf = s => SCOPES.flatMap(scope => shelf(s, scope).map(p => ({ ...p, scope })));
+const shelf = (c, scope) => scope === 'all' ? (x.state.prompts || []) : scope === 'org' ? (x.org(c.orgId)?.prompts || []) : (spaceOf(c)?.prompts || []);
+/** Every prompt a context can insert, with its shelf and its short name: its space, its organization, then every organization.
+ *  `slug`: the short name in use, chosen by hand (`ownSlug`) or made from the name. */
+export const promptsOf = c => SCOPES.flatMap(scope => shelf(c, scope).map(p => ({ ...p, scope, ownSlug: p.slug || '', slug: p.slug ? promptSlug(p.slug) : promptSlug(p.name) })));
 export const promptScopeTag = scopeTag;
 
+// A prompt is called in a message with "&" and its short name: "&relire-le-ticket". "/" stays for the commands and
+// skills of Claude Code, "@" for files (Claude Code reads them), "$" is kept for the variables to come.
+export const PROMPT_SIGN = '&';
+/** The short name of a prompt: its name in lower case, without accents, words joined by "-". */
+export function promptSlug(name) {
+  return String(name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'prompt';
+}
+
 /** Writes one shelf. The server sends the new lists to every page. */
-async function saveShelf(s, scope, list) {
-  const prompts = list.map(({ id, name, text }) => ({ id, name, text }));
+async function saveShelf(c, scope, list) {
+  const prompts = list.map(({ id, name, text, slug }) => ({ id, name, text, ...(slug ? { slug } : {}) }));
   if (scope === 'all') { const r = await x.api('PUT', '/api/prompts', { prompts }); x.state.prompts = r.prompts; return; }
-  if (scope === 'org') { x.upsertOrg(await x.api('PATCH', `/api/orgs/${s.orgId}`, { prompts })); return; }
+  if (scope === 'org') { x.upsertOrg(await x.api('PATCH', `/api/orgs/${c.orgId}`, { prompts })); return; }
   // A space the server does not know yet is made with its name.
-  const name = x.boardOfSession(s)?.name;
-  x.upsertOrg(await x.api('PUT', `/api/orgs/${s.orgId}/spaces/${s.spaceId}`, { prompts, ...(name ? { name } : {}) }));
+  x.upsertOrg(await x.api('PUT', `/api/orgs/${c.orgId}/spaces/${c.spaceId}`, { prompts, ...(c.spaceName ? { name: c.spaceName } : {}) }));
 }
 
 /** The fields to fill in a prompt: {{like this}}. */
 export const PLACEHOLDER = /\{\{[^{}\n]{0,80}\}\}/g;
 const hasFields = text => /\{\{[^{}\n]{0,80}\}\}/.test(text);
 
+// ---- Files: a JSON export of the deck (or a plain list), or one prompt in a Markdown or text file.
+const EXPORT_FORMAT = 'marcel-deck-prompts';
+/** The prompts a file holds: [{ name, text, scope? }]. Throws a readable error when there is none. */
+export function parsePromptFile(name, content) {
+  const clean = list => list.map(p => ({
+    name: String(p?.name || p?.title || '').replace(/\s+/g, ' ').trim().slice(0, 80),
+    text: String(p?.text ?? p?.prompt ?? p?.content ?? '').replace(/\r\n?/g, '\n').trim().slice(0, 20000),
+    ...(p?.slug ? { slug: promptSlug(p.slug) } : {}),
+    ...(SCOPES.includes(p?.scope) ? { scope: p.scope } : {}),
+  })).filter(p => p.name && p.text);
+  if (/\.json$/i.test(name) || /^\s*[[{]/.test(content)) {
+    let data;
+    try { data = JSON.parse(content); } catch { throw new Error(t('« {name} » n’est pas un fichier JSON valide.', { name })); }
+    const list = clean(Array.isArray(data) ? data : Array.isArray(data?.prompts) ? data.prompts : []);
+    if (!list.length) throw new Error(t('« {name} » ne contient aucun prompt.', { name }));
+    return list;
+  }
+  // Markdown or text: one prompt. Its name is the first "# Title", else the name of the file.
+  const text = content.replace(/\r\n?/g, '\n').trim();
+  const h1 = text.match(/^#\s+(.+)\n+/);
+  const list = clean([{ name: h1 ? h1[1] : name.replace(/\.[^.]+$/, ''), text: h1 ? text.slice(h1[0].length) : text }]);
+  if (!list.length) throw new Error(t('« {name} » ne contient aucun prompt.', { name }));
+  return list;
+}
+/** Saves the prompts in a file: the Downloads folder of the computer in the desktop app, a download in a browser. */
+async function exportPrompts(list) {
+  const prompts = list.map(({ name, text, scope, ownSlug }) => ({ name, ...(ownSlug ? { slug: ownSlug } : {}), text, scope }));
+  if (window.__MARCEL_DESKTOP__) {
+    const r = await x.api('POST', '/api/prompts/export', { prompts });
+    return x.toast(t('{n} prompts exportés dans {path}', { n: prompts.length, path: r.path }), 'info', 'export');
+  }
+  const data = JSON.stringify({ format: EXPORT_FORMAT, version: 1, exportedAt: new Date().toISOString(), prompts }, null, 2) + '\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+  a.download = `marcel-deck-prompts-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10e3);
+  x.toast(t('{n} prompts exportés.', { n: prompts.length }), 'info', 'export');
+}
+
 /**
- * The library of a session: find a prompt and insert it, write a new one (or keep the message being written),
- * change one, move it to another shelf, remove it. `insert(text)` puts a prompt in the composer;
- * `draft` is the text of the composer, for "keep this message".
+ * The library of an organization and a space: find a prompt and insert it, write a new one (or keep the message being
+ * written), change one, move it to another shelf, remove it, import and export them.
+ * `insert(text)` puts a prompt in the composer of the session in focus, `target` names it; without a session the
+ * prompt is copied. `draft` is the text of that composer, for "keep this message".
  */
-export function openPromptLibrary(s, { insert, draft = '' }) {
+export function openPromptLibrary(c, { insert = null, target = '', draft = '' } = {}) {
   const ro = x.following();   // a device that only follows inserts, it does not change the library
-  const hasSpace = !!s.spaceId;
+  const hasSpace = !!c.spaceId;
   const scopes = SCOPES.filter(k => k !== 'space' || hasSpace);
   const { el, close } = x.dialog(`
-    <header><h2>${x.ico('books', 'duotone')} ${t('Bibliothèque de prompts')}</h2><p>${t('Insérez un prompt prêt à l’emploi, puis adaptez-le dans la zone de saisie avant de l’envoyer.')}</p></header>
+    <header><h2>${x.ico('books', 'duotone')} ${t('Bibliothèque de prompts')}</h2><p></p></header>
     <div class="body pl-body"></div>
     <footer></footer>`, { className: 'pl-dlg' });
   const body = $('.pl-body', el), foot = $('footer', el);
+  $('header p', el).textContent = insert
+    ? t('Un clic insère le prompt dans « {name} ». Dans une session, tapez aussi {sign} suivi de son nom court.', { name: target, sign: PROMPT_SIGN })
+    : t('Aucune session ouverte : un clic copie le prompt. Dans une session, tapez {sign} suivi de son nom court.', { sign: PROMPT_SIGN });
   let q = '', sel = 0, items = [];
 
   const list = () => {
     body.innerHTML = `<div class="search-wrap pl-search">${x.ico('magnifying-glass')}<input class="field-input" type="text" autocomplete="off" spellcheck="false" placeholder="${t('Chercher un prompt')}" aria-label="${t('Chercher un prompt')}"></div>
       <div class="pl-list" role="listbox" aria-label="${t('Prompts')}"></div>
       <p class="help pl-tip">${t('Dans un prompt, écrivez {{un champ}} pour ce qui change à chaque fois : après l’insertion, Tab passe d’un champ à l’autre.')}</p>`;
-    foot.innerHTML = `${ro ? '' : `<button type="button" class="btn ghost" data-a="keep" ${draft.trim() ? '' : 'hidden'}>${x.ico('floppy-disk')}<span>${t('Garder le message en cours')}</span></button>
-      <button type="button" class="btn" data-a="new">${x.ico('plus')}<span>${t('Nouveau prompt')}</span></button>`}
-      <span class="grow"></span><button type="button" class="btn ghost" data-a="close">${t('Fermer')}</button>`;
+    const any = promptsOf(c).length;
+    // Import and export: icons with their name in a tooltip, so the footer keeps one row. On a phone the two
+    // other actions keep only their icon too.
+    const act = (a, cls, icon, label, extra = '') => `<button type="button" class="btn ${cls} iconable" data-a="${a}" aria-label="${label}" ${extra}>${x.ico(icon)}<span class="lbl">${label}</span></button>`;
+    const io = (a, icon, label, extra = '') => `<button type="button" class="ibtn pl-io" data-a="${a}" aria-label="${label}" data-tip="${label}" ${extra}>${x.ico(icon)}</button>`;
+    foot.innerHTML = `${ro ? '' : act('new', '', 'plus', t('Nouveau prompt')) + act('keep', 'ghost', 'floppy-disk', t('Garder le message en cours'), draft.trim() ? '' : 'hidden')}
+      <span class="grow"></span>${ro ? '' : io('import', 'download-simple', t('Importer'))}${io('export', 'export', t('Exporter'), any ? '' : 'disabled')}
+      <button type="button" class="btn ghost" data-a="close">${t('Fermer')}</button>`;
     const input = $('input', body), box = $('.pl-list', body);
     input.value = q;
     const paint = () => {
-      const k = q.toLowerCase();
-      const rank = p => { const n = p.name.toLowerCase(); return !k ? 0 : n.startsWith(k) ? 0 : n.includes(k) ? 1 : p.text.toLowerCase().includes(k) ? 2 : 3; };
-      items = promptsOf(s).map(p => ({ p, r: rank(p) })).filter(v => v.r < 3).sort((a, b) => a.r - b.r).map(v => v.p);
+      const k = q.toLowerCase().replace(/^&/, '');
+      const rank = p => { const n = p.name.toLowerCase(); return !k ? 0 : n.startsWith(k) || p.slug.startsWith(k) ? 0 : n.includes(k) || p.slug.includes(k) ? 1 : p.text.toLowerCase().includes(k) ? 2 : 3; };
+      items = promptsOf(c).map(p => ({ p, r: rank(p) })).filter(v => v.r < 3).sort((a, b) => a.r - b.r).map(v => v.p);
       sel = Math.min(sel, Math.max(items.length - 1, 0));
       if (!items.length) {
-        box.innerHTML = `<div class="pl-empty">${x.ico('books', 'duotone')}<p>${q ? t('Aucun prompt pour « {q} ».', { q: x.esc(q) }) : t('La bibliothèque est vide. Créez un prompt, ou gardez le message que vous écrivez.')}</p></div>`;
+        box.innerHTML = `<div class="pl-empty">${x.ico('books', 'duotone')}<p>${q ? t('Aucun prompt pour « {q} ».', { q: x.esc(q) }) : t('La bibliothèque est vide. Créez un prompt, importez un fichier, ou gardez le message que vous écrivez.')}</p></div>`;
         return;
       }
       // Grouped by shelf, in the order of SCOPES, when nothing is searched.
@@ -275,7 +335,7 @@ export function openPromptLibrary(s, { insert, draft = '' }) {
         const head = !q && p.scope !== last ? `<p class="pl-group">${x.esc(scopeName(p.scope))}</p>` : '';
         last = p.scope;
         return `${head}<div class="pl-item${i === sel ? ' sel' : ''}" role="option" aria-selected="${i === sel}" data-i="${i}">
-          <div class="pl-main"><b>${x.esc(p.name)}</b>${q ? `<span class="slash-tag">${x.esc(scopeTag(p.scope))}</span>` : ''}${hasFields(p.text) ? `<span class="slash-tag mine" data-tip="${t('Contient des champs à remplir')}">{{ }}</span>` : ''}</div>
+          <div class="pl-main"><b>${x.esc(p.name)}</b><code class="pl-slug">${PROMPT_SIGN}${x.esc(p.slug)}</code>${q ? `<span class="slash-tag">${x.esc(scopeTag(p.scope))}</span>` : ''}${hasFields(p.text) ? `<span class="slash-tag mine" data-tip="${t('Contient des champs à remplir')}">{{ }}</span>` : ''}</div>
           <p class="pl-text"></p>
           ${ro ? '' : `<span class="pl-acts"><button type="button" class="ibtn sm" data-a="edit" aria-label="${t('Modifier ce prompt')}" data-tip="${t('Modifier')}">${x.ico('pencil-simple')}</button><button type="button" class="ibtn sm" data-a="del" aria-label="${t('Supprimer ce prompt')}" data-tip="${t('Supprimer')}">${x.ico('trash')}</button></span>`}
         </div>`;
@@ -302,47 +362,74 @@ export function openPromptLibrary(s, { insert, draft = '' }) {
     on('close', close);
     on('new', () => edit(null));
     on('keep', () => edit(null, draft.trim()));
+    on('import', pickFile);
+    on('export', () => exportPrompts(promptsOf(c)).catch(e => x.toast(e.message, 'error')));
     paint();
     input.focus();
     body._repaint = paint;
   };
 
-  const use = p => { close(); insert(p.text); };
+  const use = async p => {
+    close();
+    if (insert) return insert(p.text);
+    try { await navigator.clipboard.writeText(p.text); x.toast(t('« {name} » est copié : collez-le dans une session.', { name: p.name }), 'info', 'copy'); }
+    catch { x.toast(t('Impossible de copier le prompt.'), 'error'); }
+  };
 
   const remove = async p => {
     if (!(await x.confirmBox({ title: t('Supprimer « {name} » ?', { name: p.name }), text: t('Ce prompt disparaît de la bibliothèque ({shelf}).', { shelf: scopeName(p.scope) }), ok: t('Supprimer'), danger: true, icon: 'trash' }))) return;
-    try { await saveShelf(s, p.scope, shelf(s, p.scope).filter(v => v.id !== p.id)); body._repaint?.(); }
+    try { await saveShelf(c, p.scope, shelf(c, p.scope).filter(v => v.id !== p.id)); body._repaint?.(); }
     catch (e) { x.toast(e.message, 'error'); }
   };
+
+  const scopePicker = (value, onChange, extra = []) => x.segmented({ value, label: t('Rangé dans'), onChange,
+    options: [...extra, ...scopes.map(k => ({ value: k, label: scopeName(k), icon: SCOPE_ICON[k] }))] });
 
   // The form: a new prompt (p null, text maybe from the composer) or a change to one. The shelf can change.
   const edit = (p, text = '') => {
     let scope = p?.scope || (hasSpace ? 'space' : 'org');
-    body.innerHTML = `<div class="field"><span class="field-label">${t('Nom')}</span><input class="field-input" data-f="name" maxlength="80" autocomplete="off" placeholder="${t('Nom, ex. Relire avant commit')}"></div>
+    body.innerHTML = `<div class="row2 pl-names">
+        <div class="field"><span class="field-label">${t('Nom')}</span><input class="field-input" data-f="name" maxlength="80" autocomplete="off" placeholder="${t('Nom, ex. Relire avant commit')}"></div>
+        <label class="field"><span class="field-label">${t('Nom court')}</span><span class="pl-short"><b aria-hidden="true">${PROMPT_SIGN}</b><input class="field-input mono" data-f="slug" maxlength="60" autocomplete="off" spellcheck="false" autocapitalize="off"></span></label>
+      </div>
+      <span class="help pl-short-help" data-slot="slug" aria-live="polite"></span>
       <div class="field"><span class="field-label">${t('Texte')}</span><textarea class="field-input pl-ta" data-f="text" rows="9" placeholder="${t('Le texte que Claude recevra')}"></textarea>
         <span class="help">${t('Écrivez {{un champ}} pour ce qui change à chaque fois, par exemple {{numéro du ticket}}.')}</span></div>
       <div class="field"><span class="field-label">${t('Rangé dans')}</span><div data-slot="scope"></div><span class="help" data-slot="scope-help"></span></div>`;
-    const name = $('[data-f=name]', body), area = $('[data-f=text]', body), help = $('[data-slot=scope-help]', body);
-    name.value = p?.name || ''; area.value = p?.text || text;
-    const paintHelp = () => {
-      const o = x.org(s.orgId);
-      help.textContent = scope === 'all' ? t('Proposé dans les sessions de toutes vos organisations.')
-        : scope === 'org' ? t('Proposé dans les sessions de {name}.', { name: o?.name || '' })
-        : t('Proposé seulement dans les sessions de l’espace « {name} ».', { name: x.boardOfSession(s)?.name || '' });
+    const name = $('[data-f=name]', body), area = $('[data-f=text]', body), help = $('[data-slot=scope-help]', body), slug = $('[data-slot=slug]', body);
+    const short = $('[data-f=slug]', body);
+    name.value = p?.name || ''; area.value = p?.text || text; short.value = p?.ownSlug || '';
+    // Empty short name: it follows the name (shown as the placeholder). Two prompts of the same context cannot share one.
+    const slugNow = () => short.value.trim() ? promptSlug(short.value) : promptSlug(name.value);
+    const taken = () => { const s = slugNow(); return promptsOf(c).find(v => v.id !== p?.id && v.slug === s); };
+    const paintSlug = () => {
+      short.placeholder = promptSlug(name.value || t('Nom court'));
+      const other = (name.value.trim() || short.value.trim()) && taken();
+      slug.textContent = other ? t('« {call} » sert déjà à « {name} ».', { call: PROMPT_SIGN + slugNow(), name: other.name }) : '';
+      short.closest('.pl-short').classList.toggle('bad', !!other);
     };
-    $('[data-slot=scope]', body).replaceWith(x.segmented({ value: scope, label: t('Rangé dans'), options: scopes.map(k => ({ value: k, label: scopeName(k), icon: { space: 'squares-four', org: 'buildings', all: 'globe-hemisphere-west' }[k] })), onChange: v => { scope = v; paintHelp(); } }));
-    paintHelp();
+    short.oninput = paintSlug;
+    short.onblur = () => { if (short.value.trim()) short.value = promptSlug(short.value); paintSlug(); };
+    const paintHelp = () => {
+      help.textContent = scope === 'all' ? t('Proposé dans les sessions de toutes vos organisations.')
+        : scope === 'org' ? t('Proposé dans les sessions de {name}.', { name: x.org(c.orgId)?.name || '' })
+        : t('Proposé seulement dans les sessions de l’espace « {name} ».', { name: c.spaceName || '' });
+    };
+    name.oninput = paintSlug;
+    $('[data-slot=scope]', body).replaceWith(scopePicker(scope, v => { scope = v; paintHelp(); }));
+    paintHelp(); paintSlug();
     foot.innerHTML = `<span class="grow"></span><button type="button" class="btn ghost" data-a="back">${t('Annuler')}</button><button type="button" class="btn accent" data-a="save">${x.ico('check')}<span>${t('Enregistrer')}</span></button>`;
     $('[data-a=back]', foot).onclick = list;
     const save = async () => {
-      const item = { id: p?.id || x.uid(), name: name.value.replace(/\s+/g, ' ').trim(), text: area.value.trim() };
+      const item = { id: p?.id || x.uid(), name: name.value.replace(/\s+/g, ' ').trim(), text: area.value.trim(), ...(short.value.trim() ? { slug: promptSlug(short.value) } : {}) };
       if (!item.name) { name.focus(); return x.toast(t('Donnez un nom au prompt.'), 'info'); }
+      if (taken()) { short.focus(); return x.toast(t('Ce nom court sert déjà : choisissez-en un autre.'), 'info'); }
       if (!item.text) { area.focus(); return x.toast(t('Le prompt est vide.'), 'info'); }
       const btn = $('[data-a=save]', foot); btn.disabled = true;
       try {
-        if (p && p.scope !== scope) await saveShelf(s, p.scope, shelf(s, p.scope).filter(v => v.id !== p.id));   // moved: out of the old shelf first
-        const cur = shelf(s, scope), i = cur.findIndex(v => v.id === item.id);
-        await saveShelf(s, scope, i >= 0 ? cur.map(v => v.id === item.id ? item : v) : [...cur, item]);
+        if (p && p.scope !== scope) await saveShelf(c, p.scope, shelf(c, p.scope).filter(v => v.id !== p.id));   // moved: out of the old shelf first
+        const cur = shelf(c, scope), i = cur.findIndex(v => v.id === item.id);
+        await saveShelf(c, scope, i >= 0 ? cur.map(v => v.id === item.id ? item : v) : [...cur, item]);
         x.toast(t('« {name} » est dans la bibliothèque.', { name: item.name }), 'info', 'check-circle');
         q = ''; list();
       } catch (e) { btn.disabled = false; x.toast(e.message, 'error'); }
@@ -350,6 +437,66 @@ export function openPromptLibrary(s, { insert, draft = '' }) {
     $('[data-a=save]', foot).onclick = save;
     area.onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); } };
     name.focus();
+  };
+
+  // Import: choose files, then see what they hold, pick the prompts and the shelf.
+  const pickFile = () => {
+    const input = x.h('<input type="file" accept=".json,.md,.markdown,.txt,application/json,text/markdown,text/plain" multiple hidden>');
+    input.onchange = async () => {
+      const found = [];
+      for (const f of input.files) {
+        try { found.push(...parsePromptFile(f.name, await f.text())); } catch (e) { x.toast(e.message, 'error'); }
+      }
+      input.remove();
+      if (found.length) importView(found);
+    };
+    document.body.append(input); input.click();
+    setTimeout(() => input.remove(), 60e3);
+  };
+  const importView = found => {
+    const fromFile = found.some(p => p.scope && scopes.includes(p.scope));
+    let target = fromFile ? 'file' : (hasSpace ? 'space' : 'org'), replace = true;
+    const picked = new Set(found.map((_, i) => i));
+    body.innerHTML = `<div class="field"><span class="field-label">${t('Prompts trouvés')}</span><div class="pl-import"></div></div>
+      <div class="field"><span class="field-label">${t('Rangé dans')}</span><div data-slot="scope"></div></div>
+      <div class="field" data-slot="replace"></div>`;
+    const box = $('.pl-import', body);
+    box.innerHTML = found.map((p, i) => `<label class="pl-imp"><input type="checkbox" data-i="${i}" checked><span><b></b><small></small></span></label>`).join('');
+    $$('.pl-imp', box).forEach((row, i) => { $('b', row).textContent = found[i].name; $('small', row).textContent = found[i].text.replace(/\s+/g, ' ').slice(0, 140); });
+    $$('input', box).forEach(cb => cb.onchange = () => { cb.checked ? picked.add(+cb.dataset.i) : picked.delete(+cb.dataset.i); paintBtn(); });
+    const pick = scopePicker(target, v => { target = v; }, fromFile ? [{ value: 'file', label: t('Comme dans le fichier'), icon: 'file' }] : []);
+    pick.classList.toggle('pl-seg-grid', fromFile);   // four long choices: two by two
+    $('[data-slot=scope]', body).replaceWith(pick);
+    $('[data-slot=replace]', body).replaceWith(x.toggle({ checked: replace, label: t('Remplacer les prompts de même nom'), sub: t('Sinon, un prompt dont le nom existe déjà sur l’étagère est laissé de côté.'), onChange: v => { replace = v; } }));
+    foot.innerHTML = `<span class="grow"></span><button type="button" class="btn ghost" data-a="back">${t('Annuler')}</button><button type="button" class="btn accent" data-a="go">${x.ico('download-simple')}<span></span></button>`;
+    const go = $('[data-a=go]', foot);
+    const paintBtn = () => { $('span', go).textContent = t('Importer ({n})', { n: picked.size }); go.disabled = !picked.size; };
+    paintBtn();
+    $('[data-a=back]', foot).onclick = list;
+    go.onclick = async () => {
+      go.disabled = true;
+      // Grouped by shelf: one save per shelf. A name already on the shelf is replaced (same id) or left out.
+      const byShelf = new Map();
+      for (const i of picked) {
+        const p = found[i], scope = target === 'file' ? (scopes.includes(p.scope) ? p.scope : (hasSpace ? 'space' : 'org')) : target;
+        if (!byShelf.has(scope)) byShelf.set(scope, []);
+        byShelf.get(scope).push(p);
+      }
+      let added = 0, replaced = 0, skipped = 0;
+      try {
+        for (const [scope, incoming] of byShelf) {
+          const cur = shelf(c, scope).map(v => ({ ...v }));
+          for (const p of incoming) {
+            const same = cur.find(v => v.name.toLowerCase() === p.name.toLowerCase());
+            if (same && !replace) { skipped++; continue; }
+            if (same) { same.text = p.text; if (p.slug) same.slug = p.slug; replaced++; } else { cur.push({ id: x.uid(), name: p.name, text: p.text, ...(p.slug ? { slug: p.slug } : {}) }); added++; }
+          }
+          await saveShelf(c, scope, cur);
+        }
+        x.toast(t('Import : {added} ajoutés, {replaced} remplacés, {skipped} laissés de côté.', { added, replaced, skipped }), 'info', 'check-circle');
+        q = ''; list();
+      } catch (e) { go.disabled = false; x.toast(e.message, 'error'); }
+    };
   };
 
   list();
