@@ -67,10 +67,9 @@ export const settingsOf = org => ({ autoApprove: false, monthlyCap: null, counci
  * Cleans the Cerebro part of an organization update. Returns the fields to merge into org.cerebro.
  * monthlyCap: { amount, currency } in the currency the user typed it in, or null (no automatic approval above 0).
  */
-export function cleanCerebro(body, domainsAllowed) {
+export function cleanCerebro(body) {
   const out = {};
   if (typeof body.on === 'boolean') out.on = body.on;
-  if (Array.isArray(body.domains)) out.domains = [...new Set(body.domains.map(String))].filter(d => domainsAllowed.includes(d));
   if (typeof body.autoApprove === 'boolean') out.autoApprove = body.autoApprove;
   if (body.monthlyCap === null) out.monthlyCap = null;
   else if (body.monthlyCap && typeof body.monthlyCap === 'object') {

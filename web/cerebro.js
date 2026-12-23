@@ -435,7 +435,7 @@ function paintList() {
 }
 
 function flagsHtml(n) {
-  return `${n.a_verifier ? `<span class="cb-flag wait" data-tip="${x.esc(t('À vérifier'))}">${x.ico('seal-warning')}</span>` : ''}${n.confiance === 'faible' ? `<span class="cb-flag err" data-tip="${x.esc(t('Confiance faible'))}">${x.ico('warning')}</span>` : ''}`;
+  return `${n.commun ? `<span class="cb-flag shared" data-tip="${x.esc(t('Commune à toutes les organisations'))}">${x.ico('globe-hemisphere-west')}</span>` : ''}${n.a_verifier ? `<span class="cb-flag wait" data-tip="${x.esc(t('À vérifier'))}">${x.ico('seal-warning')}</span>` : ''}${n.confiance === 'faible' ? `<span class="cb-flag err" data-tip="${x.esc(t('Confiance faible'))}">${x.ico('warning')}</span>` : ''}`;
 }
 function rowHtml(n) {
   const tags = n.tags.slice(0, 3).map(g => `<span class="cb-tag">${x.esc(g)}</span>`).join('') + (n.tags.length > 3 ? `<span class="cb-tag more">+${n.tags.length - 3}</span>` : '');
@@ -650,12 +650,12 @@ function openGuide() {
   const { el, close } = x.dialog(x.h(`<div style="display:contents">
     <header><h2>${x.ico('brain', 'duotone')}<span>${t('Comment marche Cerebro')}</span></h2><p>${t('Cerebro est la mémoire durable de Claude. Claude s’en sert seul. Ici, vous la voyez et vous la corrigez.')}</p></header>
     <div class="cb-guide">
-      ${part('notebook', t('Une mémoire qui dure'), t("Pendant vos sessions, Claude note ce qu'il apprend. Vos préférences (Profil) sont communes à toutes vos organisations. Les décisions, les leçons et les ressources restent dans cette organisation. Claude relit cette mémoire avant de chercher ailleurs ou de vous reposer une question."))}
+      ${part('notebook', t('Une mémoire qui dure'), t("Claude note ce qu'il apprend et le relit avant de chercher ailleurs. Le profil et les notes communes servent à toutes vos organisations, le reste à celle-ci."))}
       ${part('star-four', t('Les étoiles'), t('Une étoile est une note. Sa couleur donne la branche, sa taille le nombre de lectures, son éclat la fraîcheur. Un cercle en pointillés signale une note à vérifier.'))}
       ${part('sparkle', t('En direct'), t('Quand Claude consulte une note, une lueur part du centre vers son étoile. Une nouvelle note naît dans le nuage de sa branche.'))}
       ${part('hand-grabbing', t('Gestes'), t('Glissez pour déplacer la vue. Utilisez la molette ou deux doigts pour zoomer. Tirez une étoile : elle revient à sa place. Au clavier : flèches, Entrée, + et −.'))}
       ${part('users-three', t('Experts et conseil 360'), t('Claude confie chaque tâche au modèle le moins cher qui la fait bien. Pour une grosse décision, il peut réunir plusieurs experts et d’autres modèles, avec votre clé OpenRouter. Une carte vous demande votre accord avant toute dépense.'))}
-      ${part('gear-six', t('Réglages'), t('Dans les réglages de l’organisation, onglet Cerebro : les domaines d’experts, l’acceptation automatique sous un plafond et la clé OpenRouter.'))}
+      ${part('gear-six', t('Réglages'), t('Organisation : onglets Cerebro et OpenRouter. Application : le dossier du cerveau.'))}
     </div>
     <footer><span class="grow"></span><button type="button" class="btn accent" data-a="ok">${t('Compris')}</button></footer>
   </div>`), { className: 'cb-guide-dlg' });
@@ -862,8 +862,8 @@ function pulse(id) {
 
 // ---------- Note panel ----------
 
-const emptyDraft = () => ({ id: null, titre: '', branche: ['all', 'trash'].includes(branch) || branch === 'domaines' ? 'domaines/dev' : branch, tags: [], source: '', confiance: 'moyenne', a_verifier: false, body: '' });
-const snap = d => JSON.stringify([d.titre, d.branche, d.tags, d.source, d.confiance, d.a_verifier, d.body]);
+const emptyDraft = () => ({ id: null, titre: '', branche: ['all', 'trash'].includes(branch) || branch === 'domaines' ? 'domaines/dev' : branch, tags: [], source: '', confiance: 'moyenne', a_verifier: false, body: '', commun: false });
+const snap = d => JSON.stringify([d.titre, d.branche, d.tags, d.source, d.confiance, d.a_verifier, d.body, !!d.commun]);
 const dirty = () => !!draft && snap(draft) !== orig;
 
 /** Leaving the note with unsaved changes asks first. */
@@ -881,7 +881,7 @@ async function selectNote(id, { focus } = {}) {
   try {
     const n = await x.api('GET', `${base()}/note?id=${encodeURIComponent(id)}`);
     if (sel !== id || !root) return;
-    draft = { id: n.id, titre: n.titre, branche: n.branche, tags: [...n.tags], source: n.source, confiance: n.confiance, a_verifier: n.a_verifier, body: n.body };
+    draft = { id: n.id, titre: n.titre, branche: n.branche, tags: [...n.tags], source: n.source, confiance: n.confiance, a_verifier: n.a_verifier, body: n.body, commun: !!n.commun };
     orig = snap(draft); full = n;
   } catch (e) { if (sel !== id) return; panelState = 'gone'; panelError = explain(e); }
   renderPanel();
@@ -944,7 +944,7 @@ function renderPanel(d = draft) {
   const isNew = !d.id, color = COLOR[d.branche] || 'var(--accent)';
   const out = d.id ? byId.get(d.id)?.liens || [] : [], inn = d.id ? back.get(d.id) || [] : [];
   el.innerHTML = `<div class="cb-grip" data-a="grip" aria-hidden="true"></div>
-    <header class="cb-n-head" style="--bc:${color}"><i class="cb-dot"></i><code class="cb-id">${x.esc(d.id || t('Nouvelle note'))}</code><button type="button" class="ibtn" data-a="closepanel" aria-label="${x.esc(t('Fermer la note'))}" data-tip="${x.esc(t('Fermer la note'))}" data-kbd="esc">${x.ico('x')}</button></header>
+    <header class="cb-n-head" style="--bc:${color}"><i class="cb-dot"></i><code class="cb-id">${x.esc(d.id || t('Nouvelle note'))}</code>${d.commun && d.id ? `<span class="cb-flag shared" data-tip="${x.esc(t('Commune à toutes les organisations'))}">${x.ico('globe-hemisphere-west')}</span>` : ''}<button type="button" class="ibtn" data-a="closepanel" aria-label="${x.esc(t('Fermer la note'))}" data-tip="${x.esc(t('Fermer la note'))}" data-kbd="esc">${x.ico('x')}</button></header>
     <div class="cb-banner" hidden role="status"></div>
     <div class="cb-n-scroll">
       <textarea class="cb-title" rows="1" maxlength="120" placeholder="${x.esc(t('Titre'))}" aria-label="${x.esc(t('Titre'))}" spellcheck="false"></textarea>
@@ -952,6 +952,7 @@ function renderPanel(d = draft) {
         <div class="cb-f"><label>${t('Branche')}</label><div data-slot="branch"></div></div>
         <div class="cb-f"><label>${t('Confiance')}</label><div data-slot="conf"></div></div>
         <div class="cb-f wide"><div data-slot="verify"></div></div>
+        <div class="cb-f wide" data-slot="sharedf"><div data-slot="shared"></div></div>
         <div class="cb-f wide"><label for="cb-tag-in">${t('Étiquettes')}</label><div class="cb-tags" data-slot="tags"></div></div>
         <div class="cb-f wide"><label for="cb-src">${t('Source')}</label><input id="cb-src" class="field-input" type="text" maxlength="300" autocomplete="off" placeholder="${x.esc(t('Une adresse, ou « conversation 2026-12-20 »'))}"></div>
       </div>
@@ -1007,9 +1008,13 @@ function wirePanel(el, isNew) {
   title.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); body.focus(); } };
   body.oninput = () => { d.body = body.value; grow(body); touch(); };
   src.oninput = () => { d.source = src.value; touch(); };
-  $p('[data-slot=branch]').replaceWith(x.dropdown({ value: d.branche, label: t('Branche'), className: 'cb-dd', options: branchOptions(), onChange: v => { d.branche = v; $p('.cb-n-head').style.setProperty('--bc', COLOR[v]); touch(); } }));
+  $p('[data-slot=branch]').replaceWith(x.dropdown({ value: d.branche, label: t('Branche'), className: 'cb-dd', options: branchOptions(), onChange: v => { d.branche = v; $p('.cb-n-head').style.setProperty('--bc', COLOR[v]); if (v === 'profil') d.commun = false; paintShared(); touch(); } }));
   $p('[data-slot=conf]').replaceWith(x.segmented({ value: d.confiance, label: t('Confiance'), options: CONF, onChange: v => { d.confiance = v; touch(); } }));
   $p('[data-slot=verify]').replaceWith(x.toggle({ checked: d.a_verifier, label: t('À vérifier'), sub: t('Marque la note d’un halo en pointillés.'), onChange: v => { d.a_verifier = v; touch(); } }));
+  // Shared: general knowledge for every organization. The profil is always shared, so it has no switch.
+  const sharedf = $p('[data-slot=sharedf]');
+  const paintShared = () => { sharedf.hidden = d.branche === 'profil'; sharedf.replaceChildren(x.toggle({ checked: !!d.commun, label: t('Commune'), sub: t('Pour toutes les organisations.'), onChange: v => { d.commun = v; touch(); } })); };
+  paintShared();
   $p('[data-slot=tab]').replaceWith(x.segmented({ value: tab, label: t('Texte'), options: [{ value: 'edit', label: t('Édition'), icon: 'pencil-simple' }, { value: 'view', label: t('Aperçu'), icon: 'eye' }], onChange: v => { tab = v; paintTab(); } }));
   const paintTab = () => {
     const edit = tab === 'edit';
@@ -1044,12 +1049,12 @@ function showError(msg) {
 
 async function save() {
   if (!draft || busy) return;
-  const d = draft, isNew = !d.id, before = orig ? JSON.parse(orig)[1] : d.branche;
+  const d = draft, isNew = !d.id, was = orig ? JSON.parse(orig) : null, before = was ? was[1] : d.branche, wasShared = was ? !!was[7] : !!d.commun;
   busy = true; showError(''); const btn = $('[data-a=save]'); if (btn) btn.disabled = true;
   try {
-    const r = await x.api('PUT', base() + '/note', { id: d.id || undefined, titre: d.titre, branche: isNew ? d.branche : before, body: d.body, tags: d.tags, source: d.source, confiance: d.confiance, a_verifier: d.a_verifier });
+    const r = await x.api('PUT', base() + '/note', { id: d.id || undefined, titre: d.titre, branche: isNew ? d.branche : before, body: d.body, tags: d.tags, source: d.source, confiance: d.confiance, a_verifier: d.a_verifier, ...(isNew && d.commun ? { commun: true } : {}) });
     let id = r.id;
-    if (!isNew && d.branche !== before) id = (await x.api('POST', base() + '/move', { id, branche: d.branche })).id;
+    if (!isNew && (d.branche !== before || !!d.commun !== wasShared)) id = (await x.api('POST', base() + '/move', { id, branche: d.branche, commun: !!d.commun })).id;
     x.toast(isNew ? t('Note créée') : t('Note enregistrée'));
     if (isNew) pulseId = id;
     busy = false; draft = null; orig = ''; sel = null;
@@ -1132,8 +1137,47 @@ function openMaintMenu(anchor) {
     { label: t('Doublons'), sub: t('Paires de notes proches, à fusionner'), icon: 'ph ph-copy', hint: fmtN(dp), run: () => openMaint('dups') },
     { label: t('Purger une branche'), sub: t('Tout part à la corbeille'), icon: 'ph ph-broom', run: () => openMaint('purge') },
     { sep: true },
+    { label: t('Exporter'), icon: 'ph ph-export', disabled: !data.notes.length, run: () => exportBrain() },
+    { label: t('Importer'), sub: t('Fusionne avec les notes actuelles'), icon: 'ph ph-download-simple', run: () => importBrain() },
+    { sep: true },
     { label: t('Corbeille'), sub: t('Restaurer ou supprimer pour de bon'), icon: 'ph ph-trash', hint: fmtN(tr), run: () => { setBranch('trash'); } },
   ]);
+}
+
+/** Saves every note this organization sees in one file: Downloads in the desktop app, a download in a browser. */
+async function exportBrain() {
+  try {
+    if (window.__MARCEL_DESKTOP__) {
+      const r = await x.api('POST', base() + '/export');
+      return x.toast(t('{n} notes exportées dans {path}', { n: fmtN(r.count), path: r.path }), 'info', 'export');
+    }
+    const bundle = await x.api('GET', base() + '/export');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(bundle, null, 1) + '\n'], { type: 'application/json' }));
+    a.download = `cerebro-${bundle.exported}.json`;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10e3);
+    x.toast(t('{n} notes exportées.', { n: fmtN(bundle.notes.length) }), 'info', 'export');
+  } catch (e) { x.toast(explain(e), 'error'); }
+}
+
+/** Merges an export into the brain: new notes are added, a note in both keeps its most recent text. */
+function importBrain() {
+  const input = x.h('<input type="file" accept=".json,application/json" hidden>');
+  document.body.append(input);
+  input.onchange = async () => {
+    const file = input.files?.[0]; input.remove();
+    if (!file) return;
+    try {
+      const r = await fetch(base() + '/import', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: await file.text() });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw Object.assign(new Error(out.key ? t(out.key, out.vars) : out.error ? t(out.error) : t('Erreur {status}', { status: r.status })), { status: r.status });
+      const parts = [t('{n} ajoutées', { n: fmtN(out.created) }), t('{n} mises à jour', { n: fmtN(out.updated) }), ...(out.refused ? [t('{n} refusées', { n: fmtN(out.refused) })] : [])];
+      x.toast(parts.join(' · '), 'info', out.refused ? 'warning' : 'download-simple');
+      await load();
+    } catch (e) { x.toast(explain(e), 'error'); }
+  };
+  input.click();
 }
 
 const miniNote = (n, extra = '') => `<span class="cb-mn" style="--bc:${COLOR[n.branche]}"><i class="cb-dot"></i><span class="cb-mt"><b>${x.esc(n.titre)}</b><small>${x.esc(fullName(n.branche))} · ${x.ico('eye')}${fmtN(n.vues)} · ${x.esc(rel(n.maj))}</small></span>${extra}</span>`;

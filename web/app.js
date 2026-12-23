@@ -208,8 +208,6 @@ const money = (usd, { digits } = {}) => {
 // The unit changes where the rounded figure does ("999,6 k" would read "1000 k"); the space before it never breaks.
 const fmtTok = n => !n ? '0' : n >= 999_500 ? `${(n / 1e6).toFixed(n >= 9_950_000 ? 0 : 1).replace('.', comma() ? ',' : '.')} M` : n >= 999.5 ? `${Math.round(n / 1e3)} k` : String(Math.round(n));
 // A subscription is not billed per token: its amounts are what the same use would cost at the API price.
-// Cerebro expert domains (server/usage.mjs EXPERTS): id and label.
-const CEREBRO_DOMAINS = [['dev', () => t('Développement web et apps')], ['design', () => t('Design et UX')], ['business', () => t('Business')], ['3d', () => t('3D, jeux, Qt et Unreal')], ['science', () => t('Vérité scientifique')]];
 const planOrg = orgId => { const o = org(orgId); return !!o && o.auth !== 'api'; };
 const PLAN_TIP = () => t("Équivalent au tarif de l'API : votre forfait n'est pas facturé au token.");
 /** The cost of a session or of a turn as the user reads it: "≈" before an estimate, "éq." on a subscription. */
@@ -878,10 +876,11 @@ function openMenu(anchor, items, opts = {}) {
     const iconHtml = it.iconHtml || (it.icon ? `<i class="${it.icon}"></i>` : '');
     const b = h(`<button class="mi ${it.danger ? 'danger' : ''}" role="menuitem">${iconHtml}<span class="lbl">${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${it.hintHtml || (it.keys ? kbd(it.keys) : it.hint ? `<span class="hint">${esc(it.hint)}</span>` : '')}${it.selected ? ico('check') : ''}</button>`);
     b.onclick = () => { pop.close(); it.run?.(); };
+    b.disabled = !!it.disabled;
     box.append(b);
   }
   pop = popover(anchor, box, opts);
-  const btns = $$('.mi', box);
+  const btns = $$('.mi:not(:disabled)', box);
   box.addEventListener('keydown', e => {
     const i = btns.indexOf(document.activeElement);
     if (e.key === 'ArrowDown') { e.preventDefault(); btns[(i + 1) % btns.length]?.focus(); }
@@ -3925,9 +3924,10 @@ function appSettingsDialog({ tab = 'general' } = {}) {
       return box;
     },
     keys: () => shortcutsEditor(keys),
+    cerebro: () => brainFolderPane(),
     security: () => securityPane(),
   };
-  const tabs = [['general', t('Général'), 'app-window'], ['claude', t('Claude'), 'sparkle'], ['context', t('Contexte'), 'note-pencil'], ['tools', t('Outils'), 'plugs'], ['vars', t('Variables'), 'brackets-curly'], ['view', t('Affichage'), 'eye'], ...(noKeyboard() ? [] : [['keys', t('Raccourcis'), 'keyboard']]), ...(onDevice() ? [] : [['security', t('Sécurité'), 'lock-simple']])];
+  const tabs = [['general', t('Général'), 'app-window'], ['claude', t('Claude'), 'sparkle'], ['context', t('Contexte'), 'note-pencil'], ['tools', t('Outils'), 'plugs'], ['vars', t('Variables'), 'brackets-curly'], ['view', t('Affichage'), 'eye'], ...(noKeyboard() ? [] : [['keys', t('Raccourcis'), 'keyboard']]), ...(onDevice() ? [] : [['cerebro', t('Cerebro'), 'brain'], ['security', t('Sécurité'), 'lock-simple']])];
   const show = id => {
     $$('button', nav).forEach(b => b.classList.toggle('on', b.dataset.t === id));
     body.innerHTML = '';
@@ -3951,9 +3951,31 @@ function appSettingsDialog({ tab = 'general' } = {}) {
   };
 }
 
+/** Where the brain lives (Cerebro): a folder of Markdown notes, for every organization. A change applies at once. */
+function brainFolderPane() {
+  const p = h(`<div class="field brain-dir"><span class="field-label">${t('Dossier du cerveau')}</span><div data-slot="dir"><p class="help">${t('Chargement…')}</p></div><div class="brain-dir-foot"><span class="help" data-slot="count"></span><button type="button" class="btn ghost sm" data-a="reset" hidden>${ico('arrow-counter-clockwise')}<span>${t('Par défaut')}</span></button></div></div>`);
+  const paint = info => {
+    const f = folderField(info.dir, dir => change(dir));
+    $('[data-slot=dir]', p).replaceChildren(f);
+    $('[data-slot=count]', p).textContent = t(many(info.notes) ? '{n} notes' : '{n} note', { n: info.notes });
+    $('[data-a=reset]', p).hidden = !info.custom;
+  };
+  const load = () => api('GET', '/api/cerebro').then(paint).catch(e => toast(e.message, 'error'));
+  const change = async dir => {
+    try {
+      const info = await api('PUT', '/api/cerebro', { dir });
+      paint(info);
+      toast(info.copied ? t(many(info.copied) ? '{n} notes copiées dans ce dossier.' : '{n} note copiée dans ce dossier.', { n: info.copied }) : t('Dossier du cerveau changé.'), 'info', 'check-circle');
+    } catch (e) { toast(e.message, 'error'); load(); }
+  };
+  $('[data-a=reset]', p).onclick = () => change(null);
+  load();
+  return p;
+}
+
 function settingsDialog({ tab = 'general', isNew = false } = {}) {
   const o = activeOrg();
-  const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', cerebro: { on: cerebroOn(o), domains: o.cerebro?.domains ? [...o.cerebro.domains] : CEREBRO_DOMAINS.map(d => d[0]), autoApprove: !!o.cerebro?.autoApprove, monthlyCap: o.cerebro?.monthlyCap ? { ...o.cerebro.monthlyCap } : null, councilModels: [...(o.cerebro?.councilModels || [])] }, currency: currency(), editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, browser: { id: o.browser?.id || '', newWindow: !!o.browser?.newWindow }, context: o.context || '', theme: { ...(o.theme || { preset: 'nebula' }) }, worktree: { ...o.worktree }, prompts: (o.prompts || []).map(p => ({ ...p })),
+  const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', cerebro: { on: cerebroOn(o), autoApprove: !!o.cerebro?.autoApprove, monthlyCap: o.cerebro?.monthlyCap ? { ...o.cerebro.monthlyCap } : null, councilModels: [...(o.cerebro?.councilModels || [])] }, currency: currency(), editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, browser: { id: o.browser?.id || '', newWindow: !!o.browser?.newWindow }, context: o.context || '', theme: { ...(o.theme || { preset: 'nebula' }) }, worktree: { ...o.worktree }, prompts: (o.prompts || []).map(p => ({ ...p })),
     // Inherited from the application (levels.js): empty = as the application.
     lv: { model: o.model, effort: o.effort, permissionMode: o.permissionMode, claudeLang: o.claudeLang, answer: o.answer, lightView: o.lightView, tools: structuredClone(o.tools || {}), vars: varsDraft(o.vars) },
     envs: envsDraft(o.envs) };
@@ -3974,7 +3996,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   $('.dn', shell).textContent = draft.name;
   const { el, close } = dialog(shell, { className: 'wide', onClose: () => { state.draftTheme = null; state.draftSound = null; if (!saved) applyTheme(activeOrg().theme); } });
   const body = $('.settings .body', el), nav = $('.settings-nav', el);
-  const tabs = [['general', t('Général'), 'buildings'], ['claude', t('Claude'), 'sparkle'], ['context', t('Contexte'), 'note-pencil'], ['work', t('Sessions'), 'git-branch'], ['prompts', t('Prompts'), 'chat-text'], ['tools', t('Outils'), 'plugs'], ['vars', t('Variables'), 'brackets-curly'], ['envs', t('Environnements'), 'traffic-signal'], ['cerebro', t('Cerebro'), 'brain'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing'], ['devices', t('Appareils'), 'device-mobile']]
+  const tabs = [['general', t('Général'), 'buildings'], ['claude', t('Claude'), 'sparkle'], ['context', t('Contexte'), 'note-pencil'], ['work', t('Sessions'), 'git-branch'], ['prompts', t('Prompts'), 'chat-text'], ['tools', t('Outils'), 'plugs'], ['vars', t('Variables'), 'brackets-curly'], ['envs', t('Environnements'), 'traffic-signal'], ['cerebro', t('Cerebro'), 'brain'], ['openrouter', 'OpenRouter', 'globe-hemisphere-west'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing'], ['devices', t('Appareils'), 'device-mobile']]
     .filter(([id]) => !following() || id === 'devices');   // the settings of the computer are not for a device that follows
   for (const [id, label, icon] of tabs) {
     const b = h(`<button type="button" data-t="${id}">${ico(icon)}<span>${label}</span></button>`);
@@ -4089,33 +4111,24 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
       const p = h(`<div class="tab-pane cb-set">
         <div class="field" data-slot="on"></div>
         <div class="cb-set-more">
-          <div class="field"><span class="field-label">${t('Experts')}</span><span class="help">${t("Claude consulte l'expert d'un domaine pour une question de ce domaine. Un expert coûte moins qu'Opus pour le même travail.")}</span><div class="cb-set-domains" data-slot="domains"></div></div>
-          <div class="field"><span class="field-label">${t('Conseil 360')}</span>
-            <span class="help">${t("Pour une vraie décision, Claude peut réunir plusieurs experts et d'autres modèles. Cela coûte plus : Marcel Deck vous demande votre accord à chaque fois, sauf si vous l'acceptez ici automatiquement, sous un plafond mensuel.")}</span>
-            <div data-slot="auto"></div>
-            <div class="cb-set-cap"><label class="field-label" for="cb-cap">${t('Plafond mensuel des acceptations automatiques')}</label>
-              <div class="cb-cap-in"><input class="field-input" id="cb-cap" inputmode="decimal" autocomplete="off" placeholder="${t('Aucun')}" value="${c.monthlyCap ? esc(String(c.monthlyCap.amount)) : ''}"><span class="cb-cap-cur">${esc(c.monthlyCap?.currency || cur)}</span></div>
-              <span class="help" id="cb-cap-help"></span></div></div>
-          <div data-slot="key"></div>
-          <div class="field"><span class="field-label">${t('Modèles externes du conseil')}</span>
-            <span class="help">${t("Vide : Marcel Deck choisit un modèle récent par famille (Google, OpenAI, autre), dans la liste en direct d'OpenRouter. Le texte envoyé à ces modèles s'affiche dans la demande d'accord.")}</span>
-            <div class="cb-models-on mcp-list"></div>
-            <div class="search-wrap">${ico('magnifying-glass')}<input class="field-input" type="text" data-a="mfilter" placeholder="${t('Filtrer les modèles…')}" aria-label="${t('Filtrer les modèles…')}"></div>
-            <div class="cb-models-all mcp-list"></div></div>
+          <h3 class="pl-sub">${ico('users-three')}<span>${t('Conseil 360')}</span></h3>
+          <div class="field" data-slot="auto"></div>
+          <div class="field cb-set-cap"><label class="field-label" for="cb-cap">${t('Plafond mensuel')}</label>
+            <div class="cb-cap-in"><input class="field-input" id="cb-cap" inputmode="decimal" autocomplete="off" placeholder="${t('Aucun')}" value="${c.monthlyCap ? esc(String(c.monthlyCap.amount)) : ''}"><span class="cb-cap-cur">${esc(c.monthlyCap?.currency || cur)}</span></div>
+            <span class="help" id="cb-cap-help"></span></div>
           <div class="field cb-set-stats" data-slot="stats"></div>
         </div>
       </div>`);
       const more = $('.cb-set-more', p);
       const paintOn = () => { more.hidden = !c.on; };   // Cerebro off: its settings have no effect, they are not shown
-      $('[data-slot=on]', p).append(toggle({ checked: c.on, label: t('Cerebro'), sub: t('Claude confie chaque tâche au modèle le moins cher qui la fait bien, consulte des experts par domaine et garde une mémoire durable : vos préférences, communes à toutes les organisations, et le savoir de cette organisation, qui reste ici. La qualité ne baisse pas : si un agent échoue, Claude reprend avec un modèle plus fort.'), onChange: v => { c.on = v; paintOn(); } }));
+      $('[data-slot=on]', p).append(toggle({ checked: c.on, label: t('Cerebro'), sub: t('Mémoire durable, agents économes, experts à la demande.'), onChange: v => { c.on = v; paintOn(); } }));
       paintOn();
-      const dom = $('[data-slot=domains]', p);
-      for (const [id, label] of CEREBRO_DOMAINS) dom.append(toggle({ checked: c.domains.includes(id), label: label(), onChange: v => { c.domains = v ? [...new Set([...c.domains, id])] : c.domains.filter(d => d !== id); } }));
-      $('[data-slot=auto]', p).append(toggle({ checked: c.autoApprove, label: t('Accepter automatiquement'), sub: t('Seulement sous le plafond mensuel. Sans plafond, Marcel Deck demande toujours.'), onChange: v => { c.autoApprove = v; paintCap(); } }));
+      $('[data-slot=auto]', p).append(toggle({ checked: c.autoApprove, label: t('Accepter automatiquement'), sub: t('Sous le plafond mensuel. Sinon, Marcel Deck demande.'), onChange: v => { c.autoApprove = v; paintCap(); } }));
       const capIn = $('#cb-cap', p), capHelp = $('#cb-cap-help', p);
       const paintCap = () => {
         const v = capIn.value.trim().replace(',', '.');
         capHelp.textContent = !v ? (c.autoApprove ? t('Sans plafond, aucune acceptation automatique.') : '') : !(Number(v) >= 0) ? t('Montant invalide.') : '';
+        capHelp.hidden = !capHelp.textContent;
       };
       capIn.oninput = () => {
         const v = capIn.value.trim().replace(',', '.');
@@ -4123,6 +4136,22 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
         paintCap();
       };
       paintCap();
+      // This month, in one line.
+      api('GET', `/api/orgs/${o.id}/cerebro/stats`).then(r => {
+        const m = r.month;
+        $('[data-slot=stats]', p).innerHTML = `<span class="field-label">${t('Ce mois-ci')}</span><span class="help">${esc(t('{councils} conseils acceptés, {refused} refusés · OpenRouter : {ext} · cerveau : {hits} réponses sur {searches} recherches', { councils: m.councils, refused: m.refused, ext: money(m.openrouter), hits: m.brainHits, searches: m.brainSearches }))}</span>`;
+      }).catch(() => {});
+      return p;
+    },
+    openrouter() {
+      const c = draft.cerebro;
+      const p = h(`<div class="tab-pane cb-set">
+        <div data-slot="key"></div>
+        <div class="field"><span class="field-label">${t('Modèles du conseil')}</span>
+          <div class="cb-models-on mcp-list"></div>
+          <div class="search-wrap">${ico('magnifying-glass')}<input class="field-input" type="text" data-a="mfilter" placeholder="${t('Filtrer les modèles…')}" aria-label="${t('Filtrer les modèles…')}"></div>
+          <div class="cb-models-all mcp-list"></div></div>
+      </div>`);
       const keyField = secretField({ label: t('Clé OpenRouter (facultatif)'), isSet: o.openrouterKeySet, placeholder: 'sk-or-…',
         onInput: v => { secrets.openrouterKey = v; }, onClear: () => { secrets.openrouterKey = null; } });
       $('[data-slot=key]', p).replaceWith(keyField);
@@ -4175,11 +4204,6 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
       mfilter.oninput = paintModels;
       paintModels();
       api('GET', `/api/orgs/${o.id}/openrouter/models`).then(r => { live = (r.models || []).sort((a, b) => b.created - a.created); auto = r.auto || []; paintModels(); }).catch(() => { live = []; paintModels(); });
-      // This month, in one line.
-      api('GET', `/api/orgs/${o.id}/cerebro/stats`).then(r => {
-        const m = r.month;
-        $('[data-slot=stats]', p).append(h(`<span class="field-label">${t('Ce mois-ci')}</span><span class="help">${esc(t('{councils} conseils acceptés, {refused} refusés · OpenRouter : {ext} · cerveau : {hits} réponses sur {searches} recherches', { councils: m.councils, refused: m.refused, ext: money(m.openrouter), hits: m.brainHits, searches: m.brainSearches }))}</span>`));
-      }).catch(() => {});
       return p;
     },
     auth() {

@@ -225,7 +225,8 @@ button.cb-row:active { transform: scale(.992); }
 .cb-rx { grid-area: meta; display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding-top: 2px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cb-rv { display: inline-flex; align-items: center; gap: 4px; }
 .cb-flag { display: inline-grid; place-items: center; font-size: 15px; }
-.cb-flag.wait { color: var(--wait); } .cb-flag.err { color: var(--err); }
+.cb-flag.wait { color: var(--wait); } .cb-flag.err { color: var(--err); } .cb-flag.shared { color: var(--accent); }
+.cb-n-head .cb-flag { flex: none; }
 .cb-rx.act { gap: 8px; flex-wrap: wrap; }
 .cb-emptyrow { margin: 0; padding: 28px 12px; text-align: center; color: var(--muted); font-size: 13px; }
 .cb-more { margin: 8px auto 0; }

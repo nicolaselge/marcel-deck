@@ -26,11 +26,8 @@ test('experts: all five by default, read-only, sonnet', () => {
   assert.deepEqual(deckAgents({}), deckAgents({ cerebro: { on: true } }), 'same settings, same agents');
 });
 
-test('experts are filtered by org.cerebro.domains', () => {
-  assert.deepEqual(experts(deckAgents({ cerebro: { domains: ['dev', 'science'] } })).sort(), ['deck-expert-dev', 'deck-expert-science']);
-  assert.deepEqual(experts(deckAgents({ cerebro: { domains: [] } })), []);
-  assert.ok(deckAgents({ cerebro: { domains: [] } })['deck-scout'], 'base agents stay');
-  assert.equal(experts(DECK_AGENTS).length, EXPERT_DOMAINS.length);
+test('experts: always all five, an old domains setting is ignored', () => {
+  assert.deepEqual(experts(deckAgents({ cerebro: { domains: ['dev'] } })).sort(), experts(deckAgents(null)).sort());
 });
 
 test('science expert holds the real path of sources.md', () => {

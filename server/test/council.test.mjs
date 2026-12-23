@@ -12,7 +12,7 @@ const RATES = { rates: { USD: 1, EUR: 0.9 } };
 
 test('cleanCerebro keeps known fields only, and checks them', () => {
   const c = cleanCerebro({ on: true, domains: ['dev', 'magie', 'dev'], autoApprove: true, monthlyCap: { amount: 12.345, currency: 'eur' }, councilModels: ['google/gemini-x', 'pas un id', 'openai/gpt-y'], evil: 1 }, DOMAINS);
-  assert.deepEqual(c, { on: true, domains: ['dev'], autoApprove: true, monthlyCap: { amount: 12.35, currency: 'EUR' }, councilModels: ['google/gemini-x', 'openai/gpt-y'] });
+  assert.deepEqual(c, { on: true, autoApprove: true, monthlyCap: { amount: 12.35, currency: 'EUR' }, councilModels: ['google/gemini-x', 'openai/gpt-y'] });
   assert.deepEqual(cleanCerebro({ monthlyCap: null }, DOMAINS), { monthlyCap: null });
   assert.throws(() => cleanCerebro({ monthlyCap: { amount: -1 } }, DOMAINS));
   assert.equal(cleanCerebro({ councilModels: ['a/b', 'c/d', 'e/f', 'g/h', 'i/j'] }, DOMAINS).councilModels.length, 4);

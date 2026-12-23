@@ -27,7 +27,7 @@ import * as orgskills from './orgskills.mjs';
 import qrcode from 'qrcode-generator';
 import { createAuth, isLocal, tokenOf, sessionCookie, COOKIE, followMay, followMaySay } from './auth.mjs';
 import { fsTree, fsFind, fsRead, fsWrite, watchSession, unwatchSession, closeWatch, cleanEditor } from './files.mjs';
-import { initUsage, ledgerSeed, repairStats, repairLedger, flushLedger, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, deckAgents, cerebroOn, CEREBRO_POLICY, family, TZ, priceOf, units, EXPERT_DOMAINS } from './usage.mjs';
+import { initUsage, ledgerSeed, repairStats, repairLedger, flushLedger, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, deckAgents, cerebroOn, CEREBRO_POLICY, family, TZ, priceOf, units } from './usage.mjs';
 import * as council from './council.mjs';
 import * as levels from './levels.mjs';
 import { createLock } from './lock.mjs';
@@ -169,6 +169,8 @@ saveSettings();
 // The desktop app runs this server: it may unlock with the system (Touch ID, password of the session), see the end of this file.
 const lock = createLock({ get: () => store.security, save: v => { store.security = v; saveSettings(); }, os: RUNTIME === 'desktop', onChange: st => onLock(st) });
 setInterval(() => lock.tick(), 15e3).unref();
+// The brain folder the user chose (app settings, Cerebro). Kept apart from store.app: the pages do not need the path.
+if (store.cerebro?.dir) cerebro.setRoot(store.cerebro.dir);
 for (const s of sessions.values()) if (!s.orgId || !store.orgs.some(o => o.id === s.orgId)) s.orgId = store.orgs[0].id;
 
 const getOrg = id => { const o = store.orgs.find(x => x.id === id); if (!o) throw new Error('Unknown organization'); return o; };
@@ -630,7 +632,15 @@ const BRAIN_TOOLS = ['brain_search', 'brain_read', 'brain_write', 'brain_forget'
 // Council tools: no permission question, because they ask the user themselves (cerebro_budget) or need its approval (ask_model).
 const COUNCIL_TOOLS = ['cerebro_budget', 'ask_model'].map(n => 'mcp__deck__' + n);
 // Profile text frozen at the first turn of each session: the system prompt must stay identical from turn to turn (prompt cache).
-const brainProfiles = new Map();   // session id -> profile text
+const brainProfiles = new Map();   // session id -> { profile, map }: read once per session, so the prompt stays the same
+// Light upkeep of the brain, at most once a day per organization (cerebro.upkeep): old trash, exact duplicates, index.
+const upkeepDay = new Map();
+function brainUpkeep(orgId) {
+  const day = new Date().toISOString().slice(0, 10);
+  if (upkeepDay.get(orgId) === day) return;
+  upkeepDay.set(orgId, day);
+  try { const r = cerebro.upkeep(DATA_DIR, orgId); if (r.purged || r.merged) brainChanged(orgId, { action: 'bulk' }); } catch (e) { console.error('[cerebro] upkeep:', e.message); }
+}
 // The browser Claude drives (browsers.mjs): reading a page needs no question; acting on it does.
 const BROWSER_READ_TOOLS = ['take_snapshot', 'take_screenshot', 'list_pages', 'list_network_requests', 'get_network_request', 'list_console_messages', 'get_console_message', 'wait_for'].map(n => 'mcp__browser__' + n);
 
@@ -654,16 +664,17 @@ function deckTools(s) {
   // A change (brain_write, brain_forget) tells the open views, so they refresh.
   const brain = (fn, changes) => async a => { try { const r = fn(a); if (changes) brainChanged(s.orgId, changes(a, r)); return toolText(typeof r === 'string' ? r : JSON.stringify(r, null, 1)); } catch (e) { return { content: [{ type: 'text', text: e.message }], isError: true }; } };
   const brainTools = !cerebroOn(getOrg(s.orgId)) ? [] : [
-    tool('brain_search', "Searches the persistent brain (Cerebro): the user's profile notes and this organization's notes. Returns up to 5 notes (id, title, summary, confidence, date). Search before you research or ask the user. Read a full note with brain_read.",
+    tool('brain_search', "Searches the persistent brain (Cerebro): the user's profile, the shared notes and this organization's notes. Returns up to 5 notes (id, title, summary, confidence, date). Search before you research or ask the user. Read a full note with brain_read.",
       { q: z.string().min(1).max(300).describe('Words to look for.'), branche: z.string().max(60).optional().describe('Optional branch: profil, decisions, lecons, ressources, domaines or domaines/<dev|design|business|3d|science|autre>.') },
       brain(a => { const r = cerebro.search(DATA_DIR, s.orgId, a.q, a.branche); council.noteBrainSearch(DATA_DIR, s.orgId, r.length > 0); brainUsed(s.orgId, r.map(n => n.id), 'search'); return r; })),
-    tool('brain_read', 'Reads one full note of the brain by its id (<branch>/<slug>, as returned by brain_search).',
+    tool('brain_read', 'Reads one full note of the brain by its id ([commun/]<branch>/<slug>, as returned by brain_search).',
       { id: z.string().min(3).max(120) }, brain(a => { const r = cerebro.read(DATA_DIR, s.orgId, a.id); brainUsed(s.orgId, [r.id || a.id], 'read'); return r; })),
     tool('brain_write', 'Creates or updates a note of the brain, without asking the user. One subject per note, short (4000 characters at most), with its source and confidence. Refused if it looks like a secret. Returns the id, created or updated, and close notes (proches): update one of them (pass its id) instead of keeping a duplicate. Pass id to update a note.',
       { titre: z.string().min(1).max(120), branche: z.string().max(60).describe('profil (shared by all organizations), decisions, lecons, ressources, or domaines/<dev|design|business|3d|science|autre>.'),
         body: z.string().min(1).max(4000).describe('Short text, in the length and language of the user.'),
         tags: z.array(z.string().max(40)).max(12).optional(), source: z.string().max(300).optional().describe('A URL, or "conversation YYYY-MM-DD".'),
-        confiance: z.enum(['haute', 'moyenne', 'faible']).optional(), a_verifier: z.boolean().optional(), id: z.string().max(120).optional().describe('Id of the note to update.') },
+        confiance: z.enum(['haute', 'moyenne', 'faible']).optional(), a_verifier: z.boolean().optional(), id: z.string().max(120).optional().describe('Id of the note to update.'),
+        commun: z.boolean().optional().describe('New note only: shared by every organization. Only for general knowledge with nothing about a client, a project or this organization.') },
       brain(a => cerebro.write(DATA_DIR, s.orgId, a), (a, r) => ({ id: r.id, action: r.action }))),
     tool('brain_forget', 'Removes a note that is wrong or out of date. It goes to a trash folder (reversible), with the reason.',
       { id: z.string().min(3).max(120), raison: z.string().min(1).max(300).describe('Why the note is removed.') }, brain(a => cerebro.forget(DATA_DIR, s.orgId, a.id, a.raison), a => ({ id: a.id, action: 'forgotten' }))),
@@ -739,11 +750,14 @@ async function runTurn(s, text) {
   // The first turn also copies what Claude Code's own memory knew about this project (that memory is off with Cerebro).
   if (cerebroOn(org) && !brainProfiles.has(s.id)) {
     try { if (cerebro.importClaudeMemory(DATA_DIR, org.id, claudeMemoryDir(org, s.cwd)).imported) brainChanged(org.id, { action: 'bulk' }); } catch (e) { console.error('[cerebro] memory import:', e.message); }
-    brainProfiles.set(s.id, cerebro.profileText(DATA_DIR));
+    brainUpkeep(org.id);
+    let map = '';
+    try { map = cerebro.brainMap(DATA_DIR, org.id); } catch (e) { console.error('[cerebro] map:', e.message); }
+    brainProfiles.set(s.id, { profile: cerebro.profileText(DATA_DIR), map });
   }
   // The settings of the levels: session, space, organization, application (levels.mjs).
   const chain = chainOfSession(s, org), lang = langOf(chain), answer = levels.pick(chain, 'answer');
-  const append = [smart ? CEREBRO_POLICY : '', cerebroOn(org) ? cerebro.brainPolicy(brainProfiles.get(s.id)) : '', lang ? LANG_POLICY(lang) : '', levels.answerPolicy(answer), terminalAvailable() ? PROC_POLICY : '', contextPolicy(org, s), varsPolicy(chain, org, s)].filter(Boolean).join('\n\n');
+  const append = [smart ? CEREBRO_POLICY : '', cerebroOn(org) ? cerebro.brainPolicy(brainProfiles.get(s.id)?.profile, brainProfiles.get(s.id)?.map) : '', lang ? LANG_POLICY(lang) : '', levels.answerPolicy(answer), terminalAvailable() ? PROC_POLICY : '', contextPolicy(org, s), varsPolicy(chain, org, s)].filter(Boolean).join('\n\n');
   refreshGit(s, { quiet: true });   // the position before Claude works: moves made outside the turn are not Claude's
 
   // Every tool that needs the user goes through here, including AskUserQuestion.
@@ -1286,9 +1300,10 @@ function applyOrgPatch(o, body) {
   if (body.sound && typeof body.sound === 'object' && !Array.isArray(body.sound)) o.sound = mergeSound(o.sound, body.sound);
   // Old clients send smartAgents: it is the same switch as cerebro.on, so it moves both.
   if (typeof body.smartAgents === 'boolean') { o.smartAgents = body.smartAgents; if (o.cerebro?.on !== undefined) o.cerebro = { ...o.cerebro, on: body.smartAgents }; }
-  // Cerebro: the switch, the expert domains, the automatic approval and its monthly cap, the council models (council.mjs).
+  // Cerebro: the switch, the automatic approval and its monthly cap, the council models (council.mjs).
   if (body.cerebro && typeof body.cerebro === 'object' && !Array.isArray(body.cerebro)) {
-    try { o.cerebro = { ...o.cerebro, ...council.cleanCerebro(body.cerebro, EXPERT_DOMAINS) }; } catch (e) { throw userError('Réglages Cerebro invalides'); }
+    try { o.cerebro = { ...o.cerebro, ...council.cleanCerebro(body.cerebro) }; } catch (e) { throw userError('Réglages Cerebro invalides'); }
+    delete o.cerebro.domains;   // the expert picker is gone: Claude picks the expert a question needs
     if (o.cerebro.monthlyCap === null) delete o.cerebro.monthlyCap;
   }
   // OpenRouter key: a secret, like the API key (never sent back, only openrouterKeySet). null removes it.
@@ -1719,12 +1734,12 @@ async function listModels(org) {
 // The brain (Cerebro) interface. Same guard as every /api route (the middleware above); no session and no model involved.
 // Every change tells the open views with { type: 'brain', orgId, id?, action? }; the profil is shared, so `shared` tells other organizations too.
 function brainChanged(orgId, { id, action } = {}) {
-  broadcast({ type: 'brain', orgId, ...(id ? { id } : {}), ...(action ? { action } : {}), ...(String(id || '').startsWith('profil/') || ['bulk', 'moved'].includes(action) ? { shared: true } : {}) });
+  broadcast({ type: 'brain', orgId, ...(id ? { id } : {}), ...(action ? { action } : {}), ...(/^(profil|commun)\//.test(String(id || '')) || ['bulk', 'moved'].includes(action) ? { shared: true } : {}) });
 }
 /** Claude used notes (search hits, a read): the open views light them up. Nothing changed, so nothing is reloaded. */
 function brainUsed(orgId, ids, how) {
   if (!ids.length) return;
-  broadcast({ type: 'brain', orgId, action: 'used', how, ids: ids.slice(0, 5), ...(ids.some(i => String(i).startsWith('profil/')) ? { shared: true } : {}) });
+  broadcast({ type: 'brain', orgId, action: 'used', how, ids: ids.slice(0, 5), ...(ids.some(i => /^(profil|commun)\//.test(String(i))) ? { shared: true } : {}) });
 }
 const brainOrg = req => getOrg(req.params.id).id;
 // OpenRouter models for the council picker: the live list (public, no key needed) and the automatic choice.
@@ -1761,7 +1776,7 @@ app.put('/api/orgs/:id/brain/note', wrap(async (req, res) => {
   res.json(r);
 }));
 app.post('/api/orgs/:id/brain/move', wrap(async (req, res) => {
-  const r = cerebro.move(DATA_DIR, brainOrg(req), String(req.body?.id || ''), req.body?.branche);
+  const r = cerebro.move(DATA_DIR, brainOrg(req), String(req.body?.id || ''), req.body?.branche, typeof req.body?.commun === 'boolean' ? req.body.commun : undefined);
   brainChanged(req.params.id, { id: r.id, action: 'moved' });
   res.json(r);
 }));
@@ -1784,6 +1799,49 @@ app.post('/api/orgs/:id/brain/purge', wrap(async (req, res) => {
   const count = cerebro.purge(DATA_DIR, brainOrg(req), String(req.body?.branche || ''));
   if (count) brainChanged(req.params.id, { action: 'bulk' });
   res.json({ count });
+}));
+// The brain folder: where it is, how many notes it holds. Changing it (on the computer only) copies the notes into the
+// new folder when that one is empty; a folder that already holds a brain (synced from another computer) is used as it is.
+const brainInfo = () => ({ dir: cerebro.rootOf(DATA_DIR), custom: !!store.cerebro?.dir, notes: cerebro.countFiles(cerebro.rootOf(DATA_DIR)) });
+app.get('/api/cerebro', wrap(async (req, res) => res.json(brainInfo())));
+app.put('/api/cerebro', localOnly, wrap(async (req, res) => {
+  const want = req.body?.dir ? path.resolve(expandHome(req.body.dir)) : null;
+  const from = cerebro.rootOf(DATA_DIR), to = want || path.join(DATA_DIR, 'cerebro');
+  if (want && !path.isAbsolute(expandHome(req.body.dir))) throw userError('Choisissez un dossier complet.');
+  if (inside(from, to) && to !== from) throw userError('Choisissez un dossier en dehors du cerveau actuel.');
+  try { fs.mkdirSync(to, { recursive: true }); fs.accessSync(to, fs.constants.W_OK); } catch { throw userError('Marcel Deck ne peut pas écrire dans ce dossier.'); }
+  let copied = 0;
+  if (to !== from && cerebro.countFiles(to) === 0 && cerebro.countFiles(from) > 0) {
+    fs.cpSync(from, to, { recursive: true, errorOnExist: false, force: false });
+    copied = cerebro.countFiles(to);
+  }
+  cerebro.setRoot(want);
+  if (want) store.cerebro = { ...store.cerebro, dir: want }; else delete store.cerebro;
+  saveSettings();
+  brainProfiles.clear();
+  for (const o of store.orgs) brainChanged(o.id, { action: 'bulk' });
+  res.json({ ...brainInfo(), copied });
+}));
+// Export: every note this organization sees, as one JSON file of Markdown notes. In the desktop app the file goes to
+// Downloads (its web view does not download); in a browser the page saves what GET returns.
+app.get('/api/orgs/:id/brain/export', wrap(async (req, res) => res.json(cerebro.exportBundle(DATA_DIR, brainOrg(req)))));
+app.post('/api/orgs/:id/brain/export', wrap(async (req, res) => {
+  const bundle = cerebro.exportBundle(DATA_DIR, brainOrg(req));
+  const dir = isDir(path.join(os.homedir(), 'Downloads')) ? path.join(os.homedir(), 'Downloads') : os.homedir();
+  const day = new Date().toISOString().slice(0, 10);
+  let file = path.join(dir, `cerebro-${day}.json`);
+  for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `cerebro-${day}-${n}.json`);
+  fs.writeFileSync(file, JSON.stringify(bundle, null, 1) + '\n');
+  res.json({ path: file, count: bundle.notes.length });
+}));
+// Import merges (cerebro.importBundle). The file comes as text: it may be larger than the JSON limit of the other routes.
+app.post('/api/orgs/:id/brain/import', express.text({ type: 'text/plain', limit: '40mb' }), wrap(async (req, res) => {
+  let bundle;
+  try { bundle = JSON.parse(String(req.body || '')); } catch { throw userError("Ce fichier n'est pas un export de Cerebro."); }
+  let r;
+  try { r = cerebro.importBundle(DATA_DIR, brainOrg(req), bundle); } catch (e) { throw userError("Ce fichier n'est pas un export de Cerebro."); }
+  if (r.created || r.updated) brainChanged(req.params.id, { action: 'bulk' });
+  res.json(r);
 }));
 // One entry (body or query `id`), or the whole trash when `all: true`. Never the whole trash by mistake.
 app.delete('/api/orgs/:id/brain/trash', wrap(async (req, res) => {

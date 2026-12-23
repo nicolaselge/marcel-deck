@@ -123,13 +123,13 @@ Coherence between domains beats isolated precision: an exact figure that contrad
 
 A verified fact becomes a brain note, so no later session pays for the same research:
 
-- branch `domaines/science`;
+- branch `domaines/science`, with `commun: true`: a verified fact of the real world serves every organization;
 - `titre`: subject — claim (short);
 - body: value, unit, conditions, dependencies, and the realism level it holds for;
 - `source`: the URL; `confiance`: haute / moyenne / faible (from `confidence`); `a_verifier` from `to_verify`;
 - tags: the domain code (ENV, BIO…) and the subject.
 
-Facts that only hold for a fictional world go to the organization's project notes, not as general science: add the tag `fiction` and the world's name.
+Facts that only hold for a fictional world go to the organization's project notes, not as general science (no `commun`): add the tag `fiction` and the world's name.
 
 ## 9. Quality rules
 

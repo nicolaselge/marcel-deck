@@ -773,11 +773,10 @@ export const EXPERT_DOMAINS = Object.keys(EXPERTS);
 /** Cerebro is one switch. Old organizations only have `smartAgents`: it keeps its meaning until `cerebro.on` is set. */
 export const cerebroOn = org => org?.cerebro?.on ?? (org?.smartAgents !== false);
 
-/** The agents of a session: the base agents, then the experts of the domains the organization keeps (all by default). Same settings, same result: the prompt cache stays valid. */
-export function deckAgents(org) {
-  const domains = Array.isArray(org?.cerebro?.domains) ? org.cerebro.domains : EXPERT_DOMAINS;
+/** The agents of a session: the base agents, then every expert (Claude picks the one a question needs). Always the same: the prompt cache stays valid. */
+export function deckAgents() {
   const out = { ...BASE_AGENTS };
-  for (const d of EXPERT_DOMAINS) if (domains.includes(d)) { const [name, make] = EXPERTS[d]; out[name] = make(); }
+  for (const d of EXPERT_DOMAINS) { const [name, make] = EXPERTS[d]; out[name] = make(); }
   return out;
 }
 /** Every agent the deck may give, to look an agent up by type. */
