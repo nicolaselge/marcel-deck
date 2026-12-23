@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "checked": "2026-12-23",
+  "engines": { "llm": "llama.cpp v1.2.0", "stt": "whisper.cpp v1.9.6" },
+  "models": [
+    {
+      "id": "qwen3.5-0.8b", "name": "Qwen3.5 0.8B", "vendor": "Qwen", "role": "small", "engine": "llm",
+      "arch": "qwen35", "kv": { "perToken": 14336, "fixed": 0 },
+      "repo": "ggml-org/Qwen3.5-0.8B-GGUF", "quant": "Q8_0",
+      "files": [{ "path": "Qwen3.5-0.8B-Q8_0.gguf", "size": 833590240, "sha256": "49738991d8d1441056f9048043a518bf61ff8c83bb51eed9b621358f7797da30" }],
+      "params": { "total": 0.8 }, "context": 262144, "languages": 201,
+      "licence": "apache-2.0", "commercial": true,
+      "strengths": ["fast", "multilingual", "light"], "limits": ["shallow"], "uses": ["titles", "classify", "extract"]
+    },
+    {
+      "id": "qwen3.5-4b", "name": "Qwen3.5 4B", "vendor": "Qwen", "role": "chat", "engine": "llm",
+      "arch": "qwen35", "kv": { "perToken": 32768, "fixed": 0 },
+      "repo": "unsloth/Qwen3.5-4B-GGUF", "quant": "Q4_K_M",
+      "files": [{ "path": "Qwen3.5-4B-Q4_K_M.gguf", "size": 2740937888, "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4" }],
+      "params": { "total": 4 }, "context": 262144, "languages": 201,
+      "licence": "apache-2.0", "commercial": true,
+      "strengths": ["fast", "multilingual", "long-context"], "limits": ["shallow"], "uses": ["summarize", "extract", "translate", "classify"]
+    },
+    {
+      "id": "gemma-4-e4b", "name": "Gemma 4 E4B", "vendor": "Google", "role": "chat", "engine": "llm",
+      "arch": "gemma4", "kv": { "perToken": 16384, "fixed": 20971520 },
+      "repo": "unsloth/gemma-4-E4B-it-GGUF", "quant": "Q4_K_M",
+      "files": [{ "path": "gemma-4-E4B-it-Q4_K_M.gguf", "size": 4977171584, "sha256": "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87" }],
+      "params": { "total": 8, "effective": 4.5 }, "context": 131072, "languages": 140,
+      "licence": "apache-2.0", "commercial": true,
+      "strengths": ["multilingual", "writing"], "limits": ["shallow"], "uses": ["summarize", "translate", "extract"]
+    },
+    {
+      "id": "qwen3.5-9b", "name": "Qwen3.5 9B", "vendor": "Qwen", "role": "chat", "engine": "llm",
+      "arch": "qwen35", "kv": { "perToken": 32768, "fixed": 0 },
+      "repo": "unsloth/Qwen3.5-9B-GGUF", "quant": "Q4_K_M",
+      "files": [{ "path": "Qwen3.5-9B-Q4_K_M.gguf", "size": 5680522464, "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8" }],
+      "params": { "total": 9 }, "context": 262144, "languages": 201,
+      "licence": "apache-2.0", "commercial": true,
+      "strengths": ["multilingual", "long-context", "reasoning"], "limits": [], "uses": ["summarize", "extract", "translate", "classify", "review"]
+    },
+    {
+      "id": "gemma-4-12b", "name": "Gemma 4 12B", "vendor": "Google", "role": "chat", "engine": "llm",
+      "arch": "gemma4", "kv": { "perToken": 16384, "fixed": 335544320 },
+      "repo": "unsloth/gemma-4-12b-it-GGUF", "quant": "Q4_K_M",
+      "files": [{ "path": "gemma-4-12b-it-Q4_K_M.gguf", "size": 7121861440, "sha256": "0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42" }],
+      "params": { "total": 12 }, "context": 262144, "languages": 140,
+      "licence": "apache-2.0", "commercial": true,
+      "strengths": ["multilingual", "writing", "long-context"], "limits": [], "uses": ["summarize", "translate", "extract", "review"]
+    },
+    {
+      "id": "gpt-oss-20b", "name": "gpt-oss 20B", "vendor": "OpenAI", "role": "chat", "engine": "llm",
+      "arch": "gpt-oss", "kv": { "perToken": 49152, "fixed": 0 }, "experts": 32,
+      "repo": "unsloth/gpt-oss-20b-GGUF", "quant": "Q4_K_M",
+      "files": [{ "path": "gpt-oss-20b-Q4_K_M.gguf", "size": 11624759488, "sha256": "c27536640e410032865dc68781d80a08b98f8db5e93575919af8ccc0568aeb4f" }],
+      "params": { "total": 21, "active": 3.6 }, "context": 131072, "languages": 0,
+      "licence": "apache-2.0", "commercial": true,
+      "strengths": ["reasoning", "fast", "tools"], "limits": ["english-first"], "uses": ["extract", "classify", "review"]
+    },
+    {
+      "id": "qwen3.8-27b", "name": "Qwen3.8 27B", "vendor": "Qwen", "role": "chat", "engine": "llm",
+      "arch": "qwen35", "kv": { "perToken": 65536, "fixed": 0 },
+      "repo": "unsloth/Qwen3.8-27B-GGUF", "quant": "UD-Q4_K_M",
+      "files": [{ "path": "Qwen3.8-27B-UD-Q4_K_M.gguf", "size": 16564259744, "sha256": "1bce504dfecd84153666928a41d8a66706f0158d3a317bc5196b72819d7dc529" }],
+      "params": { "total": 27 }, "context": 262144, "languages": 201,
+      "licence": "apache-2.0", "commercial": true,
+      "strengths": ["reasoning", "code", "long-context"], "limits": ["heavy", "slow"], "uses": ["review", "extract", "summarize"]
+    },
+    {
+      "id": "gemma-4-26b-a4b", "name": "Gemma 4 26B A4B", "vendor": "Google", "role": "chat", "engine": "llm",
+      "arch": "gemma4", "kv": { "perToken": 20480, "fixed": 209715200 }, "experts": 128,
+      "repo": "unsloth/gemma-4-26B-A4B-it-GGUF", "quant": "UD-Q4_K_M",
+      "files": [{ "path": "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf", "size": 16947541728, "sha256": "f2c28b3dc4776931ac6f879e11f203dec637ea0f14267a86ec8f6165f63f293f" }],
+      "params": { "total": 25.2, "active": 3.8 }, "context": 262144, "languages": 140,
+      "licence": "apache-2.0", "commercial": true,
+      "strengths": ["fast", "multilingual", "writing", "reasoning"], "limits": ["heavy"], "uses": ["summarize", "translate", "extract", "review"]
+    },
+    {
+      "id": "qwen4-35b-a3b", "name": "Qwen4 35B A3B", "vendor": "Qwen", "role": "chat", "engine": "llm",
+      "arch": "qwen4exp", "kv": { "perToken": 22528, "fixed": 0 }, "experts": 256,
+      "repo": "unsloth/Qwen4-35B-A3B-GGUF", "quant": "UD-Q4_K_M",
+      "files": [
+        { "path": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", "size": 23664328800, "sha256": "d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433" },
+        { "path": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf", "size": 11520258240, "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4" }
+      ],
+      "params": { "total": 35, "active": 3 }, "context": 1048576, "languages": 201,
+      "licence": "apache-2.0", "commercial": true,
+      "strengths": ["fast", "reasoning", "code", "long-context"], "limits": ["heavy"], "uses": ["review", "extract", "summarize", "translate"]
+    },
+    {
+      "id": "qwen3-embedding-0.6b", "name": "Qwen3 Embedding 0.6B", "vendor": "Qwen", "role": "embed", "engine": "llm",
+      "arch": "qwen3", "kv": { "perToken": 114688, "fixed": 0 },
+      "repo": "Qwen/Qwen3-Embedding-0.6B-GGUF", "quant": "Q8_0",
+      "files": [{ "path": "Qwen3-Embedding-0.6B-Q8_0.gguf", "size": 639150592, "sha256": "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439" }],
+      "params": { "total": 0.6 }, "context": 32768, "languages": 100, "dims": 1024, "pooling": "last",
+      "licence": "apache-2.0", "commercial": true,
+      "strengths": ["multilingual", "light"], "limits": [], "uses": ["search"]
+    },
+    {
+      "id": "whisper-base", "name": "Whisper Base", "vendor": "OpenAI", "role": "voice", "engine": "stt",
+      "repo": "ggerganov/whisper.cpp", "quant": "Q5_1",
+      "files": [{ "path": "ggml-base-q5_1.bin", "size": 59707625, "sha256": "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898" }],
+      "params": { "total": 0.074 }, "languages": 99,
+      "licence": "mit", "commercial": true,
+      "strengths": ["fast", "light"], "limits": ["approximate"], "uses": ["dictation"]
+    },
+    {
+      "id": "whisper-small", "name": "Whisper Small", "vendor": "OpenAI", "role": "voice", "engine": "stt",
+      "repo": "ggerganov/whisper.cpp", "quant": "Q5_1",
+      "files": [{ "path": "ggml-small-q5_1.bin", "size": 190085487, "sha256": "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb" }],
+      "params": { "total": 0.244 }, "languages": 99,
+      "licence": "mit", "commercial": true,
+      "strengths": ["fast", "multilingual"], "limits": [], "uses": ["dictation"]
+    },
+    {
+      "id": "whisper-large-v3-turbo", "name": "Whisper Large v3 Turbo", "vendor": "OpenAI", "role": "voice", "engine": "stt",
+      "repo": "ggerganov/whisper.cpp", "quant": "Q5_0",
+      "files": [{ "path": "ggml-large-v3-turbo-q5_0.bin", "size": 574041195, "sha256": "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2" }],
+      "params": { "total": 0.809 }, "languages": 99,
+      "licence": "mit", "commercial": true,
+      "strengths": ["accurate", "multilingual"], "limits": [], "uses": ["dictation"]
+    }
+  ]
+}
