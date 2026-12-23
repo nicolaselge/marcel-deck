@@ -12,5 +12,8 @@
        The official Node.js binary carries the same entitlement. -->
   <key>com.apple.security.cs.disable-library-validation</key>
   <true/>
+  <!-- Dictation: the microphone, asked from the user at the first use. The camera is never requested. -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
 </dict>
 </plist>

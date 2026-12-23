@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Prepares what the desktop bundle embeds, for one target:
 //   src-tauri/binaries/marcel-deck-node-<triple>[.exe]   the official Node.js binary (checked against SHASUMS256.txt)
+//   src-tauri/binaries/marcel-deck-llm-<triple>[.exe], marcel-deck-stt-<triple>[.exe]   local model engines built from source (engines.mjs)
 //   src-tauri/resources/server/              server/ with its production dependencies for the target
 //   src-tauri/resources/server/vision/deck-vision   macOS only: the image helper compiled from vision/DeckVision.swift
 //   src-tauri/resources/web/                 web/ without web/dev/
@@ -12,6 +13,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { prepareEngines } from './engines.mjs';
 
 // Node.js 22 LTS. Change this one line to update the bundled Node (or set MARCEL_NODE_VERSION).
 const NODE_VERSION = process.env.MARCEL_NODE_VERSION || 'v22.23.5';
@@ -104,7 +106,11 @@ if (flag('--force')) have = {};
 const NODE_NAME = 'marcel-deck-node';
 const nodeBin = path.join(binDir, `${NODE_NAME}-${triple}${target.exe ? '.exe' : ''}`);
 
-if (flag('--if-missing') && have.triple === triple && fs.existsSync(nodeBin)) {
+// The engines are optional when MARCEL_ENGINES_OPTIONAL=1 (no cmake): then their absence does not count.
+const engineBins = ['marcel-deck-llm', 'marcel-deck-stt'].map(n => path.join(binDir, `${n}-${triple}${target.exe ? '.exe' : ''}`));
+const enginesPresent = process.env.MARCEL_ENGINES_OPTIONAL === '1' || engineBins.every(f => fs.existsSync(f));
+
+if (flag('--if-missing') && have.triple === triple && fs.existsSync(nodeBin) && enginesPresent) {
   log('already prepared (use "npm run prepare" to refresh).');
   process.exit(0);
 }
@@ -202,6 +208,8 @@ try {
   prepareServer();
   prepareVision();
   prepareWeb();
+  // Local model engines: llama.cpp and whisper.cpp built from source (cached, stamped; see engines.mjs).
+  prepareEngines({ triple, force: flag('--force'), log });
   fs.writeFileSync(stampFile, JSON.stringify(want, null, 2));
   log('done');
 } catch (e) {

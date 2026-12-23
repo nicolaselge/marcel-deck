@@ -25,6 +25,7 @@ use serde::Serialize;
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    webview::{PermissionKind, PermissionResponse},
     AppHandle, DragDropEvent, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
@@ -141,6 +142,9 @@ struct Paths {
     node: PathBuf,
     script: PathBuf,
     web: PathBuf,
+    /// Local model engines (text, voice). Optional: a build without them still runs.
+    llm: Option<PathBuf>,
+    stt: Option<PathBuf>,
 }
 
 fn bundle_paths(app: &AppHandle) -> Result<Paths, String> {
@@ -149,7 +153,8 @@ fn bundle_paths(app: &AppHandle) -> Result<Paths, String> {
     let dir = plain(exe.parent().unwrap_or(Path::new(".")).to_path_buf());
     let node = dir.join(if cfg!(windows) { "marcel-deck-node.exe" } else { "marcel-deck-node" });
     let res = plain(app.path().resource_dir().map_err(|e| e.to_string())?);
-    let paths = Paths { node, script: res.join("server").join("server.mjs"), web: res.join("web") };
+    let engine = |name: &str| Some(dir.join(if cfg!(windows) { format!("{name}.exe") } else { name.to_string() })).filter(|p| p.exists());
+    let paths = Paths { node, script: res.join("server").join("server.mjs"), web: res.join("web"), llm: engine("marcel-deck-llm"), stt: engine("marcel-deck-stt") };
     for p in [&paths.node, &paths.script, &paths.web] {
         if !p.exists() {
             return Err(format!("Missing from the app bundle: {}", p.display()));
@@ -178,6 +183,13 @@ fn server_env(app: &AppHandle, paths: &Paths) -> HashMap<OsString, OsString> {
     // The server takes the key out of its environment at once: Claude and the terminals never see it.
     env.insert("MARCEL_DECK_LOCAL_KEY".into(), deck.local_key.lock().unwrap().clone().into());
     env.insert("PUBLIC_DIR".into(), paths.web.clone().into());
+    // Engines of the bundle: absolute paths, set only when the file exists. An inherited value never stays.
+    for (key, path) in [("MARCEL_DECK_LLM", &paths.llm), ("MARCEL_DECK_STT", &paths.stt)] {
+        match path {
+            Some(p) => env.insert(key.into(), p.clone().into()),
+            None => env.remove(&OsString::from(key)),
+        };
+    }
     // Default projects folder of a first start. Later the folder of each organization is in the settings.
     if env.get(&OsString::from("WORKSPACE")).map(|v| v.is_empty()).unwrap_or(true) {
         let docs = app.path().document_dir().or_else(|_| app.path().home_dir()).unwrap_or_else(|_| PathBuf::from("."));
@@ -568,6 +580,22 @@ fn navigation_allowed(app: &AppHandle, url: &Url) -> bool {
     ok
 }
 
+/// Dictation needs the microphone. Only the microphone, and only for a page of the local server (the window
+/// shows nothing else). Camera and screen capture are refused; any other request keeps the system's default.
+/// The wry version in use gives the handler the kind of permission and the webview, not the origin: the webview's URL is checked.
+fn microphone_only(webview: tauri::Webview, kind: PermissionKind) -> PermissionResponse {
+    match kind {
+        PermissionKind::Microphone => {
+            let local = webview.url().ok().is_some_and(|u| {
+                u.scheme() == "http" && u.host_str() == Some("127.0.0.1") && webview.app_handle().state::<Deck>().ports.lock().unwrap().contains(&u.port_or_known_default().unwrap_or(0))
+            });
+            if local { PermissionResponse::Allow } else { PermissionResponse::Deny }
+        }
+        PermissionKind::Camera | PermissionKind::DisplayCapture => PermissionResponse::Deny,
+        _ => PermissionResponse::Default,
+    }
+}
+
 fn build_window(app: &AppHandle) -> tauri::Result<()> {
     let nav = app.clone();
     let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("index.html".into()))
@@ -576,6 +604,7 @@ fn build_window(app: &AppHandle) -> tauri::Result<()> {
         .min_inner_size(420.0, 320.0)
         .background_color(tauri::window::Color(13, 15, 36, 255))
         .on_navigation(move |url| navigation_allowed(&nav, url))
+        .on_permission_request(|webview, kind| microphone_only(webview, kind))
         .build()?;
     *app.state::<Deck>().startup_url.lock().unwrap() = window.url().ok();
     // Closing the window keeps the app (and the sessions) alive behind the tray icon.

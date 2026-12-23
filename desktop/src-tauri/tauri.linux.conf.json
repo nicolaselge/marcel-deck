@@ -3,10 +3,12 @@
   "bundle": {
     "linux": {
       "deb": {
-        "desktopTemplate": "linux/marcel-deck.desktop"
+        "desktopTemplate": "linux/marcel-deck.desktop",
+        "depends": ["libvulkan1"]
       },
       "rpm": {
-        "desktopTemplate": "linux/marcel-deck.desktop"
+        "desktopTemplate": "linux/marcel-deck.desktop",
+        "depends": ["vulkan-loader"]
       }
     }
   }

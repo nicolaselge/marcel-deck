@@ -81,6 +81,28 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
 
+      # Local model engines (llama.cpp, whisper.cpp) are built from source: Metal on macOS, Vulkan on Windows and Linux.
+      # cmake and git come with the three runner images; Ninja too on macOS and Linux (the script uses it when found).
+      # The Vulkan SDK (headers, loader, glslc shader compiler) is pinned here; it sets VULKAN_SDK for cmake.
+      - name: Vulkan SDK (Windows, Linux)
+        if: env.WANTED == 'true' && (startsWith(matrix.os, 'ubuntu') || startsWith(matrix.os, 'windows'))
+        uses: jakoch/install-vulkan-sdk-action@a1ad645e5ad5074820eecac037d488aa236da65c   # v1.8.2
+        with:
+          vulkan_version: 1.4.313.2
+          cache: true
+
+      - name: Install Ninja (Linux)
+        if: env.WANTED == 'true' && startsWith(matrix.os, 'ubuntu')
+        run: sudo apt-get install -y ninja-build
+
+      # Keyed by the pinned commits (engines.mjs) and the target: a change of pin builds again.
+      - name: Cache the engine sources and builds
+        if: env.WANTED == 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830   # v4
+        with:
+          path: desktop/.cache/engines
+          key: engines-${{ matrix.target }}-${{ hashFiles('desktop/scripts/engines.mjs') }}
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
         if: env.WANTED == 'true'
         with:
@@ -102,13 +124,14 @@ jobs:
         working-directory: desktop
         run: npm ci
 
-      # Node.js binary (checked against SHASUMS256.txt), server/ with the dependencies of the target, web/.
+      # Node.js binary (checked against SHASUMS256.txt), server/ with the dependencies of the target, web/,
+      # and the two engines (the first build takes several minutes; the cache above keeps the next ones short).
       - name: Prepare the bundle content
         if: env.WANTED == 'true'
         working-directory: desktop
         run: node scripts/prepare.mjs --target ${{ matrix.target }}
 
-      # Tauri signs the app and its two programs, not the files in Resources. Notarization checks every program of
+      # Tauri signs the app and its programs (Node.js and the two engines), not the files in Resources. Notarization checks every program of
       # the bundle, so the native modules that come ad-hoc signed (node-pty) get the Developer ID signature here.
       - name: Sign the native modules (macOS)
         if: env.WANTED == 'true' && startsWith(matrix.os, 'macos')
