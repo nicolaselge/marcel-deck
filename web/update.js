@@ -80,6 +80,10 @@ export function initUpdate(helpers) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) auto(); });
 }
 
+/** What the app knows of its updates: { supported, phase, current, version, error } or null before the first check. */
+export const updateInfo = () => info;
+/** Opens the update window: the notes of the new version, the download and the restart. */
+export const openUpdate = () => openBox();
 /** True in a desktop app that can update itself: the palette offers "Check for updates". */
 export const canUpdate = () => !!bridge() && info?.supported !== false;
 
@@ -125,7 +129,7 @@ function paintButton() {
   if (!btn) {
     btn = x.h(`<button type="button" class="ibtn update-btn" id="openUpdate">${x.ico('arrow-circle-up')}</button>`);
     btn.onclick = openBox;
-    $('#openStats').before(btn);
+    $('.tb-sep').before(btn);   // beside the mark of the application, whose menu has the updates
   }
   btn.dataset.tip = label; btn.setAttribute('aria-label', label);
 }

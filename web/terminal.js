@@ -6,6 +6,7 @@
 
 import { t } from './i18n.js';
 import { isMac } from './keys.js';
+import { sc, hit } from './shortcuts.js';
 
 let x;
 /** session id -> { sid, host, term, fit, gen, got, status, code, signal, shell, joined, dock, wantFocus } */
@@ -23,7 +24,7 @@ const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const panesOf = sid => [...document.querySelectorAll('.pane[data-sid]')].filter(p => p.dataset.sid === sid);
 
 /** The app shortcut that opens the terminal: Alt+T, by key position (same place on every keyboard layout). */
-export const termKey = e => e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyT';
+export const termKey = e => hit(e, 'terminal');   // the keys the user chose (shortcuts.js)
 
 const prefs = sid => x.state.ui.term?.[sid] || {};
 function setPrefs(sid, patch) {
@@ -437,7 +438,7 @@ export function pruneTerminals() {
 /** Adds the terminal button and the dock to a pane that app.js just built. */
 export function mountTerminal(pane, s) {
   const sid = s.id;
-  const btn = x.h(`<button type="button" class="ibtn sm term-btn" aria-pressed="false" data-kbd="alt+T">${x.ico('terminal-window')}</button>`);
+  const btn = x.h(`<button type="button" class="ibtn sm term-btn" aria-pressed="false" data-sc="terminal" data-kbd="${sc('terminal')}">${x.ico('terminal-window')}</button>`);
   btn.setAttribute('aria-label', t('Terminal'));
   btn.dataset.tip = t('Terminal de la session');
   btn.onclick = () => setTerminal(sid, !prefs(sid).open, { focus: true });

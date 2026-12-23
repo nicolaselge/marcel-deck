@@ -88,7 +88,26 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { o
   border-bottom: 1px solid var(--line); position: relative; z-index: 6;
   background: color-mix(in oklab, var(--deck) 70%, transparent); backdrop-filter: blur(16px) saturate(1.2);
 }
-.topbar .spacer { flex: 1; min-width: 8px; }
+/* Three zones: the application and the state of the organization on the left, its spaces in the middle, its tools on
+   the right. The two sides grow alike, so the spaces stay centered; a side never shrinks below its content: the tabs fold first. */
+.tb-side { display: flex; align-items: center; gap: inherit; flex: 1 0 0; min-width: max-content; }
+.tb-right { justify-content: flex-end; }
+.topbar > .boards { margin-inline: 4px; }
+.tb-sep { flex: none; width: 1px; height: 22px; background: var(--line2); border-radius: 1px; }
+/* The mark of the application: the menu of everything that is not one organization. */
+.app-mark { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; transition: background .15s, transform .1s ease-out; }
+.app-mark:hover, .app-mark.open { background: var(--hover); }
+.app-mark:active { transform: scale(.94); }
+.app-mark svg { width: 24px; height: 24px; overflow: visible; }
+.app-mark .am-ring { fill: none; stroke: var(--accent); stroke-width: 2.4; }
+.app-mark .am-sat { fill: var(--accent2); transform-origin: 16px 16px; transition: transform .6s var(--spring); }
+.app-mark:hover .am-sat, .app-mark.open .am-sat { transform: rotate(40deg); }
+.app-mark:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.app-mark .badge { position: absolute; top: -3px; right: -5px; }
+.chip.agents b, .chip.procs b { font-variant-numeric: tabular-nums; }
+.chip.agents .ph { font-size: 15px; }
+.chip.agents { color: var(--run); }
+@media (prefers-reduced-motion: reduce) { .app-mark .am-sat { transition: none; } }
 
 .ibtn {
   position: relative; width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 10px; color: var(--muted);
@@ -814,7 +833,7 @@ html[data-motion=calm] .org-tile::after { animation: none; }
 @media (max-width: 760px) {
   .topbar { gap: 4px; padding: 0 8px; }
   /* Phone: nothing in the top bar may cost width while it shows nothing. */
-  .topbar .spacer { min-width: 0; }
+  .tb-sep { display: none; }
   .radar:not(:has(.chip:not(.zero))) { display: none; }
   .composer { padding-inline: 8px; }
   .dialog:has(.settings) header p { display: none; }
@@ -886,7 +905,7 @@ html[data-motion=calm] .org-tile::after { animation: none; }
 /* ---------- Finger: targets of at least 44 px with 8 px between them (Apple HIG, WCAG 2.5.5) ---------- */
 @media (pointer: coarse) {
   .topbar { gap: 8px; }
-  .topbar .ibtn, .pane-head .ibtn, .ibtn.sm { width: 44px; height: 44px; }
+  .topbar .ibtn, .pane-head .ibtn, .ibtn.sm, .app-mark { width: 44px; height: 44px; }
   .boards { gap: 8px; }
   .board-tab { height: 44px; }
   .board-tab.active::after { bottom: -7px; }   /* stays on the bottom edge of the 58px bar */
@@ -917,16 +936,22 @@ html[data-motion=calm] .org-tile::after { animation: none; }
   .dock .add { flex: none; }
 }
 @media (max-width: 760px) {
-  /* The organization name takes the remaining space and is truncated cleanly. */
+  /* The organization name takes the remaining space and is truncated cleanly: the left side gives way, the tools keep their place. */
+  .tb-side { min-width: 0; }
+  .tb-left { flex: 1 1 auto; }
+  .tb-right { flex: none; }
   .org-switch { flex: 0 1 auto; min-width: 0; max-width: none; }
   .org-switch .org-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
-@media (max-width: 760px) {
-  /* On a phone, the "waiting" counter only appears when there is something to show: the organization name keeps its room. */
+@media (max-width: 1000px) {
+  /* On a phone or a narrow window, the counters only appear when there is something to show: the spaces keep their room. */
   .radar .chip.zero { display: none; }
+  .radar:not(:has(.chip:not(.zero))) { display: none; }
 }
 /* On a narrow phone the plan ring takes the place of the statistics button: its detail has the link to the statistics. */
 @media (max-width: 480px) { .topbar:has(.quota:not([hidden]):not(.off)) #openStats { display: none; } }
+/* On a narrow phone the tile of the organization says which one it is: its name would show only a few letters. */
+@media (max-width: 480px) { .org-switch .org-meta { display: none; } }
 
 /* ---------- Collapsible button: on a phone it keeps only its icon (trash, floppy disk…) ---------- */
 /* Only for icons that everybody understands. The name is still read by screen readers (aria-label). */

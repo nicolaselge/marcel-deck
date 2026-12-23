@@ -204,8 +204,11 @@ export function ctxRing(pct, size = 16) {
 
 // ---------- View ----------
 
-export async function openStats(sessionId) {
+// scope: 'org' from the tools of an organization, 'all' from the menu of the application. Unset: as the user left it.
+let scopeSeg = null;
+export async function openStats(sessionId, scope) {
   if (sessionId) sel = sessionId;
+  if (scope && scope !== x.state.ui.statsScope) { x.state.ui.statsScope = scope; x.saveUi(); if (root) { scopeSeg?.setValue(scope); paint(); loadLimits(); } }
   if (!root) {
     x.beforeView?.();   // another full view (Cerebro) gives way
     root = x.h(`<section class="stats" id="statsView" aria-label="${t('Statistiques')}">
@@ -233,7 +236,7 @@ export async function openStats(sessionId) {
     </section>`);
     $('[data-a=close]').onclick = () => closeStats();
     $('[data-a=relimit]').onclick = () => loadLimits(true);
-    $('[data-slot=scope]').replaceWith(x.segmented({ value: x.state.ui.statsScope || 'all', label: t('Périmètre'), options: [{ value: 'all', label: t('Toutes') }, { value: 'org', label: x.activeOrg().name }], onChange: v => { x.state.ui.statsScope = v; x.saveUi(); paint(); loadLimits(); } }));
+    $('[data-slot=scope]').replaceWith(scopeSeg = x.segmented({ value: x.state.ui.statsScope || 'all', label: t('Périmètre'), options: [{ value: 'all', label: t('Toutes') }, { value: 'org', label: x.activeOrg().name }], onChange: v => { x.state.ui.statsScope = v; x.saveUi(); paint(); loadLimits(); } }));
     $('[data-slot=sort]').replaceWith(x.segmented({ value: sortKey, label: t('Trier par'), options: [{ value: 'speed', label: t('Célérité') }, { value: 'cost', label: t('Coût') }, { value: 'recent', label: t('Récent') }], onChange: v => { sortKey = v; paintTable(); } }));
     $('[data-slot=range]').replaceWith(x.segmented({ value: range, label: t('Période'), options: [{ value: '24h', label: t('24 h') }, { value: '30d', label: t('30 jours') }], onChange: v => { range = v; paintChart(); } }));
     root.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.scrim, .pop')) { e.stopPropagation(); sel && !wide() ? closeDetail() : closeStats(); } });

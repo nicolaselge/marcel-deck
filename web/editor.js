@@ -5,6 +5,7 @@
 import { t, lang, locale } from './i18n.js';
 import { openInEditor } from './external.js';
 import { isMac } from './keys.js';
+import { sc } from './shortcuts.js';
 
 let x;
 let view = null;       // the open view: { el, sid, root, nodes, open, marks, file, editor, states, found, cursor, … }
@@ -63,7 +64,7 @@ export function openOutside(sid, path, line) {
 
 /** Button of a pane: the light editor. The folder in the user's code editor is in the session menu. */
 export function editorButton(sid) {
-  const ed = x.h(`<button type="button" class="ibtn sm pane-ed" aria-label="${t("Ouvrir l'éditeur de fichiers")}" data-tip="${t("Ouvrir l'éditeur de fichiers")}" data-kbd="alt+E">${x.ico('code')}</button>`);
+  const ed = x.h(`<button type="button" class="ibtn sm pane-ed" aria-label="${t("Ouvrir l'éditeur de fichiers")}" data-tip="${t("Ouvrir l'éditeur de fichiers")}" data-sc="editor" data-kbd="${sc('editor')}">${x.ico('code')}</button>`);
   ed.onclick = () => openEditor(sid);
   return ed;
 }

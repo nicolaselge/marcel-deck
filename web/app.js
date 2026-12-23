@@ -2,10 +2,11 @@
 
 import { t, lang, locale, LANGS, setLang, many, comma, pct, sep } from './i18n.js';
 import { kbd, keyText, isMac } from './keys.js';
+import { sc, hit, setCustom, paintShortcuts, SHORTCUTS, FIXED, comboOf, usable, takenBy, defaultOf } from './shortcuts.js';
 import { initGit, paintGit, onGit, gitEvent, openGitView, closeGitView, gitOpen, branchPicker } from './git.js';
 import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pruneTerminals, setTerminal, toggleTerminal, terminalOpen, termKey, openFolderTerminal, closeFolderTerminal, folderTerminalOpen, showTerminalTab, paintTermProcs } from './terminal.js';
 import { openInEditor } from './external.js';
-import { initUpdate, check as checkUpdate, canUpdate } from './update.js';
+import { initUpdate, check as checkUpdate, canUpdate, updateInfo, openUpdate } from './update.js';
 import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButton, onFs, openOutside } from './editor.js';
 import { initWork, openInbox, refreshInbox, waitingSessions, paintTasks, openTasks, undoFrom, forkSession, worktreeOf, worktreeFields, worktreeChoice, promptsEditor, promptsOf, promptScopeTag, openPromptLibrary, PLACEHOLDER, PROMPT_SIGN, promptSlug, skillsEditor } from './work.js';
 import { initLevels, chainOf, valueOf, pickFrom, claudeFields, viewField, levelPatch, toolsEditor, toolsDisclosure, LEVEL_NAMES } from './levels.js';
@@ -1108,7 +1109,7 @@ function dialog(inner, { className = '', onClose, scrimClass = '' } = {}) {
   };
   const onKey = e => {
     if (e.key !== 'Escape' || openPop) return;
-    if (e.target.closest?.('.term-view')) return;   // Escape belongs to the program in the terminal
+    if (e.target.closest?.('.term-view, .sc-rec')) return;   // Escape belongs to the program in the terminal, or gives up recording a shortcut
     if (scrim !== $$('.scrim:not(.closing)').at(-1)) return;   // only the top dialog
     e.stopPropagation(); close();
   };
@@ -1190,7 +1191,7 @@ function connect() {
     else if (msg.type === 'event') onEvent(msg.sessionId, msg.event);
     else if (msg.type === 'orgs') onOrgs(msg.orgs);
     else if (msg.type === 'prompts') state.prompts = msg.prompts || [];   // the library shared by every organization
-    else if (msg.type === 'app') { state.app = msg.app || {}; $$('.pane[data-sid]').forEach(pane => { const s = state.sessions.get(pane.dataset.sid); if (s) { updatePane(pane, s); paintLight(pane, s); } }); }   // settings of the application
+    else if (msg.type === 'app') { state.app = msg.app || {}; setCustom(state.app.keys); paintShortcuts(); $$('.pane[data-sid]').forEach(pane => { const s = state.sessions.get(pane.dataset.sid); if (s) { updatePane(pane, s); paintLight(pane, s); } }); }   // settings of the application
     else if (msg.type === 'toast') toast(msg.key ? t(msg.key, msg.vars) : t(msg.text), msg.level);
     else if (msg.type === 'stats') onStats(msg.sessionId, msg.sum);
     else if (msg.type === 'brain') onBrain(msg);   // a note was written, moved or removed: an open Cerebro view reads the brain again
@@ -1393,6 +1394,42 @@ function procListEl(list, opts = {}) {
 }
 
 // The count in the top bar (hidden at zero), on the list button and in the list when the bar has no room for it.
+/** Agents at work in the background in this organization (sub-agents, workflows, shells): one chip, a menu of their sessions. */
+function paintAgentChip() {
+  const list = orgSessions(activeOrg().id).filter(s => s.tasks?.length), n = list.reduce((k, s) => k + s.tasks.length, 0);
+  const chip = $('#agentChip');
+  chip.hidden = !n;
+  if (!n) { chip.innerHTML = ''; return; }
+  const label = many(n) ? t('{n} tâches de fond', { n }) : t('{n} tâche de fond', { n });
+  chip.innerHTML = `${ico('stack')}<b>${n}</b>`;
+  chip.setAttribute('aria-label', label); chip.dataset.tip = label;
+  chip.onclick = () => chip.classList.contains('open') ? closePopover() : openMenu(chip, [{ heading: label },
+    ...list.map(s => ({ icon: 'ph ph-stack', label: s.title, sub: many(s.tasks.length) ? t('{n} tâches de fond', { n: s.tasks.length }) : t('{n} tâche de fond', { n: s.tasks.length }), run: () => openSession(s.id) }))],
+    { minWidth: 240, onClose: () => chip.classList.remove('open') }) && chip.classList.add('open');
+}
+
+/** The menu of the application: what belongs to no organization. */
+function openAppMenu() {
+  const btn = $('#appMenu');
+  if (btn.classList.contains('open')) return closePopover();
+  const up = updateInfo(), waiting = up?.supported && ['available', 'downloading', 'installing', 'failed'].includes(up.phase);
+  btn.classList.add('open');
+  openMenu(btn, [
+    { heading: 'Marcel Deck' },
+    { icon: 'ph ph-sliders-horizontal', label: t("Réglages de l'application"), keys: sc('appSettings'), run: () => appSettingsDialog() },
+    { icon: 'ph ph-chart-line-up', label: t("Statistiques de l'application"), sub: t('Toutes les organisations'), run: () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(null, 'all'); } },
+    ...(noKeyboard() ? [] : [{ icon: 'ph ph-keyboard', label: t('Raccourcis clavier'), run: () => appSettingsDialog({ tab: 'keys' }) }]),
+    ...(canUpdate() ? [waiting ? { icon: 'ph ph-arrow-circle-up', label: t('Mise à jour disponible : version {v}', { v: up.version || '' }), run: openUpdate }
+      : { icon: 'ph ph-arrow-circle-up', label: t('Rechercher une mise à jour'), run: () => checkUpdate({ manual: true }) }] : []),
+    ...(lockAvailable() ? [{ sep: true }, { icon: 'ph ph-lock-simple', label: t('Verrouiller'), keys: sc('lock'), run: () => lockNow() }] : []),
+  ], { minWidth: 260, onClose: () => btn.classList.remove('open') });
+}
+// A phone or a tablet without a keyboard: no shortcut to show or to change.
+const noKeyboard = () => matchMedia('(hover: none) and (pointer: coarse)').matches;
+// The lock comes with the security settings (lock screen): until then, nothing to lock.
+const lockAvailable = () => typeof window.__deckLock === 'function';
+const lockNow = () => window.__deckLock?.();
+
 function paintProcChip() {
   const list = procList(tm => tm.owner.orgId === activeOrg().id), n = list.length;
   const label = n ? procCountLabel(n) : '';
@@ -1726,16 +1763,17 @@ function learnSpaces(o) {
 function renderAll(enter) { renderOrgSwitch(); paintQuota(false); renderTop(); renderRail(); renderStage(enter); }
 
 function renderTop() {
-  const quota = $('#quota'), bar = quota.parentElement, nav = $('#boards');
+  const quota = $('#quota'), bar = $('.topbar'), nav = $('#boards');
   quota.classList.remove('compact');   // all the rings first; see the end
   $('#app').classList.remove('procs-fold', 'quota-fold');
   paintProcChip();
+  paintAgentChip();
   renderBoards();
   const c = { ...orgCounts(activeOrg().id), waiting: waitingSessions().length };   // what waits is counted in every organization
   const radar = $('#radar');
   radar.innerHTML = '';
   for (const [k, label, tipText] of [['waiting', t('attendent'), t('Répondre à ce qui attend, dans toutes les sessions')], ['running', t('travaillent'), t('Aller à une session au travail')], ['unread', t('à lire'), t('Aller à la prochaine réponse non lue')]]) {
-    const b = h(`<button class="chip ${c[k] ? 'on' : 'zero'}" data-k="${k}" data-tip="${tipText}" ${k === 'waiting' ? 'data-kbd="mod+I" aria-haspopup="dialog"' : ''}><span class="orb" data-s="${c[k] ? k : 'idle'}"></span>${c[k]}<span class="lbl"> ${label}</span></button>`);
+    const b = h(`<button class="chip ${c[k] ? 'on' : 'zero'}" data-k="${k}" data-tip="${tipText}" ${k === 'waiting' ? `data-sc="inbox" data-kbd="${sc('inbox')}" aria-haspopup="dialog"` : ''}><span class="orb" data-s="${c[k] ? k : 'idle'}"></span>${c[k]}<span class="lbl"> ${label}</span></button>`);
     b.onclick = () => k === 'waiting' ? openInbox($('#radar')) : jumpTo(k);
     radar.append(b);
   }
@@ -2261,7 +2299,7 @@ function sessionRow(s, isVisible) {
   el.onkeydown = e => {
     if (e.target !== el) return;
     if (e.key === 'Enter') openSession(s.id);
-    else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); nudgeSession(s, e.key === 'ArrowUp' ? -1 : 1, { focus: true }); }
+    else if (hit(e, 'listUp') || hit(e, 'listDown')) { e.preventDefault(); nudgeSession(s, hit(e, 'listUp') ? -1 : 1, { focus: true }); }
   };
   $('.more', el).onclick = e => { e.stopPropagation(); sessionMenu($('.more', el), s); };
   el.oncontextmenu = e => { e.preventDefault(); sessionMenu({ x: e.clientX, y: e.clientY }, s); };
@@ -2303,16 +2341,16 @@ function sessionMenu(anchor, s) {
     { icon: lightOf(s) ? 'ph ph-list' : 'ph ph-funnel', label: lightOf(s) ? t('Afficher toutes les étapes') : t('Afficher seulement les messages'), run: () => setLight(s, !lightOf(s)) },
     ...(s.sdkSessionId ? [{ icon: 'ph ph-copy-simple', label: t('Dupliquer la session'), run: () => forkSession(s) }] : []),
     ...(orgUi(s.orgId).boards.length > 1 ? [{ icon: 'ph ph-arrows-left-right', label: t("Déplacer vers l'espace…"), run: () => moveSessionMenu(anchor, s) }] : []),
-    { icon: 'ph ph-code', label: t("Ouvrir l'éditeur de fichiers"), keys: 'alt+E', run: () => openEditor(s.id) },
+    { icon: 'ph ph-code', label: t("Ouvrir l'éditeur de fichiers"), keys: sc('editor'), run: () => openEditor(s.id) },
     { icon: 'ph ph-arrow-square-out', label: t("Ouvrir le dossier dans l'éditeur de code"), run: () => openOutside(s.id, s.cwd) },
-    ...(s.git ? [{ icon: 'ph ph-git-diff', label: t('Voir les modifications'), keys: 'alt+G', run: () => openGitView(s.id, { scope: s.git.changed ? 'work' : 'branch' }) }, { icon: 'ph ph-git-fork', label: t('Graphe des branches'), run: () => openGitView(s.id, { scope: 'graph' }) }, { icon: 'ph ph-swap', label: t('Changer de branche'), run: () => branchPicker(anchor, s.id) }] : []),
-    { icon: 'ph ph-globe-hemisphere-west', label: t('Ouvrir le navigateur'), sub: browserName(org(s.orgId) || activeOrg(), s.spaceId), keys: 'alt+B', run: () => openBrowserApp(s.orgId, s.spaceId) },
-    { icon: 'ph ph-terminal-window', label: terminalOpen(s.id) ? t('Masquer le terminal') : t('Ouvrir le terminal'), keys: 'alt+T', run: () => { const open = !terminalOpen(s.id); if (open && !visible) openSession(s.id); setTerminal(s.id, open, { focus: true }); } },
-    ...(at > 0 ? [{ icon: 'ph ph-arrow-up', label: t('Monter dans la liste'), keys: 'alt+↑', run: () => nudgeSession(s, -1) }] : []),
-    ...(at >= 0 && at < mates.length - 1 ? [{ icon: 'ph ph-arrow-down', label: t('Descendre dans la liste'), keys: 'alt+↓', run: () => nudgeSession(s, 1) }] : []),
+    ...(s.git ? [{ icon: 'ph ph-git-diff', label: t('Voir les modifications'), keys: sc('git'), run: () => openGitView(s.id, { scope: s.git.changed ? 'work' : 'branch' }) }, { icon: 'ph ph-git-fork', label: t('Graphe des branches'), run: () => openGitView(s.id, { scope: 'graph' }) }, { icon: 'ph ph-swap', label: t('Changer de branche'), run: () => branchPicker(anchor, s.id) }] : []),
+    { icon: 'ph ph-globe-hemisphere-west', label: t('Ouvrir le navigateur'), sub: browserName(org(s.orgId) || activeOrg(), s.spaceId), keys: sc('browser'), run: () => openBrowserApp(s.orgId, s.spaceId) },
+    { icon: 'ph ph-terminal-window', label: terminalOpen(s.id) ? t('Masquer le terminal') : t('Ouvrir le terminal'), keys: sc('terminal'), run: () => { const open = !terminalOpen(s.id); if (open && !visible) openSession(s.id); setTerminal(s.id, open, { focus: true }); } },
+    ...(at > 0 ? [{ icon: 'ph ph-arrow-up', label: t('Monter dans la liste'), keys: sc('listUp'), run: () => nudgeSession(s, -1) }] : []),
+    ...(at >= 0 && at < mates.length - 1 ? [{ icon: 'ph ph-arrow-down', label: t('Descendre dans la liste'), keys: sc('listDown'), run: () => nudgeSession(s, 1) }] : []),
     { icon: s.pinned ? 'ph ph-push-pin-slash' : 'ph ph-push-pin', label: s.pinned ? t('Désépingler') : t('Épingler'), run: () => api('PATCH', `/api/sessions/${s.id}`, { pinned: !s.pinned }) },
-    ...(visible && board().panes.indexOf(s.id) > 0 ? [{ icon: 'ph ph-arrow-left', label: t('Échanger avec le panneau précédent'), keys: 'alt+shift+←', run: () => shiftPane(s.id, -1) }] : []),
-    ...(visible && board().panes.indexOf(s.id) < board().panes.length - 1 ? [{ icon: 'ph ph-arrow-right', label: t('Échanger avec le panneau suivant'), keys: 'alt+shift+→', run: () => shiftPane(s.id, 1) }] : []),
+    ...(visible && board().panes.indexOf(s.id) > 0 ? [{ icon: 'ph ph-arrow-left', label: t('Échanger avec le panneau précédent'), keys: sc('paneLeft'), run: () => shiftPane(s.id, -1) }] : []),
+    ...(visible && board().panes.indexOf(s.id) < board().panes.length - 1 ? [{ icon: 'ph ph-arrow-right', label: t('Échanger avec le panneau suivant'), keys: sc('paneRight'), run: () => shiftPane(s.id, 1) }] : []),
     ...(visible ? [{ icon: 'ph ph-x', label: t('Libérer le panneau'), run: () => { const b = board(); b.panes = b.panes.map(x => x === s.id ? null : x); saveUi(); syncPanes(); renderRail(); renderTop(); } }] : []),
     { sep: true },
     { icon: 'ph ph-trash', label: t('Supprimer la session'), danger: true, run: () => deleteSession(s) },
@@ -3689,12 +3727,90 @@ async function pairDialog(onDone) {
 
 // ---------- Application settings ----------
 
+/** The keyboard shortcuts, grouped by where they act. A tap on the keys records new ones. `keys`: the user's choices, changed in place. */
+function shortcutsEditor(keys) {
+  const el = h(`<div class="sc-edit"><div class="sc-head"><span class="sc-msg" role="status" aria-live="polite"></span><button type="button" class="btn ghost sm" data-a="reset">${ico('arrow-counter-clockwise')} <span>${t('Tout rétablir')}</span></button></div><div class="sc-list"></div></div>`);
+  const list = $('.sc-list', el), msg = $('.sc-msg', el);
+  const now = id => (id in keys ? keys[id] : defaultOf(id));
+  const say = (text, bad) => { msg.textContent = text; msg.classList.toggle('bad', !!bad); };
+  const groups = [['app', t('Application'), 'app-window'], ['org', t('Organisation'), 'buildings'], ['session', t('Session'), 'chat-circle']];
+  const paint = () => {
+    list.innerHTML = '';
+    $('[data-a=reset]', el).hidden = !Object.keys(keys).some(id => keys[id] !== defaultOf(id));
+    for (const [g, name, icon] of groups) {
+      list.append(h(`<h3 class="pl-sub">${ico(icon)}<span>${esc(name)}</span></h3>`));
+      for (const sh of SHORTCUTS.filter(x => x.group === g)) {
+        const k = now(sh.id), changed = k !== defaultOf(sh.id);
+        const row = h(`<div class="sc-row${changed ? ' changed' : ''}"><span class="sc-name">${esc(sh.label())}</span>
+          <button type="button" class="sc-keys" aria-label="${esc(t('Changer le raccourci : {name}', { name: sh.label() }))}">${k ? kbd(k) : `<span class="sc-off">${t('Aucun')}</span>`}</button>
+          <button type="button" class="ibtn sm" data-a="def" aria-label="${esc(t('Rétablir'))}" data-tip="${esc(t('Rétablir'))}" ${changed ? '' : 'hidden'}>${ico('arrow-counter-clockwise')}</button></div>`);
+        const btn = $('.sc-keys', row);
+        btn.onclick = () => record(btn, sh);
+        $('[data-a=def]', row).onclick = () => { delete keys[sh.id]; say(''); paint(); };
+        list.append(row);
+      }
+      for (const f of FIXED().filter(x => x.group === g)) list.append(h(`<div class="sc-row fixed"><span class="sc-name">${esc(f.label)}</span><span class="sc-keys">${kbd(f.keys)}</span><span class="ibtn sm" aria-hidden="true"></span></div>`));
+    }
+  };
+  // Recording: the next keys pressed. Esc gives up, Backspace or Delete turns the shortcut off.
+  function record(btn, sh) {
+    btn.classList.add('sc-rec');
+    btn.innerHTML = `<span class="sc-wait">${t('Appuyez sur les touches…')}</span>`;
+    say('');
+    const stop = () => { btn.removeEventListener('keydown', onKey); btn.removeEventListener('blur', onBlur); };
+    const onBlur = () => { stop(); paint(); };
+    const onKey = e => {
+      e.preventDefault(); e.stopPropagation();
+      if (e.key === 'Escape') { stop(); paint(); return; }
+      if ((e.key === 'Backspace' || e.key === 'Delete') && !e.metaKey && !e.ctrlKey && !e.altKey) { keys[sh.id] = ''; stop(); paint(); return; }
+      const combo = comboOf(e);
+      if (!combo) return;   // only modifiers so far
+      if (!usable(combo)) { say(t('Ajoutez une touche de modification (⌘, Ctrl ou Alt).'), true); return; }
+      setCustom(keys);
+      const other = takenBy(combo, sh.id);
+      setCustom(state.app.keys);
+      if (other) { say(t('Déjà pris par « {name} ».', { name: other.label }), true); return; }
+      if (combo === defaultOf(sh.id)) delete keys[sh.id]; else keys[sh.id] = combo;
+      stop(); paint();
+    };
+    btn.addEventListener('keydown', onKey);
+    btn.addEventListener('blur', onBlur);
+    btn.focus();
+  }
+  $('[data-a=reset]', el).onclick = () => { for (const k of Object.keys(keys)) delete keys[k]; say(''); paint(); };
+  paint();
+  return el;
+}
+
+/** The version of the application, and its updates when the desktop app can install them. */
+function updatesPane() {
+  const up = updateInfo();
+  const el = h(`<div class="up-pane"><div class="up-ver"><span class="app-mark big" aria-hidden="true"><svg viewBox="0 0 32 32"><circle class="am-ring" cx="16" cy="16" r="10.5"/><circle class="am-sat" cx="24.5" cy="8.5" r="3.6"/></svg></span>
+    <div><b>Marcel Deck</b><span>${esc(t('Version {v}', { v: state.info.version || '?' }))}</span></div></div><p class="up-state" role="status" aria-live="polite"></p><div class="up-acts"></div></div>`);
+  const st = $('.up-state', el), acts = $('.up-acts', el);
+  if (!canUpdate()) return el;   // a browser, or a build without the updater: the version is all there is to say
+  const waiting = up?.supported && ['available', 'downloading', 'installing', 'failed'].includes(up.phase);
+  const fresh = up?.supported && !waiting && !up.error && up.current;
+  st.innerHTML = waiting ? esc(t('Mise à jour disponible : version {v}', { v: up.version || '' })) : fresh ? `${ico('check-circle')} <span>${esc(t('À jour'))}</span>` : '';
+  st.classList.toggle('ok', !!fresh);
+  const b = h(waiting ? `<button type="button" class="btn accent">${ico('arrow-circle-up')} <span>${t('Voir la mise à jour')}</span></button>` : `<button type="button" class="btn">${ico('arrow-clockwise')} <span>${t('Rechercher une mise à jour')}</span></button>`);
+  b.onclick = async () => {
+    if (waiting) return openUpdate();
+    b.disabled = true;
+    await checkUpdate({ manual: true });
+    if (el.isConnected) el.replaceWith(updatesPane());
+  };
+  acts.append(b);
+  return el;
+}
+
 /** Settings of the application: every organization, space and session takes them, unless it sets its own (levels.js). */
-function appSettingsDialog({ tab = 'claude' } = {}) {
+function appSettingsDialog({ tab = 'general' } = {}) {
   if (following()) return;
   const a = state.app || {}, o = activeOrg();
   const draft = { model: a.model, effort: a.effort, permissionMode: a.permissionMode, claudeLang: a.claudeLang, answer: a.answer, lightView: a.lightView, tools: structuredClone(a.tools || {}) };
   let context = a.context || '';
+  const keys = { ...(a.keys || {}) };
   const shell = h(`<div style="display:contents">
     <header><h2><span class="org-tile app-tile" style="width:30px;height:30px;font-size:15px">${ico('app-window', 'fill')}</span><span>${t('Application')}</span></h2><p>${t('Pour toutes les organisations.')}</p></header>
     <div class="settings"><nav class="settings-nav" aria-label="${t('Rubriques')}"></nav><div class="body"></div></div>
@@ -3711,8 +3827,17 @@ function appSettingsDialog({ tab = 'claude' } = {}) {
     },
     tools: () => toolsEditor({ orgId: o.id, own: draft.tools, above: [] }),
     view: () => viewField({ draft, above: [] }),
+    general: () => {
+      // The language of the interface belongs to the application: every organization shows it.
+      const p = h(`<div class="field"><span class="field-label">${t("Langue de l'interface")}</span><div data-slot="uilang"></div></div>`);
+      $('[data-slot=uilang]', p).replaceWith(dropdown({ value: lang(), options: LANGS.map(l => ({ value: l.id, label: l.name })), label: t("Langue de l'interface"), className: 'full', onChange: v => setLang(v) }));
+      const box = h('<div style="display:contents"></div>');
+      box.append(p, updatesPane());
+      return box;
+    },
+    keys: () => shortcutsEditor(keys),
   };
-  const tabs = [['claude', t('Claude'), 'sparkle'], ['context', t('Contexte'), 'note-pencil'], ['tools', t('Outils'), 'plugs'], ['view', t('Affichage'), 'eye']];
+  const tabs = [['general', t('Général'), 'app-window'], ['claude', t('Claude'), 'sparkle'], ['context', t('Contexte'), 'note-pencil'], ['tools', t('Outils'), 'plugs'], ['view', t('Affichage'), 'eye'], ...(noKeyboard() ? [] : [['keys', t('Raccourcis'), 'keyboard']])];
   const show = id => {
     $$('button', nav).forEach(b => b.classList.toggle('on', b.dataset.t === id));
     body.innerHTML = '';
@@ -3727,7 +3852,8 @@ function appSettingsDialog({ tab = 'claude' } = {}) {
   $('[data-a=cancel]', el).onclick = close;
   $('[data-a=save]', el).onclick = async () => {
     try {
-      state.app = await api('PUT', '/api/app', { ...levelPatch(draft), context });
+      state.app = await api('PUT', '/api/app', { ...levelPatch(draft), context, keys });
+      setCustom(state.app.keys); paintShortcuts();
       close();
       $$('.pane[data-sid]').forEach(pane => { const s = state.sessions.get(pane.dataset.sid); if (s) { updatePane(pane, s); paintLight(pane, s); } });
       toast(t('Réglages enregistrés.'), 'info', 'check-circle');
@@ -3779,7 +3905,6 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
         <div class="field"><span class="field-label">${t('Dossier des projets')}</span><div data-slot="folder"></div><span class="help">${t('Chaque sous-dossier est un projet.')}</span></div>
         <div class="field"><span class="field-label">${t('Dossier de configuration Claude (facultatif)')}</span><input class="field-input" id="og-cfg" value="${esc(draft.configDir)}" placeholder="${t("Vide : ~/.claude, comme d'habitude")}">
           <span class="help">${t('Pour séparer complètement cette organisation : ses propres skills, plugins, réglages et historique (variable <code>CLAUDE_CONFIG_DIR</code>).')}</span></div>
-        <div class="field"><span class="field-label">${t("Langue de l'interface")}</span><div data-slot="uilang"></div><span class="help">${t("S'applique à tout le deck, pas seulement à cette organisation.")}</span></div>
         <div class="field"><span class="field-label">${t('Monnaie')}</span><div data-slot="currency"></div><span class="help">${t("Les coûts de cette organisation s'affichent dans cette monnaie, au taux du jour.")}</span></div>
         <div class="field"><span class="field-label">${t('Éditeur de code')}</span><div data-slot="editor"></div>
           <input class="field-input" id="og-edtpl" value="${esc(draft.editor.template)}" autocomplete="off" spellcheck="false" aria-label="${t("Lien de l'éditeur de code")}" placeholder="zed://file/{path}:{line}">
@@ -3788,7 +3913,6 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
         <div class="field" data-slot="newwin"></div>
       </div>`);
       // The interface language is global to the deck: picking one reloads the page.
-      $('[data-slot=uilang]', p).replaceWith(dropdown({ value: lang(), options: LANGS.map(l => ({ value: l.id, label: l.name })), label: t("Langue de l'interface"), className: 'full', onChange: v => setLang(v) }));
       $('[data-slot=currency]', p).replaceWith(dropdown({ value: draft.currency, options: CURRENCIES.map(([c, n]) => ({ value: c, label: `${n} (${c})` })), label: t('Monnaie'), className: 'full', onChange: v => { draft.currency = v; if (!fx.rates[v]) toast(t('Taux de change indisponible pour cette monnaie : les montants restent en dollars.'), 'info', 'currency-circle-dollar'); } }));
       // The code editor that the "Open in editor" buttons target. Only a link is opened: no command runs.
       const edTpl = $('#og-edtpl', p);
@@ -4232,21 +4356,22 @@ function palette() {
   const input = $('input', el), box = $('.items', el);
   let sel = 0, items = [];
   const actions = [
-    { t: t('Nouvelle session'), keys: 'alt+N', ic: ico('plus'), run: () => newSessionDialog() },
+    { t: t('Nouvelle session'), keys: sc('newSession'), ic: ico('plus'), run: () => newSessionDialog() },
     { t: t('Nouvel espace'), ic: ico('squares-four'), run: newBoard },
     { t: t('Réglages de « {name} »', { name: board().name }), ic: ico('sliders-horizontal'), run: () => spaceDialog(board()) },
     ...folderItems(activeOrg()).map(i => ({ t: `${i.label} (${activeOrg().name})`, ic: `<i class="${i.icon}"></i>`, run: i.run })),
-    ...(cerebroOn(activeOrg()) ? [{ t: t("Cerebro, le cerveau de l'organisation"), keys: 'alt+C', ic: ico('brain'), run: () => openCerebro() }] : []),
-    { t: t('Bibliothèque de prompts'), keys: 'alt+P', ic: ico('books'), run: openPrompts },
-    { t: t('Statistiques et dépenses'), keys: 'alt+S', ic: ico('chart-line-up'), run: () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(); } },
+    ...(cerebroOn(activeOrg()) ? [{ t: t("Cerebro, le cerveau de l'organisation"), keys: sc('cerebro'), ic: ico('brain'), run: () => openCerebro() }] : []),
+    { t: t('Bibliothèque de prompts'), keys: sc('prompts'), ic: ico('books'), run: openPrompts },
+    { t: t("Statistiques de l'organisation"), keys: sc('stats'), ic: ico('chart-line-up'), run: () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(null, 'org'); } },
+    ...(following() ? [] : [{ t: t("Statistiques de l'application"), ic: ico('chart-line-up'), run: () => { closeGitView(); closeEditor(); closeFolderTerminal(); openStats(null, 'all'); } }]),
     { t: t('Nouvelle organisation'), ic: ico('plus-circle'), run: createOrg },
-    { t: t('À vous de jouer'), keys: 'mod+I', ic: ico('bell-ringing'), run: () => openInbox($('#radar')) },
-    { t: t('Aller à la prochaine session qui attend'), keys: 'mod+J', ic: ico('bell-ringing'), run: () => jumpTo('waiting') },
+    { t: t('À vous de jouer'), keys: sc('inbox'), ic: ico('bell-ringing'), run: () => openInbox($('#radar')) },
+    { t: t('Aller à la prochaine session qui attend'), keys: sc('jump'), ic: ico('bell-ringing'), run: () => jumpTo('waiting') },
     { t: t('Réglages de « {name} »', { name: activeOrg().name }), ic: ico('gear-six'), run: () => settingsDialog() },
-    ...(following() ? [] : [{ t: t("Réglages de l'application"), keys: 'mod+shift+,', ic: ico('app-window'), run: () => appSettingsDialog() }]),
+    ...(following() ? [] : [{ t: t("Réglages de l'application"), keys: sc('appSettings'), ic: ico('app-window'), run: () => appSettingsDialog() }]),
     { t: t('Changer le thème'), ic: ico('palette'), run: () => settingsDialog({ tab: 'theme' }) },
     ...(canUpdate() ? [{ t: t('Rechercher une mise à jour'), ic: ico('arrow-circle-up'), run: () => checkUpdate({ manual: true }) }] : []),
-    { t: t("Langue de l'interface"), ic: ico('translate'), run: () => settingsDialog() },
+    ...(following() ? [] : [{ t: t("Langue de l'interface"), ic: ico('translate'), run: () => appSettingsDialog({ tab: 'general' }) }]),
     ...LAYOUTS.filter(l => l.cols <= maxCols()).map(l => ({ t: t('Disposition : {n} panneaux ({cols} × {rows})', { n: l.cols * l.rows, cols: l.cols, rows: l.rows }), ic: layoutIcon(l), run: () => setLayout(l.id) })),
   ];
   const render = () => {
@@ -4291,23 +4416,25 @@ const orgKey = e => /^Digit[1-9]$/.test(e.code) && (isMac
 document.addEventListener('keydown', e => {
   if (!state.ui) return;
   const mod = isMac ? e.metaKey : e.ctrlKey;
-  const k = e.key.toLowerCase();
   // Each shortcut takes its exact keys: Cmd+Shift+B (Chrome's bookmarks bar) is not Cmd+B, Cmd+Alt+B not Alt+B.
-  const cmd = mod && !e.shiftKey && !e.altKey, alt = e.altKey && !e.metaKey && !e.ctrlKey;
-  if (cmd && k === 'k') { e.preventDefault(); palette(); }
-  else if (cmd && k === 'j') { e.preventDefault(); jumpTo([...state.sessions.values()].some(s => status(s) === 'waiting') ? 'waiting' : 'unread'); }
-  else if (cmd && k === 'i') { e.preventDefault(); openInbox($('#radar')); }
-  else if (cmd && k === 'b') { e.preventDefault(); toggleRail(); }
-  else if (mod && e.shiftKey && !e.altKey && e.code === 'Comma') { e.preventDefault(); appSettingsDialog(); }
-  else if (e.altKey && e.shiftKey && !mod && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest?.('input, textarea, [contenteditable=true]')) { const id = board().panes[orgUi().focus]; if (id) { e.preventDefault(); shiftPane(id, e.key === 'ArrowLeft' ? -1 : 1); } }
-  else if (alt && e.code === 'KeyN') { e.preventDefault(); newSessionDialog(); }
-  else if (alt && e.code === 'KeyC') { if (cerebroOn(activeOrg())) { e.preventDefault(); toggleCerebro(); } }
-  else if (alt && e.code === 'KeyP') { e.preventDefault(); openPrompts(); }
-  else if (alt && e.code === 'KeyS') { e.preventDefault(); closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(); }
+  // The keys of each action come from the list the user may change (shortcuts.js).
+  if (e.target.closest?.('.sc-rec')) return;   // a shortcut being recorded in the settings
+  const typing = !!e.target.closest?.('input, textarea, [contenteditable=true]');
+  if (hit(e, 'palette')) { e.preventDefault(); palette(); }
+  else if (hit(e, 'jump')) { e.preventDefault(); jumpTo([...state.sessions.values()].some(s => status(s) === 'waiting') ? 'waiting' : 'unread'); }
+  else if (hit(e, 'inbox')) { e.preventDefault(); openInbox($('#radar')); }
+  else if (hit(e, 'rail')) { e.preventDefault(); toggleRail(); }
+  else if (hit(e, 'appSettings')) { e.preventDefault(); appSettingsDialog(); }
+  else if (hit(e, 'lock')) { if (lockAvailable()) { e.preventDefault(); lockNow(); } }
+  else if ((hit(e, 'paneLeft') || hit(e, 'paneRight')) && !typing) { const id = board().panes[orgUi().focus]; if (id) { e.preventDefault(); shiftPane(id, hit(e, 'paneLeft') ? -1 : 1); } }
+  else if (hit(e, 'newSession')) { e.preventDefault(); newSessionDialog(); }
+  else if (hit(e, 'cerebro')) { if (cerebroOn(activeOrg())) { e.preventDefault(); toggleCerebro(); } }
+  else if (hit(e, 'prompts')) { e.preventDefault(); openPrompts(); }
+  else if (hit(e, 'stats')) { e.preventDefault(); closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(null, 'org'); }
   else if (termKey(e)) { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id) && !statsOpen() && !gitOpen() && !editorOpen() && !folderTerminalOpen()) { e.preventDefault(); toggleTerminal(id); } }
-  else if (alt && e.code === 'KeyE') { const id = board().panes[orgUi().focus]; if (editorOpen()) { e.preventDefault(); requestClose(); } else if (id && state.sessions.get(id)) { e.preventDefault(); openEditor(id); } }
-  else if (alt && e.code === 'KeyB') { const s = state.sessions.get(board().panes[orgUi().focus]); e.preventDefault(); openBrowserApp(s?.orgId || activeOrg().id, s ? s.spaceId : board().id); }
-  else if (alt && e.code === 'KeyG') { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id)?.git) { e.preventDefault(); gitOpen() ? closeGitView() : openGitView(id); } }
+  else if (hit(e, 'editor')) { const id = board().panes[orgUi().focus]; if (editorOpen()) { e.preventDefault(); requestClose(); } else if (id && state.sessions.get(id)) { e.preventDefault(); openEditor(id); } }
+  else if (hit(e, 'browser')) { const s = state.sessions.get(board().panes[orgUi().focus]); e.preventDefault(); openBrowserApp(s?.orgId || activeOrg().id, s ? s.spaceId : board().id); }
+  else if (hit(e, 'git')) { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id)?.git) { e.preventDefault(); gitOpen() ? closeGitView() : openGitView(id); } }
   else if (orgKey(e)) { const o = state.orgs[+e.code.slice(5) - 1]; if (o) { e.preventDefault(); switchOrg(o.id); } }
   else if (mod && /^[1-9]$/.test(e.key)) {
     const idx = +e.key - 1;
@@ -4338,6 +4465,7 @@ async function boot() {
   state.info = info;
   state.prompts = info.prompts || [];
   state.app = info.app || {};
+  setCustom(state.app.keys); paintShortcuts();
   document.documentElement.toggleAttribute('data-follow', following());   // work.css hides what this device may not do
   state.orgs = info.orgs;
   const local = JSON.parse(localStorage.getItem('deck.ui') || 'null');
@@ -4358,11 +4486,12 @@ async function boot() {
   $('#procChip').onclick = () => openProcs($('#procChip'));
   $('#railProcs').onclick = () => { closeDrawer(); if (!procPop) openProcs($('#toggleRail')); };
   $('#openSettings').onclick = () => settingsDialog();
+  $('#appMenu').onclick = () => following() ? toast(t("Cet appareil suit seulement les sessions. Donnez-lui l'accès complet sur l'ordinateur : Réglages, Appareils."), 'error') : openAppMenu();
   $('#orgSwitch').onclick = () => $('#orgSwitch').classList.contains('open') ? closePopover() : openOrgMenu();
   $('#quota').onclick = () => $('#quota').classList.contains('open') ? closePopover() : openQuota();
   $('#openCerebro').onclick = toggleCerebro;
   $('#openPrompts').onclick = openPrompts;
-  $('#openStats').onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(); };
+  $('#openStats').onclick = () => { closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(null, 'org'); };
   initTerminal({ h, esc, ico, state, saveUi, motionOn, confirmBox, procDur, beforeView: () => { if (statsOpen()) closeStats(); closeCerebro(); closeGitView(); closeEditor(); closePopover(); } });
   initRailGrip();
   // Desktop app: files dropped on the window come with their real path (desktop.js). The pane under the pointer takes them.

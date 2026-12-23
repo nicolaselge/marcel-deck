@@ -43,26 +43,33 @@
 
   <div class="app" id="app">
     <header class="topbar">
-      <button class="ibtn" id="toggleRail" data-tip="Afficher ou masquer la liste" data-kbd="mod+B" aria-label="Afficher ou masquer la liste"><i class="ph ph-sidebar-simple"></i></button>
-      <button class="org-switch" id="orgSwitch" aria-haspopup="menu" aria-label="Changer d'organisation"></button>
-      <button class="quota" id="quota" aria-haspopup="dialog" aria-expanded="false" aria-label="Limites du forfait" hidden></button>
-      <button class="ibtn" id="openPrompts" data-tip="Bibliothèque de prompts" data-kbd="alt+P" aria-label="Bibliothèque de prompts" aria-haspopup="dialog"><i class="ph ph-books"></i></button>
+      <!-- Left: the application, then the state of the organization. Center: its spaces. Right: its tools. -->
+      <div class="tb-side tb-left">
+        <button class="ibtn" id="toggleRail" data-sc="rail" data-tip="Afficher ou masquer la liste" data-kbd="mod+B" aria-label="Afficher ou masquer la liste"><i class="ph ph-sidebar-simple"></i></button>
+        <button class="app-mark" id="appMenu" aria-haspopup="menu" aria-label="Marcel Deck" data-tip="Marcel Deck"><svg viewBox="0 0 32 32" aria-hidden="true"><circle class="am-ring" cx="16" cy="16" r="10.5"/><circle class="am-sat" cx="24.5" cy="8.5" r="3.6"/></svg></button>
+        <span class="tb-sep" aria-hidden="true"></span>
+        <button class="org-switch" id="orgSwitch" aria-haspopup="menu" aria-label="Changer d'organisation"></button>
+        <button class="quota" id="quota" aria-haspopup="dialog" aria-expanded="false" aria-label="Limites du forfait" hidden></button>
+        <div class="radar" id="radar"></div>
+        <button class="chip procs" id="procChip" aria-haspopup="dialog" aria-expanded="false" hidden></button>
+        <button class="chip agents" id="agentChip" aria-haspopup="menu" hidden></button>
+      </div>
       <nav class="boards" id="boards" aria-label="Espaces"></nav>
-      <div class="spacer"></div>
-      <div class="radar" id="radar"></div>
-      <button class="chip procs" id="procChip" aria-haspopup="dialog" aria-expanded="false" hidden></button>
-      <button class="ibtn" id="openCerebro" data-tip="Cerebro, le cerveau de l'organisation" data-kbd="alt+C" aria-label="Cerebro, le cerveau de l'organisation" aria-pressed="false" hidden><i class="ph ph-brain"></i></button>
-      <button class="ibtn" id="openStats" data-tip="Statistiques et dépenses" data-kbd="alt+S" aria-label="Statistiques et dépenses" aria-pressed="false"><i class="ph ph-chart-line-up"></i></button>
-      <button class="ibtn" id="openPalette" data-tip="Aller à une session, un espace ou une action" data-kbd="mod+K" aria-label="Rechercher"><i class="ph ph-magnifying-glass"></i></button>
-      <div class="layout-pick" id="layoutPick" role="group" aria-label="Disposition des panneaux"></div>
-      <div class="org-tools" id="orgTools" role="group" aria-label="Outils de l'organisation"></div>
-      <button class="ibtn" id="openSettings" data-tip="Réglages de l'organisation" aria-label="Réglages de l'organisation"><i class="ph ph-gear-six"></i></button>
+      <div class="tb-side tb-right">
+        <button class="ibtn" id="openPalette" data-sc="palette" data-tip="Aller à une session, un espace ou une action" data-kbd="mod+K" aria-label="Rechercher"><i class="ph ph-magnifying-glass"></i></button>
+        <div class="layout-pick" id="layoutPick" role="group" aria-label="Disposition des panneaux"></div>
+        <div class="org-tools" id="orgTools" role="group" aria-label="Outils de l'organisation"></div>
+        <button class="ibtn" id="openPrompts" data-sc="prompts" data-tip="Bibliothèque de prompts" data-kbd="alt+P" aria-label="Bibliothèque de prompts" aria-haspopup="dialog"><i class="ph ph-books"></i></button>
+        <button class="ibtn" id="openCerebro" data-sc="cerebro" data-tip="Cerebro, le cerveau de l'organisation" data-kbd="alt+C" aria-label="Cerebro, le cerveau de l'organisation" aria-pressed="false" hidden><i class="ph ph-brain"></i></button>
+        <button class="ibtn" id="openStats" data-sc="stats" data-tip="Statistiques de l'organisation" data-kbd="alt+S" aria-label="Statistiques de l'organisation" aria-pressed="false"><i class="ph ph-chart-line-up"></i></button>
+        <button class="ibtn" id="openSettings" data-tip="Réglages de l'organisation" aria-label="Réglages de l'organisation"><i class="ph ph-gear-six"></i></button>
+      </div>
     </header>
 
     <aside class="rail" id="rail">
       <div class="rail-head">
         <label class="search-wrap"><i class="ph ph-magnifying-glass"></i><input class="field-input" id="railFilter" placeholder="Filtrer" aria-label="Filtrer les sessions" autocomplete="off"></label>
-        <button class="btn accent" id="newSession" aria-label="Nouvelle session" data-tip="Nouvelle session" data-kbd="alt+N"><i class="ph ph-plus"></i><span>Nouvelle</span></button>
+        <button class="btn accent" id="newSession" data-sc="newSession" aria-label="Nouvelle session" data-tip="Nouvelle session" data-kbd="alt+N"><i class="ph ph-plus"></i><span>Nouvelle</span></button>
       </div>
       <div class="rail-boards" id="railBoards"></div>
       <div class="rail-list" id="railList"></div>

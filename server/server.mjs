@@ -1171,7 +1171,7 @@ const REPORT_LANGS = ['French', 'English', 'Spanish', 'German', 'Italian', 'Port
 const getSession = id => { const s = sessions.get(id); if (!s) throw new Error('Unknown session'); return s; };
 
 app.get('/api/info', (req, res) => res.json({
-  runtime: RUNTIME, browsers: installedBrowsers(), modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), sep: path.sep, orgs: store.orgs.map(publicOrg), prompts: store.prompts || [], app: store.app,
+  runtime: RUNTIME, browsers: installedBrowsers(), modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), sep: path.sep, orgs: store.orgs.map(publicOrg), prompts: store.prompts || [], app: store.app, version: VERSION,
   device: req.who?.device || null,   // set when a paired device asks, not this computer
 }));
 
@@ -1304,6 +1304,13 @@ app.post('/api/prompts/export', wrap(async (req, res) => {
 app.put('/api/app', wrap(async (req, res) => {
   levels.applyLevel(store.app, { ...req.body, ...(req.body?.claudeLang === '' ? { claudeLang: null } : {}) });
   if (typeof req.body?.context === 'string') { store.app.context = cleanContext(req.body.context); if (!store.app.context) delete store.app.context; }
+  // Keyboard shortcuts the user changed: { id: keys }, '' turns one off, null puts every default back (web/shortcuts.js).
+  if (req.body?.keys === null) delete store.app.keys;
+  else if (req.body?.keys && typeof req.body.keys === 'object' && !Array.isArray(req.body.keys)) {
+    const keys = Object.fromEntries(Object.entries(req.body.keys).slice(0, 80)
+      .filter(([id, k]) => /^[\w-]{1,40}$/.test(id) && typeof k === 'string' && k.length <= 40 && !/[\u0000-\u001f<>"]/.test(k)));
+    if (Object.keys(keys).length) store.app.keys = keys; else delete store.app.keys;
+  }
   saveSettings();
   broadcast({ type: 'app', app: store.app });
   res.json(store.app);
