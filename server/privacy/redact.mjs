@@ -4,12 +4,12 @@
 import { detect } from './detect.mjs';
 
 /** Keys whose strings are structure, not content: paths, ids, types, media data. They are never redacted. */
-const SKIP_KEYS = new Set(['type', 'filePath', 'file_path', 'filenames', 'rawOutputPath', 'backgroundTaskId', 'mediaType', 'media_type', 'mimeType', 'tool_use_id', 'mode', 'base64', 'path', 'cwd', 'task_id', 'cell_id']);
+export const SKIP_KEYS = new Set(['type', 'filePath', 'file_path', 'filenames', 'rawOutputPath', 'backgroundTaskId', 'mediaType', 'media_type', 'mimeType', 'tool_use_id', 'mode', 'base64', 'path', 'cwd', 'task_id', 'cell_id']);
 
 const needVault = opts => { if (!opts?.vault) throw new Error('redact needs a vault'); return opts.vault; };
 
 /**
- * Replaces the personal data of a text by tokens.
+ * Replaces the personal data of a text by tokens. `opts.allow`: a Set of tokens whose values stay as they are.
  * @returns {{text: string, hits: {kind: string, token: string}[]}}
  */
 export function redactText(text, opts = {}) {
@@ -22,6 +22,7 @@ export function redactText(text, opts = {}) {
   for (const s of spans) {
     if (vault.has(s.value)) continue;   // already a token
     const token = vault.tokenFor(s.kind, s.value);
+    if (opts.allow?.has(token)) continue;   // the user let Claude see this value
     parts.push(text.slice(at, s.start), token);
     at = s.end;
     hits.push({ kind: s.kind, token });

@@ -133,6 +133,7 @@ export function levelPatch(draft) {
   for (const k of ['model', 'effort', 'permissionMode', 'claudeLang']) if (k in draft) out[k] = draft[k] || null;
   if ('answer' in draft) out.answer = draft.answer?.style ? draft.answer : null;
   if ('lightView' in draft) out.lightView = typeof draft.lightView === 'boolean' ? draft.lightView : null;
+  if ('privacy' in draft) out.privacy = draft.privacy || null;
   if ('tools' in draft) out.tools = draft.tools;
   // A secret the user did not retype goes without its value: the server keeps the one it has.
   if ('vars' in draft) out.vars = draft.vars?.length ? draft.vars.filter(v => v.name).map(v => ({ name: v.name, ...(v.secret ? { secret: true } : {}), ...(v.value !== undefined ? { value: v.value } : {}) })) : null;

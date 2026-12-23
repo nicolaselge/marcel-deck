@@ -6,6 +6,8 @@
 export const MODES = ['default', 'auto', 'acceptEdits', 'plan', 'bypassPermissions'];
 export const EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
 export const ANSWER_STYLES = ['standard', 'concise', 'synthesis', 'detailed', 'custom'];
+/** Data privacy, from the least to the most protective (privacy/session.mjs holds the rules). Unset means 'open'. */
+export const PRIVACY_LEVELS = ['open', 'discreet', 'protected', 'vault'];
 const SKILL_STATES = ['on', 'name-only', 'off'];
 const MAX_STYLE = 4000;
 
@@ -111,6 +113,10 @@ export function applyLevel(target, body, { session = false } = {}) {
       const text = style === 'custom' ? String(a?.text ?? '').replace(/\r\n?/g, '\n').trim().slice(0, MAX_STYLE) : '';
       set('answer', style === 'custom' ? { style, text } : { style });
     }
+  }
+  if (body.privacy !== undefined) {
+    if (body.privacy !== null && body.privacy !== '' && !PRIVACY_LEVELS.includes(body.privacy)) throw new Error('Unknown privacy level');
+    set('privacy', body.privacy || undefined);
   }
   if (body.lightView !== undefined) set('lightView', typeof body.lightView === 'boolean' ? body.lightView : undefined);
   if (body.tools !== undefined) set('tools', cleanTools(body.tools));

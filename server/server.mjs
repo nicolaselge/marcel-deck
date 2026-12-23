@@ -36,6 +36,11 @@ import * as levels from './levels.mjs';
 import { createLock } from './lock.mjs';
 import { createSecrets } from './secrets.mjs';
 import { createPresence, presenceMode, turnsOnBypass, PresenceError, REASONS } from './presence.mjs';
+import * as vision from './vision/vision.mjs';
+import { createPrivacy } from './privacy/runtime.mjs';
+import { registerPrivacyRoutes } from './privacy/routes.mjs';
+import { sourcesOf, passwordName } from './privacy/sources.mjs';
+import { privacyLowers, rank as levelRank } from './privacy/session.mjs';
 
 // The local launch key. Read it first and take it out of the environment: Claude Code, the terminals and every
 // child process copy process.env, and none of them may know the key.
@@ -215,6 +220,7 @@ await secrets.init([...store.orgs.flatMap(o => ORG_SECRETS.map(k => secretName(o
   } catch (e) { console.error(`Secrets: the move out of settings.json stopped (${e.message}). They stay there for now.`); }
   if (moved) saveSettings();
 }
+await secrets.init([...sessions.keys()].map(id => `vault:${id}`));   // the keys of the session vaults
 // The lock of the application (lock.mjs). Its settings live apart from store.app, which every page receives.
 // The desktop app runs this server: it may unlock with the system (Touch ID, password of the session), see the end of this file.
 const lock = createLock({ get: () => store.security, save: v => { store.security = v; saveSettings(); }, os: RUNTIME === 'desktop', onChange: st => onLock(st),
@@ -258,6 +264,19 @@ function folderIn(base, p) {
   if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw userError('Dossier introuvable : {path}', { path: dir });
   return dir;
 }
+
+// Data privacy (privacy/runtime.mjs): vaults, journal, hooks, data tools. The level of a session comes from its chain of settings.
+vision.init({ dataDir: DATA_DIR });
+const priv = createPrivacy({
+  dataDir: DATA_DIR, secrets, sessions, vision,
+  chainOf: s => chainOfSession(s),
+  whoOf: s => { const org = getOrg(s.orgId); return { session: s, space: getSpace(org, s.spaceId), org, app: store.app }; },
+  sourcesFor: s => { const org = getOrg(s.orgId); return sourcesOf(org, getSpace(org, s.spaceId)); },
+  saveSessions: () => saveSessions(), broadcast: m => broadcast(m), port: () => server.address()?.port || PORT,
+  askCard: (s, event, signal) => askCard(s, event, signal), presenceMode: () => presence.mode(),
+  configDirOf: s => getOrg(s.orgId).configDir, log: m => console.warn(m),
+  onChange: list => privacyChanged(list),
+});
 
 /** Environment for the Claude Code process of one organization. */
 // Keys and tokens never contain whitespace. `claude setup-token` prints the token on two lines,
@@ -335,6 +354,7 @@ function publicSession(s) {
   return {
     ...rest,
     sum: summary(s),
+    privacy: priv.level(s),   // the level that applies now: 'open', 'discreet', 'protected' or 'vault'
     tasks: running.get(s.id)?.tasks || [],
     pending: [...pending.entries()].filter(([, p]) => p.sessionId === s.id)
       .map(([id, p]) => ({ id, kind: p.kind, toolName: p.toolName })),
@@ -364,6 +384,7 @@ function update(s, patch) {
   pushSessions();
 }
 function emit(s, event) {
+  event = priv.cleanEvent(s, event);   // at 'protected' and above, personal data in the log and on the pages is tokens
   event.ts ??= Date.now();
   if (event.kind === 'approval' || event.kind === 'question' || event.kind === 'budget') { const p = pending.get(event.id); if (p) p.event = event; }   // for the inbox
   fs.appendFile(logPath(s.id), JSON.stringify(event) + '\n', { mode: 0o600 }, () => {});
@@ -610,25 +631,30 @@ async function guardTool(s, input, signal) {
 
 // ---------- Cerebro council (council.mjs): budget, external models, guard ----------
 
-/** Shows a card in the session and waits for the user's answer (true = approved). No answer in time, or a stop: refused. */
-function askUser(s, event, signal) {
+/**
+ * Shows a card in the session and waits for the user's answer: 'allow', 'once', 'session' or 'deny'.
+ * No answer in time, or a stop: 'deny'.
+ */
+function askCard(s, event, signal, toolName = 'mcp__deck__' + event.kind) {
   return new Promise(resolve => {
     const id = crypto.randomUUID();
     let timer;
-    const end = ok => { clearTimeout(timer); resolve(ok); };
+    const end = d => { clearTimeout(timer); resolve(d); };
     const drop = () => {
       if (!pending.delete(id)) return;
-      end(false);
+      end('deny');
       emit(s, { kind: 'answered', id, decision: 'deny' });
       if (working(s.id)) update(s, { status: [...pending.values()].some(x => x.sessionId === s.id) ? 'waiting' : 'running' });
     };
-    pending.set(id, { sessionId: s.id, resolve: r => end(r?.behavior === 'allow'), kind: event.kind, toolName: 'mcp__deck__cerebro_budget', input: {} });
+    pending.set(id, { sessionId: s.id, resolve: r => end(r?.behavior === 'allow' ? (r.decision || 'allow') : 'deny'), kind: event.kind, toolName, input: {} });
     emit(s, { ...event, id });
     update(s, { status: 'waiting' });
     timer = setTimeout(drop, GUARD_WAIT); timer.unref?.();
     if (signal?.aborted) drop(); else signal?.addEventListener('abort', drop, { once: true });
   });
 }
+/** A card that asks yes or no (true = approved). */
+const askUser = (s, event, signal) => askCard(s, event, signal, 'mcp__deck__cerebro_budget').then(d => d !== 'deny');
 
 /** The council state of the turn in progress: experts started, the approved budget. It ends with the turn. */
 const councilOf = s => { const t = running.get(s.id)?.turn; return t ? (t.cerebro ||= { experts: 0, budget: null }) : null; };
@@ -684,6 +710,8 @@ function guardCouncil(s, input) {
 
 const toolText = s => ({ content: [{ type: 'text', text: s }] });
 const DECK_READ_TOOLS = ['mcp__deck__terminal_list', 'mcp__deck__terminal_read'];
+// Privacy tools: reveal and data_write show their own card to the user, the others only read through the gateway.
+const PRIVACY_TOOLS = ['reveal', 'data_sources', 'data_schema', 'data_query', 'data_write'].map(n => 'mcp__deck__' + n);
 // Cerebro brain tools: allowed without a question (the brain writes alone, by the user's choice).
 const BRAIN_TOOLS = ['brain_search', 'brain_read', 'brain_write', 'brain_forget'].map(n => 'mcp__deck__' + n);
 // Council tools: no permission question, because they ask the user themselves (cerebro_budget) or need its approval (ask_model).
@@ -798,6 +826,7 @@ function deckTools(s) {
     openLink,
     ...brainTools,
     ...councilTools,
+    ...priv.tools(s, { tool, z, toolText }),
     ...(!terminalAvailable() ? [] : [
     tool('terminal_list', "Lists the terminals open in the user's terminal panel for this session (Marcel Deck): tab number, folder, shell, state, and the jobs that run in each one now (command, ports it listens on, how long).", {}, async () => {
       const list = sessionTerminals(s.id);
@@ -859,6 +888,8 @@ async function runTurn(s, text) {
   }
   // The settings of the levels: session, space, organization, application (levels.mjs).
   const chain = chainOfSession(s, org), lang = langOf(chain), answer = levels.pick(chain, 'answer');
+  await priv.prepare(s);   // the values of the masked columns of the data sources feed the detector
+  const privacy = priv.queryOptions(s), privacyHooks = priv.hooks(s), privacySig = priv.signature(s);
   const drive = driveServer(browserFor(org, getSpace(org, s.spaceId)), DATA_DIR, org.id);
   const win = drive ? browserWindow(org, s.spaceId) : null;
   const append = [smart ? CEREBRO_POLICY : '', cerebroOn(org) ? cerebro.brainPolicy(brainProfiles.get(s.id)?.profile, brainProfiles.get(s.id)?.map) : '', lang ? LANG_POLICY(lang) : '', levels.answerPolicy(answer), terminalAvailable() ? PROC_POLICY : '', contextPolicy(org, s), varsPolicy(chain, org, s), win ? BROWSER_POLICY : ''].filter(Boolean).join('\n\n');
@@ -893,7 +924,7 @@ async function runTurn(s, text) {
   // The language rule also rides with each message: a system prompt rule alone loses against skills or CLAUDE.md that say "answer in the user's language".
   // What runs in the terminals of this project rides the same way: it changes between turns, and a system prompt that changes loses its cache.
   const userMsg = (body, uuid, priority) => ({ type: 'user', uuid, ...(priority ? { priority } : {}), parent_tool_use_id: null,
-    message: { role: 'user', content: [body, procNote(s), deckNote(s), lang ? LANG_NOTE(lang) : '', levels.answerNote(answer)].filter(Boolean).join('\n\n') } });
+    message: { role: 'user', content: [body, procNote(s), deckNote(s), priv.takeNote(s), lang ? LANG_NOTE(lang) : '', levels.answerNote(answer)].filter(Boolean).join('\n\n') } });
   s.told = titleOf(s);   // the system prompt says it
   put(userMsg(text, firstId));
   const q = query({
@@ -915,7 +946,8 @@ async function runTurn(s, text) {
       // Before a command that changes the files of a working tree where processes run, in every permission mode (see guardTool).
       // The timeout is in seconds: the user has time to answer. A hook that fails blocks the command instead of letting it pass.
       // Cerebro: a second expert in the same turn is a council, and needs a budget first (guardCouncil).
-      hooks: { PreToolUse: [{ matcher: 'Read|Grep|Glob|Bash|PowerShell|Monitor|mcp__deck__terminal_run', hooks: [async input => guardKeyFile(input)] },
+      hooks: { PostToolUse: privacyHooks.PostToolUse,
+        PreToolUse: [...privacyHooks.PreToolUse, { matcher: 'Read|Grep|Glob|Bash|PowerShell|Monitor|mcp__deck__terminal_run', hooks: [async input => guardKeyFile(input)] },
         { matcher: 'Bash|PowerShell|Monitor|mcp__deck__terminal_run', timeout: 3600, onFailure: 'block', hooks: [(input, toolUseID, { signal }) => guardTool(s, input, signal)] },
         ...(cerebroOn(org) ? [{ matcher: 'Agent|Task', hooks: [async input => guardCouncil(s, input)] }] : []),
         // The window of the organization starts (reduced) before the first browser tool, and comes back if it was closed.
@@ -923,7 +955,9 @@ async function runTurn(s, text) {
       abortController: abort,
       // Stream events: only the end of each answer is read (`TurnTracker.onMessage`), for its real token count.
       includePartialMessages: true,
-      env: { ...claudeEnv(org), ...levels.envVars(chain) },   // the variables of the levels, secrets included
+      env: { ...claudeEnv(org), ...levels.envVars(chain), ...privacy.env },   // the variables of the levels, secrets included
+      // Data privacy: the sandbox of commands and the tools Claude may not use (read at start: a change of level restarts the query).
+      ...(privacy.sandbox ? { sandbox: privacy.sandbox } : {}), ...(privacy.disallowedTools ? { disallowedTools: privacy.disallowedTools } : {}),
       // Same behaviour as Claude Code itself: its system prompt, and user + project + local settings.
       // "Optimise agents": the deck's own sub-agents (cheapest fitting model and effort) and the rule to use them.
       systemPrompt: { type: 'preset', preset: 'claude_code', ...(append ? { append } : {}) },
@@ -933,16 +967,16 @@ async function runTurn(s, text) {
       ...skillPlugins(org),
       // The deck's own tools (the terminal panel of the session, links for the user) and the browser of the space or of the
       // organization when Claude can drive it (browsers.mjs). Reading needs no question; acting does.
-      mcpServers: { deck: deckTools(s), ...(drive ? { browser: drive } : {}) }, allowedTools: [...DECK_READ_TOOLS, ...(cerebroOn(org) ? [...BRAIN_TOOLS, ...COUNCIL_TOOLS] : []), ...(drive ? BROWSER_READ_TOOLS : [])],
+      mcpServers: { deck: deckTools(s), ...(drive ? { browser: drive } : {}) }, allowedTools: [...DECK_READ_TOOLS, ...PRIVACY_TOOLS, ...(cerebroOn(org) ? [...BRAIN_TOOLS, ...COUNCIL_TOOLS] : []), ...(drive ? BROWSER_READ_TOOLS : [])],
       // Claude in Chrome: the CLI leaves its browser tools off unless asked.
       // replay-user-messages: Claude Code echoes each message when it reads it, so the deck knows when a queued one went in.
       extraArgs: { chrome: null, 'replay-user-messages': null },
-      stderr: line => process.stderr.write(`[${s.id.slice(0, 8)}] ${line}`),
+      stderr: line => { priv.noteStderr(s, line); process.stderr.write(`[${s.id.slice(0, 8)}] ${line}`); },
     },
   });
   // turn: the tracker of the turn in progress, null between turns. bg: background tasks alive. sent: messages handed to
   // Claude Code that it has not read yet (uuid -> { shown }).
-  const run = { q, abort, stopped: false, turn: new TurnTracker(s, text), bg: 0, tasks: [], sent: new Map(), closed: false, put, userMsg, firstId };
+  const run = { q, abort, privacy: privacySig, stopped: false, turn: new TurnTracker(s, text), bg: 0, tasks: [], sent: new Map(), closed: false, put, userMsg, firstId };
   // Resolved when the figures of the turn are stored: a stop of the server waits for it.
   run.done = new Promise(resolve => { run.stored = resolve; });
   running.set(s.id, run);
@@ -1092,11 +1126,39 @@ function drainQueue(s) {
 }
 /** Sends a message: at once when the session is free, else at the end of the queue. */
 function sendMessage(s, text) {
+  priv.touch(s);
+  text = priv.userText(s, text);   // counted at 'discreet', masked at 'protected' and above
   const r = running.get(s.id);
-  if (r && !r.closed && !r.stopped && !s.queuePaused) return inject(s, r, text);
+  // The query started under another level or other data sources: it ends, and this message starts a new one.
+  const stale = r && r.privacy !== priv.signature(s);
+  if (stale && !r.turn && !r.stopped) { r.closed = true; r.put(null); }
+  if (r && !r.closed && !r.stopped && !s.queuePaused && !stale) return inject(s, r, text);
   if (r) return enqueue(s, text);
   if (s.queue?.length) { enqueue(s, text); s.queuePaused = false; return drainQueue(s); }
   return runTurn(s, text);
+}
+
+/** After a level or the data sources moved: a query that started under other options ends when it is idle, else at the next message. */
+function privacyChanged(list) {
+  for (const s of list) {
+    const r = running.get(s.id);
+    if (r && r.privacy !== priv.signature(s) && !r.turn && !r.stopped && !r.closed) { r.closed = true; r.put(null); }
+    priv.push(s);
+  }
+  if (list.length) pushSessions();
+  if (list.some(s => levelRank(priv.level(s)) >= 2)) priv.warmVision();
+}
+/** The settings moved: look at every session. */
+function privacyAfter() { priv.sync(); privacyChanged([...sessions.values()]); }
+/** A level goes down or a session opens: the person must be at the computer (presence.mjs, reason 'privacy'). */
+const lowersPrivacy = (req, chain, body) => { if (privacyLowers(chain, 0, body)) needPresence(req, 'privacy'); };
+/** Showing the real values of a reveal card to Claude for the whole session needs presence too (the page sends `code` in code mode). */
+async function revealGate(msg) {
+  const p = pending.get(msg.id);
+  if (!p || p.kind !== 'reveal' || msg.decision !== 'session') return;
+  const m = presence.mode();
+  if (m === 'os') { if (!(await presence.confirmPresence({ reason: 'privacy' }))) throw userError('Refusé.'); }
+  else if (m === 'code') presence.require('privacy', { code: msg.code });
 }
 
 // keepQueue: the server stops. The queued messages stay on disk; the next start shows them paused ('restart').
@@ -1127,9 +1189,9 @@ function answer(id, { decision, answers }, device) {
     if (decision === 'deny') p.resolve({ behavior: 'deny', message: 'The user dismissed the question.' });
     else p.resolve({ behavior: 'allow', updatedInput: { ...p.input, answers: answers || {} } });
   } else if (decision === 'deny') {
-    p.resolve({ behavior: 'deny', message: 'The user denied this action.' });
+    p.resolve({ behavior: 'deny', message: 'The user denied this action.', decision: 'deny' });
   } else {
-    p.resolve({ behavior: 'allow', updatedInput: p.input,
+    p.resolve({ behavior: 'allow', updatedInput: p.input, decision: decision || 'allow',
       ...(decision === 'always' && p.suggestions?.length ? { updatedPermissions: p.suggestions } : {}) });
   }
   if (s) {
@@ -1554,9 +1616,15 @@ app.post('/api/prompts/export', wrap(async (req, res) => {
   res.json({ path: file });
 }));
 
+// Data privacy: state of a session, opening, reveal, data sources (privacy/routes.mjs).
+registerPrivacyRoutes(app, { priv, getSession, getOrg, getSpace, wrap, localOnly, needPresence, secrets, saveSettings, pushOrgs, base: org => org.root,
+  changed: list => { priv.sync(list); privacyChanged(list); },
+  sessionsOf: (org, space) => [...sessions.values()].filter(x => x.orgId === org.id && (!space || x.spaceId === space.id)) });
+
 // Settings of the application: every organization, space and session inherits them, unless it sets its own (levels.mjs).
 app.put('/api/app', wrap(async (req, res) => {
   if (turnsOnBypass(store.app.permissionMode, req.body?.permissionMode)) needPresence(req, 'bypass');
+  lowersPrivacy(req, [store.app], req.body);
   levels.applyLevel(store.app, { ...req.body, ...(req.body?.claudeLang === '' ? { claudeLang: null } : {}) });
   if (typeof req.body?.context === 'string') { store.app.context = cleanContext(req.body.context); if (!store.app.context) delete store.app.context; }
   // Keyboard shortcuts the user changed: { id: keys }, '' turns one off, null puts every default back (web/shortcuts.js).
@@ -1567,6 +1635,7 @@ app.put('/api/app', wrap(async (req, res) => {
     if (Object.keys(keys).length) store.app.keys = keys; else delete store.app.keys;
   }
   saveSettings();
+  privacyAfter();
   broadcast({ type: 'app', app: levels.masked(store.app) });
   res.json(levels.masked(store.app));
 }));
@@ -1585,7 +1654,8 @@ app.patch('/api/orgs/:id', wrap(async (req, res) => {
   const o = getOrg(req.params.id), account = limitSig(o);
   if (touchesSecrets(req.body)) needPresence(req, 'secret');
   if (turnsOnBypass(o.permissionMode, req.body?.permissionMode) || bypassInEnvs(req.body?.envs, o.envs)) needPresence(req, 'bypass');
-  applyOrgPatch(o, req.body); await secrets.settled(); saveSettings(); pushOrgs();
+  lowersPrivacy(req, [o, store.app], req.body);
+  applyOrgPatch(o, req.body); await secrets.settled(); saveSettings(); pushOrgs(); privacyAfter();
   modelCache.delete(o.id);
   // Another login, key or token: the rings of the old account must not stay.
   if (limitSig(o) !== account) { limitsFor(o); pruneLimits(); }
@@ -1602,6 +1672,7 @@ app.delete('/api/orgs/:id', wrap(async (req, res) => {
   if (n) { saveSessions(); pushSessions(); }
   store.orgs = store.orgs.filter(x => x !== o); saveSettings(); pushOrgs();
   for (const k of ORG_SECRETS) secrets.del(secretName(o, k));
+  for (const src of [...(o.dataSources || []), ...(o.spaces || []).flatMap(sp => sp.dataSources || [])]) { secrets.del(passwordName(src.id)); priv.forget(src.id); }
   pruneLimits();
   // Its sign-ins, cookies and history in the browser Claude drives go with it.
   await closeOrgWindows(o.id);
@@ -1617,6 +1688,7 @@ app.put('/api/orgs/:id/spaces/:space', wrap(async (req, res) => {
   const id = String(req.params.space).replace(/[^\w-]/g, '').slice(0, 40);
   if (!id) throw new Error('Invalid space id');
   if (turnsOnBypass(getSpace(o, id)?.permissionMode, req.body.permissionMode)) needPresence(req, 'bypass');
+  if (getSpace(o, id)) lowersPrivacy(req, [getSpace(o, id), o, store.app], req.body);
   o.spaces ||= [];
   let sp = getSpace(o, id);
   if (!sp) { sp = { id }; o.spaces.push(sp); }
@@ -1633,7 +1705,7 @@ app.put('/api/orgs/:id/spaces/:space', wrap(async (req, res) => {
   if (req.body.prompts !== undefined) { sp.prompts = cleanPrompts(req.body.prompts); if (!sp.prompts.length) delete sp.prompts; }
   if (req.body.worktree !== undefined) { sp.worktree = cleanWorktree(req.body.worktree); if (!sp.worktree) delete sp.worktree; }
   levels.applyLevel(sp, req.body);   // inherited settings: '' or null = as the organization
-  saveSettings(); pushOrgs();
+  saveSettings(); pushOrgs(); privacyAfter();
   res.json(publicOrg(o));
 }));
 // A deleted space gives its sessions to another space of the same organization.
@@ -2197,6 +2269,7 @@ app.post('/api/sessions', wrap(async (req, res) => {
     if (lines.length) await fsp.writeFile(logPath(s.id), lines.join('\n') + '\n', { mode: 0o600 });
   }
   sessions.set(s.id, s);
+  priv.sync([s]);
   saveSessions(); pushSessions();
   refreshGit(s, { quiet: true });
   loadCommands(s).catch(() => {});   // the "/" menu is ready before the first message
@@ -2334,6 +2407,7 @@ app.get('/api/orgs/:id/mcp', wrap(async (req, res) => {
 app.patch('/api/sessions/:id', wrap(async (req, res) => {
   const s = getSession(req.params.id);
   if (MODES.includes(req.body.permissionMode) && turnsOnBypass(s.permissionMode, req.body.permissionMode)) needPresence(req, 'bypass');
+  lowersPrivacy(req, chainOfSession(s), req.body);
   const patch = {};
   if (typeof req.body.title === 'string') patch.title = req.body.title.trim() || s.title;
   if (typeof req.body.pinned === 'boolean') patch.pinned = req.body.pinned;
@@ -2344,7 +2418,7 @@ app.patch('/api/sessions/:id', wrap(async (req, res) => {
   if (typeof req.body.spaceId === 'string') patch.spaceId = req.body.spaceId.replace(/[^\w-]/g, '').slice(0, 40);
   // Inherited settings of the session: '' or null = as the space, the organization or the application (levels.mjs).
   // The answer style, the language and the tools go to Claude at the next message.
-  for (const k of ['claudeLang', 'answer', 'tools', 'vars']) if (req.body[k] !== undefined) {
+  for (const k of ['claudeLang', 'answer', 'tools', 'vars', 'privacy']) if (req.body[k] !== undefined) {
     const lvl = { vars: s.vars }; levels.applyLevel(lvl, { [k]: req.body[k] }, { session: true }); patch[k] = lvl[k];
   }
   // The environment of the session (Dev, Prod…): one of its organization, '' for none. Its settings come at the next message.
@@ -2385,12 +2459,14 @@ app.patch('/api/sessions/:id', wrap(async (req, res) => {
     if (order !== undefined) s.order = order;
     saveSessions(); pushSessions();
   } else update(s, order === undefined ? patch : { ...patch, order });
+  if (req.body.privacy !== undefined || req.body.envId !== undefined || req.body.spaceId !== undefined) privacyAfter();
   res.json(s);
 }));
 
 /** Stops a session and removes what the deck keeps of it. The caller saves and pushes the list. */
 async function removeSession(s) {
   await stopTurn(s);
+  await priv.remove(s);   // vault destroyed with its key, journal and Claude Code transcript deleted
   killTerminalsWhere(id => id === s.id || id.startsWith(s.id + '~'));
   closeWatch(s.id);
   sessions.delete(s.id); repoAt.delete(s.id); brainProfiles.delete(s.id);
@@ -2712,7 +2788,7 @@ wss.on('connection', (ws, req) => {
         const s = getSession(msg.sessionId);
         s.queuePaused = false; saveSessions(); pushSessions(); drainQueue(s);
       }
-      else if (msg.type === 'answer') answer(msg.id, msg, device);
+      else if (msg.type === 'answer') { await revealGate(msg); answer(msg.id, msg, device); }
       else if (msg.type === 'limits.watch') {
         // The organization this page shows (none when the page is hidden): its account is read every minute.
         // `now`: the user opened the detail, a read older than 10 s is done again.
@@ -2730,6 +2806,11 @@ wss.on('connection', (ws, req) => {
   });
 });
 
+// Data privacy at start: levels noted, openings re-armed, text recognition warmed up when a session needs it.
+priv.sync();
+for (const s of sessions.values()) priv.armOpening(s);
+if ([...sessions.values()].some(s => levelRank(priv.level(s)) >= 2)) priv.warmVision();
+
 // ---------- Shutdown ----------
 
 // Stops the running turns (and their Claude Code processes), removes the lock, closes the server, exits.
@@ -2746,7 +2827,7 @@ async function shutdown(code = 0) {
   await Promise.allSettled([...running.keys()].map(id => stopTurn(sessions.get(id), null, { keepQueue: true })));
   // A stopped turn stores its figures when its loop ends: give it 2 s, or its spend is lost.
   await Promise.race([Promise.allSettled(runs.map(r => r.done)), new Promise(res => setTimeout(res, 2000))]);
-  flushLedger(); council.flushCounters();
+  flushLedger(); council.flushCounters(); priv.close();
   for (const ws of clients) ws.close(1001, 'Server stopped');
   server.close();
   releaseLock();

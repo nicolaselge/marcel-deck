@@ -88,6 +88,7 @@ The deck shows each shortcut with the keys of your keyboard: symbols on a Mac, w
 - The deck opens only `http` and `https` addresses in a browser. Claude asks before it opens a link, navigates, clicks or types in a page; it can read a page without asking. Its browser profiles stay in the data folder of the deck, one for each organisation; deleting an organisation deletes them. Type passwords yourself.
 - Claude asks you before a command that changes the files of a folder where a program runs in a terminal of the deck (`git checkout`, `reset --hard`, `stash`…), even in the "Allow everything" mode. It is a net, not a proof: a program started outside the deck, a daemon, a program under tmux or over ssh, or an alias that calls git are not seen.
 - Do not use the "Allow everything" mode, except on a project with no risk.
+- **Data privacy.** Each session has a level: Ouvert, Discret, Protégé or Coffre. At Protégé and Coffre, names, e-mails, phone numbers, IBAN and other personal data are replaced by tokens before Claude sees them, and images are blurred on your computer. Real values come back only when a command runs, or when you decide to show them. Databases and CSV files can be declared as data sources: Claude reads them only through the deck, which masks the columns you choose. This is pseudonymisation of what the deck recognises, not a guarantee for free text. See [docs/privacy.md](docs/privacy.md).
 
 To report a vulnerability, read [SECURITY.md](SECURITY.md).
 

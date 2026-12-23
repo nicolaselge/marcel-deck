@@ -10,6 +10,7 @@ import { openInEditor } from './external.js';
 import { initUpdate, check as checkUpdate, canUpdate, updateInfo, openUpdate } from './update.js';
 import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButton, onFs, openOutside } from './editor.js';
 import { initWork, openInbox, refreshInbox, waitingSessions, paintTasks, openTasks, undoFrom, forkSession, worktreeOf, worktreeFields, worktreeChoice, promptsEditor, promptsOf, promptScopeTag, openPromptLibrary, PLACEHOLDER, PROMPT_SIGN, promptSlug, skillsEditor } from './work.js';
+import { ownPrivacy, initPrivacy, initChip, paintChip, onPrivacy, refreshPrivacy, tokenizeMessage, revealCard, dataWriteCard, privacyField, sourcesPane } from './privacy.js';
 import { initLevels, chainOf, valueOf, pickFrom, claudeFields, viewField, levelPatch, toolsEditor, toolsDisclosure, LEVEL_NAMES, varsEditor, varsDisclosure, varsDraft, varsFrom, envsEditor, envsDraft, envsPatch, envOf, BUILTIN_VARS } from './levels.js';
 import { initStats, cerebroOn, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf, onLimits as statsLimits, limitRows, limitHead, limLevel, pctTxt as limPct, ago } from './stats.js';
 import { initCerebro, openCerebro, closeCerebro, cerebroViewOpen, onBrain, onOrg as cerebroOrg } from './cerebro.js';
@@ -1252,12 +1253,13 @@ function connect() {
     if (msg.type === 'pong') return;
     if (msg.type === 'sessions') onSessions(msg.sessions);
     else if (msg.type === 'event') onEvent(msg.sessionId, msg.event);
-    else if (msg.type === 'orgs') { browserWins.clear(); onOrgs(msg.orgs); const o = activeOrg(); if (o) loadWin(o.id, board().id); }   // the browser of an organization may have changed
+    else if (msg.type === 'orgs') { refreshPrivacy(); browserWins.clear(); onOrgs(msg.orgs); const o = activeOrg(); if (o) loadWin(o.id, board().id); }   // the browser of an organization may have changed
     else if (msg.type === 'prompts') state.prompts = msg.prompts || [];   // the library shared by every organization
+    else if (msg.type === 'privacy') onPrivacy(msg);   // the level, the opening or the counters of a session changed
     else if (msg.type === 'locked') lockedNow(true);
     else if (msg.type === 'pairing') onPairing(msg.waiting || []);   // a device waits for the person to accept (computer only)
     else if (msg.type === 'lock') noteLock(msg.lock);   // the lock was turned on or off, or its settings changed
-    else if (msg.type === 'app') { state.app = msg.app || {}; setCustom(state.app.keys); paintShortcuts(); $$('.pane[data-sid]').forEach(pane => { const s = state.sessions.get(pane.dataset.sid); if (s) { updatePane(pane, s); paintLight(pane, s); } }); }   // settings of the application
+    else if (msg.type === 'app') { refreshPrivacy(); state.app = msg.app || {}; setCustom(state.app.keys); paintShortcuts(); $$('.pane[data-sid]').forEach(pane => { const s = state.sessions.get(pane.dataset.sid); if (s) { updatePane(pane, s); paintLight(pane, s); } }); }   // settings of the application
     else if (msg.type === 'toast') toast(msg.key ? t(msg.key, msg.vars) : t(msg.text), msg.level);
     else if (msg.type === 'stats') onStats(msg.sessionId, msg.sum);
     else if (msg.type === 'brain') onBrain(msg);   // a note was written, moved or removed: an open Cerebro view reads the brain again
@@ -2723,6 +2725,7 @@ function buildPane(sid, idx) {
       <span class="orb" data-s="${status(s)}"></span>
       <div class="pane-title"><div class="t" data-tip="${t('Double-clic pour renommer')}">${esc(s.title)}</div><div class="p"></div></div>
       <span class="env-chip" hidden></span>
+      <button type="button" class="priv-chip" hidden aria-haspopup="dialog"></button>
       <button type="button" class="ibtn sm pane-light" hidden aria-label="${t('Afficher toutes les étapes')}" data-tip="${t('Seuls les messages sont affichés. Afficher toutes les étapes')}">${ico('funnel', 'fill')}</button>
     </header>`);
   $('.pane-light', head).onclick = () => setLight(s, false);
@@ -2742,6 +2745,7 @@ function buildPane(sid, idx) {
   head.append(more, close);
   pane.append(head);
   pane._mode = mode;
+  initChip(pane, s);
 
   const body = h(`<div class="pane-body" role="log" aria-live="polite"></div>`);
   pane.append(body);
@@ -2823,6 +2827,7 @@ function updatePane(pane, s) {
   const env = envOf(org(s.orgId), s), chip = $('.env-chip', pane);
   if (chip) { chip.hidden = !env; if (env && chip.textContent !== env.name) { chip.textContent = env.name; chip.dataset.color = env.color; chip.dataset.tip = env.confirm ? t('Environnement {name} : chaque envoi est confirmé', { name: env.name }) : t('Environnement {name}', { name: env.name }); } else if (env) chip.dataset.color = env.color; }
   pane._mode?.setValue(s.permissionMode);
+  paintChip(pane);
   const busy = s.status === 'running' || s.status === 'waiting';
   // While Claude works, a message goes to the queue: the send button stays, the stop button comes beside it.
   $('.stop', pane).hidden = !busy;
@@ -2990,13 +2995,13 @@ function appendEvent(pane, ev, live, into) {
   const late = (id, then) => { const old = into && pane._late?.get(id); if (old) then(old); };
   if (!into) $('.pane-hint', body)?.remove();
   const typing = $('.typing', body);
-  const add = el => { if (into) return into.append(el); if (live) el.classList.add('live'); typing ? body.insertBefore(el, typing) : body.append(el); stickBottom(body, ev.kind === 'user' || ev.kind === 'approval' || ev.kind === 'question' || ev.kind === 'budget'); };
+  const add = el => { if (into) return into.append(el); if (live) el.classList.add('live'); typing ? body.insertBefore(el, typing) : body.append(el); stickBottom(body, ev.kind === 'user' || ev.kind === 'approval' || ev.kind === 'question' || ev.kind === 'budget' || ev.kind === 'reveal' || ev.kind === 'data_write'); };
 
   switch (ev.kind) {
-    case 'user': add(msgWrap('user', `<div class="msg user">${esc(ev.text)}</div>`, ev.text, ev.uuid && actBtn('arrow-counter-clockwise', t('Annuler les modifications depuis ce message'), b => undoFrom(pane.dataset.sid, ev.uuid, b)))); break;
+    case 'user': { const w = msgWrap('user', `<div class="msg user">${esc(ev.text)}</div>`, ev.text, ev.uuid && actBtn('arrow-counter-clockwise', t('Annuler les modifications depuis ce message'), b => undoFrom(pane.dataset.sid, ev.uuid, b))); tokenizeMessage(w, pane.dataset.sid); add(w); break; }
     case 'rewind': add(h(`<div class="msg info">${ico('arrow-counter-clockwise')} ${many(ev.files.length) ? t('{n} fichiers remis en état.', { n: ev.files.length }) : t('{n} fichier remis en état.', { n: ev.files.length })}</div>`)); break;
     case 'git': add(gitEvent(ev, pane.dataset.sid)); break;
-    case 'assistant': add(msgWrap(`assistant ${ev.sub ? 'sub' : ''}`, `<div class="msg assistant ${ev.sub ? 'sub' : ''}">${md(ev.text)}</div>`, ev.text, ev.uuid && !ev.sub && actBtn('copy-simple', t("Dupliquer la session jusqu'ici"), () => forkSession(state.sessions.get(pane.dataset.sid), ev.uuid)))); pane._activity = t('Claude écrit…'); break;
+    case 'assistant': { const w = msgWrap(`assistant ${ev.sub ? 'sub' : ''}`, `<div class="msg assistant ${ev.sub ? 'sub' : ''}">${md(ev.text)}</div>`, ev.text, ev.uuid && !ev.sub && actBtn('copy-simple', t("Dupliquer la session jusqu'ici"), () => forkSession(state.sessions.get(pane.dataset.sid), ev.uuid))); tokenizeMessage(w, pane.dataset.sid); add(w); pane._activity = t('Claude écrit…'); break; }
     case 'thinking': add(h(`<details class="fold-block thinking"><summary>${ico('caret-right')}${ico('brain')}<span>${t('Réflexion')}</span></summary>${copyable(`<pre>${esc(ev.text)}</pre>`)}</details>`)); pane._activity = t('Claude réfléchit…'); break;
     case 'tool': {
       const arg = toolArg(ev.input);
@@ -3014,7 +3019,7 @@ function appendEvent(pane, ev, live, into) {
       if (ev.text) el.append(h(copyable(`<pre class="result">${esc(ev.text)}</pre>`, 'result')));
       break;
     }
-    case 'approval': case 'question': case 'budget': {
+    case 'approval': case 'question': case 'budget': case 'reveal': case 'data_write': {
       const card = askCardOf(ev)(pane, ev, live);
       add(card);
       late(ev.id, r => closeCard(card, r));
@@ -3079,7 +3084,7 @@ function approvalCard(pane, ev, live) {
   return card;
 }
 
-const askCardOf = ev => ev.kind === 'question' ? questionCard : ev.kind === 'budget' ? budgetCard : approvalCard;
+const askCardOf = ev => ev.kind === 'question' ? questionCard : ev.kind === 'budget' ? budgetCard : ev.kind === 'reveal' ? revealCard : ev.kind === 'data_write' ? dataWriteCard : approvalCard;
 
 /** Cerebro asks for the budget of a council (360 view): what it is for, who takes part, the external models, the cost, the text that leaves Claude. */
 function budgetCard(pane, ev, live) {
@@ -3159,6 +3164,8 @@ function closeCard(card, ev) {
   else if (ev?.decision === 'deny') { text = t('Refusé'); icon = 'x-circle'; }
   else if (ev?.decision === 'always') { text = t('Autorisé pour la session'); icon = 'checks'; }
   else if (ev?.decision === 'allow') { text = t('Autorisé'); icon = 'check-circle'; }
+  else if (ev?.decision === 'once') { text = t('Une fois'); icon = 'check-circle'; }
+  else if (ev?.decision === 'session') { text = t('Pour la session'); icon = 'checks'; }
   card.append(h(`<div class="verdict">${ico(icon)}${esc(text)}</div>`));
 }
 
@@ -3785,14 +3792,17 @@ function spaceDialog(b) {
       <div class="field"><span class="field-label">${t('Prompts')}</span><div data-slot="prompts"></div></div>
       <h3 class="pl-sub">${ico('sparkle')}<span>${t('Claude')}</span></h3>
       <div data-slot="claude"></div>
+      <div data-slot="sources"></div>
     </div>
     <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="save">${ico('floppy-disk')} ${t('Enregistrer')}</button></footer>`, { html: true, className: 'mid' });
   $('.dn', el).textContent = t('Réglages de « {name} »', { name: b.name });
+  // The sources belong to a space that the server knows: one that was never saved has none yet.
+  if (spaceOf(o, b.id)) $('[data-slot=sources]', el).replaceWith(sourcesPane(o, b.id)); else $('[data-slot=sources]', el).remove();
   // What the space sets for Claude, over the organization and the application.
-  const lv = { model: sp.model, effort: sp.effort, permissionMode: sp.permissionMode, claudeLang: sp.claudeLang, answer: sp.answer, lightView: sp.lightView, tools: structuredClone(sp.tools || {}), vars: varsDraft(sp.vars) };
+  const lv = { privacy: sp.privacy, model: sp.model, effort: sp.effort, permissionMode: sp.permissionMode, claudeLang: sp.claudeLang, answer: sp.answer, lightView: sp.lightView, tools: structuredClone(sp.tools || {}), vars: varsDraft(sp.vars) };
   const above = chainOf({ org: o });
   const claude = h('<div class="lv-block"></div>');
-  claude.append(claudeFields({ draft: lv, above, orgId: o.id }), viewField({ draft: lv, above }), toolsDisclosure({ orgId: o.id, spaceId: b.id, own: lv.tools, above }), varsDisclosure({ list: lv.vars, above }));
+  claude.append(claudeFields({ draft: lv, above, orgId: o.id }), privacyField({ draft: lv, above, pick: pickFrom }), viewField({ draft: lv, above }), toolsDisclosure({ orgId: o.id, spaceId: b.id, own: lv.tools, above }), varsDisclosure({ list: lv.vars, above }));
   $('[data-slot=claude]', el).replaceWith(claude);
   $('[data-slot=folder]', el).replaceWith(dirPicker({ orgId: o.id, root: o.root, value: dir, noneLabel: t("Dossier de l'organisation"), onChange: v => { dir = v; } }));
   const wtree = { ...sp.worktree }, prompts = (sp.prompts || []).map(p => ({ ...p }));
@@ -3809,7 +3819,7 @@ function spaceDialog(b) {
     const name = $('#sp-name', el).value.trim() || b.name;
     try {
       const r = await api('PUT', `/api/orgs/${o.id}/spaces/${b.id}`, { name, dir, browser, context: $('#sp-context', el).value, worktree: wtree, prompts, ...levelPatch(lv) });
-      upsertOrg(r);
+      upsertOrg(r); refreshPrivacy();
       b.name = name; saveUi();
       close(); renderTop(); renderRail();
       toast(t('{name} est enregistré.', { name }), 'info', 'check-circle');
@@ -3833,7 +3843,7 @@ function sessionDialog(s0) {
     </div>
     <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="save">${ico('floppy-disk')} ${t('Enregistrer')}</button></footer>`, { html: true, className: 'mid' });
   // Language, answer style, view and tools of the session, over its space, its organization and the application.
-  const lv = { claudeLang: s.claudeLang, answer: s.answer, lightView: s.lightView, tools: structuredClone(s.tools || {}), vars: varsDraft(s.vars) };
+  const lv = { ...(ownPrivacy(s.id) !== undefined ? { privacy: ownPrivacy(s.id) } : {}), claudeLang: s.claudeLang, answer: s.answer, lightView: s.lightView, tools: structuredClone(s.tools || {}), vars: varsDraft(s.vars) };
   let envId = s.envId || '';
   const so = org(s.orgId);
   // The inherited values follow the chosen environment: the block is painted again when it changes.
@@ -3841,7 +3851,7 @@ function sessionDialog(s0) {
     const above = sessionChain({ ...s, envId }).slice(1);
     const claude = h('<div class="lv-block" data-slot="claude"></div>');
     if (so?.envs?.length) claude.append(envField(so, envId, v => { envId = v; paint(); }));
-    claude.append(claudeFields({ draft: lv, above, orgId: s.orgId, keys: ['claudeLang', 'answer'] }), viewField({ draft: lv, above }), toolsDisclosure({ orgId: s.orgId, spaceId: s.spaceId || '', own: lv.tools, above }), varsDisclosure({ list: lv.vars, above }));
+    claude.append(claudeFields({ draft: lv, above, orgId: s.orgId, keys: ['claudeLang', 'answer'] }), privacyField({ draft: lv, above, pick: pickFrom }), viewField({ draft: lv, above }), toolsDisclosure({ orgId: s.orgId, spaceId: s.spaceId || '', own: lv.tools, above }), varsDisclosure({ list: lv.vars, above }));
     $('[data-slot=claude]', el).replaceWith(claude);
   };
   paint();
@@ -3849,7 +3859,7 @@ function sessionDialog(s0) {
   $('[data-a=save]', el).onclick = async () => {
     try {
       await api('PATCH', `/api/sessions/${s.id}`, { title: $('#ss-title', el).value.trim() || s.title, context: $('#ss-context', el).value, ...levelPatch(lv), ...(so?.envs?.length ? { envId } : {}) });
-      close();
+      refreshPrivacy(); close();
       toast(t('Session enregistrée.'), 'info', 'check-circle');
     } catch (e) { toast(e.message, 'error'); }
   };
@@ -4035,7 +4045,7 @@ function updatesPane() {
 function appSettingsDialog({ tab = 'general' } = {}) {
   if (following()) return;
   const a = state.app || {}, o = activeOrg();
-  const draft = { model: a.model, effort: a.effort, permissionMode: a.permissionMode, claudeLang: a.claudeLang, answer: a.answer, lightView: a.lightView, tools: structuredClone(a.tools || {}), vars: varsDraft(a.vars) };
+  const draft = { privacy: a.privacy, model: a.model, effort: a.effort, permissionMode: a.permissionMode, claudeLang: a.claudeLang, answer: a.answer, lightView: a.lightView, tools: structuredClone(a.tools || {}), vars: varsDraft(a.vars) };
   let context = a.context || '';
   const keys = { ...(a.keys || {}) };
   const shell = h(`<div style="display:contents">
@@ -4047,6 +4057,7 @@ function appSettingsDialog({ tab = 'general' } = {}) {
   const body = $('.settings .body', el), nav = $('.settings-nav', el);
   const panes = {
     claude: () => claudeFields({ draft, above: [], orgId: o.id }),
+    privacy: () => privacyField({ draft, above: [], pick: pickFrom }),
     context: () => {
       const p = h(`<div class="field"><span class="field-label">${t('Contexte commun')}</span><textarea class="field-input context-input" rows="12" placeholder="${t('Ce que Claude doit savoir dans toutes vos organisations')}"></textarea></div>`);
       const ta = $('textarea', p); ta.value = context; ta.oninput = () => { context = ta.value; };
@@ -4067,7 +4078,7 @@ function appSettingsDialog({ tab = 'general' } = {}) {
     cerebro: () => brainFolderPane(),
     security: () => securityPane(),
   };
-  const tabs = [['general', t('Général'), 'app-window'], ['claude', t('Claude'), 'sparkle'], ['context', t('Contexte'), 'note-pencil'], ['tools', t('Outils'), 'plugs'], ['vars', t('Variables'), 'brackets-curly'], ['view', t('Affichage'), 'eye'], ...(noKeyboard() ? [] : [['keys', t('Raccourcis'), 'keyboard']]), ...(onDevice() ? [] : [['cerebro', t('Cerebro'), 'brain'], ['security', t('Sécurité'), 'lock-simple']])];
+  const tabs = [['general', t('Général'), 'app-window'], ['claude', t('Claude'), 'sparkle'], ['privacy', t('Confidentialité'), 'shield-check'], ['context', t('Contexte'), 'note-pencil'], ['tools', t('Outils'), 'plugs'], ['vars', t('Variables'), 'brackets-curly'], ['view', t('Affichage'), 'eye'], ...(noKeyboard() ? [] : [['keys', t('Raccourcis'), 'keyboard']]), ...(onDevice() ? [] : [['cerebro', t('Cerebro'), 'brain'], ['security', t('Sécurité'), 'lock-simple']])];
   const show = id => {
     $$('button', nav).forEach(b => b.classList.toggle('on', b.dataset.t === id));
     body.innerHTML = '';
@@ -4082,7 +4093,7 @@ function appSettingsDialog({ tab = 'general' } = {}) {
   $('[data-a=cancel]', el).onclick = close;
   $('[data-a=save]', el).onclick = async () => {
     try {
-      state.app = await api('PUT', '/api/app', { ...levelPatch(draft), context, keys });
+      state.app = await api('PUT', '/api/app', { ...levelPatch(draft), context, keys }); refreshPrivacy();
       setCustom(state.app.keys); paintShortcuts();
       close();
       $$('.pane[data-sid]').forEach(pane => { const s = state.sessions.get(pane.dataset.sid); if (s) { updatePane(pane, s); paintLight(pane, s); } });
@@ -4117,7 +4128,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   const o = activeOrg();
   const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', cerebro: { on: cerebroOn(o), autoApprove: !!o.cerebro?.autoApprove, monthlyCap: o.cerebro?.monthlyCap ? { ...o.cerebro.monthlyCap } : null, councilModels: [...(o.cerebro?.councilModels || [])] }, currency: currency(), editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, browser: { id: o.browser?.id || '', newWindow: !!o.browser?.newWindow }, context: o.context || '', theme: { ...(o.theme || { preset: 'nebula' }) }, worktree: { ...o.worktree }, prompts: (o.prompts || []).map(p => ({ ...p })),
     // Inherited from the application (levels.js): empty = as the application.
-    lv: { model: o.model, effort: o.effort, permissionMode: o.permissionMode, claudeLang: o.claudeLang, answer: o.answer, lightView: o.lightView, tools: structuredClone(o.tools || {}), vars: varsDraft(o.vars) },
+    lv: { privacy: o.privacy, model: o.model, effort: o.effort, permissionMode: o.permissionMode, claudeLang: o.claudeLang, answer: o.answer, lightView: o.lightView, tools: structuredClone(o.tools || {}), vars: varsDraft(o.vars) },
     envs: envsDraft(o.envs) };
   // The prompts of every organization are kept apart from this one: saved with it only when they changed.
   const sharedPrompts = (state.prompts || []).map(p => ({ ...p }));
@@ -4136,7 +4147,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   $('.dn', shell).textContent = draft.name;
   const { el, close } = dialog(shell, { className: 'wide', onClose: () => { state.draftTheme = null; state.draftSound = null; if (!saved) applyTheme(activeOrg().theme); } });
   const body = $('.settings .body', el), nav = $('.settings-nav', el);
-  const tabs = [['general', t('Général'), 'buildings'], ['claude', t('Claude'), 'sparkle'], ['context', t('Contexte'), 'note-pencil'], ['work', t('Sessions'), 'git-branch'], ['prompts', t('Prompts'), 'chat-text'], ['tools', t('Outils'), 'plugs'], ['vars', t('Variables'), 'brackets-curly'], ['envs', t('Environnements'), 'traffic-signal'], ['cerebro', t('Cerebro'), 'brain'], ['openrouter', 'OpenRouter', 'globe-hemisphere-west'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing'], ['devices', t('Appareils'), 'device-mobile']]
+  const tabs = [['general', t('Général'), 'buildings'], ['claude', t('Claude'), 'sparkle'], ['privacy', t('Confidentialité'), 'shield-check'], ['data', t('Données'), 'database'], ['context', t('Contexte'), 'note-pencil'], ['work', t('Sessions'), 'git-branch'], ['prompts', t('Prompts'), 'chat-text'], ['tools', t('Outils'), 'plugs'], ['vars', t('Variables'), 'brackets-curly'], ['envs', t('Environnements'), 'traffic-signal'], ['cerebro', t('Cerebro'), 'brain'], ['openrouter', 'OpenRouter', 'globe-hemisphere-west'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing'], ['devices', t('Appareils'), 'device-mobile']]
     .filter(([id]) => !following() || id === 'devices');   // the settings of the computer are not for a device that follows
   for (const [id, label, icon] of tabs) {
     const b = h(`<button type="button" data-t="${id}">${ico(icon)}<span>${label}</span></button>`);
@@ -4214,6 +4225,12 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
       p.append(claudeFields({ draft: draft.lv, above: chainOf({}), orgId: o.id }));
       return p;
     },
+    privacy() {
+      const p = h('<div class="tab-pane"></div>');
+      p.append(privacyField({ draft: draft.lv, above: chainOf({}), pick: pickFrom }));
+      return p;
+    },
+    data() { return sourcesPane(o); },
     context() {
       const p = h(`<div class="tab-pane">
         <div class="field"><span class="field-label">${t("Contexte de l'organisation")}</span><textarea class="field-input context-input" id="og-context" rows="12" placeholder="${t('Par exemple : qui vous êtes, vos clients, vos conventions de code, ce que Claude doit toujours savoir…')}"></textarea>
@@ -4581,7 +4598,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
     const r = await api('PATCH', `/api/orgs/${o.id}`, patch);
     if (JSON.stringify(sharedPrompts) !== sharedBefore) { state.prompts = (await api('PUT', '/api/prompts', { prompts: sharedPrompts })).prompts; sharedBefore = JSON.stringify(sharedPrompts); }
     modelLists.delete(o.id);
-    upsertOrg(r);
+    upsertOrg(r); refreshPrivacy();
     for (const k of Object.keys(secrets)) delete secrets[k];
     if (closeAfter) { saved = true; close(); applyTheme(r.theme); renderAll(); repaintMoney(); toast(t('{name} est enregistrée.', { name: r.name }), 'info', 'check-circle'); }
   }
@@ -4777,6 +4794,7 @@ async function boot() {
   addEventListener('marcel:drag-leave', () => $$('.pane.drop-files').forEach(p => p.classList.remove('drop-files')));
   // Desktop app: it opens web links and the links of known code editors only.
   addEventListener('marcel:open-refused', e => toast(t("L'app de bureau n'ouvre pas les liens « {scheme} ».", { scheme: String(e.detail?.scheme || '').slice(0, 30) }), 'error'));
+  initPrivacy({ h, esc, ico, api, state, toast, askAppCode, popover, closePopover, dialog, confirmBox, dropdown, segmented, toggle, following, send, copyable, isPending, closeCard });
   initLevels({ h, esc, ico, api, state, dropdown, segmented, toggle, effortMeter, effortLabel, modelOptions, modelName, modelsNow, loadModels, MODES, CLAUDE_LANGS });
   initWork({ h, esc, ico, uid, api, state, org, toast, popover, closePopover, confirmBox, segmented, toggle, miniTile, shortPath, procDur, openSession, dialog, following, upsertOrg, boardOfSession, askCard: ev => askCardOf(ev)(null, ev, true) });
   initUpdate({ h, ico, dialog, toast, runningCount: () => [...state.sessions.values()].filter(s => s.status === 'running').length, procCount: () => procList().length });
