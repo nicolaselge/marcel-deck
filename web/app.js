@@ -7,7 +7,8 @@ import { initTerminal, mountTerminal, onTermMessage, onSocket as termSocket, pru
 import { openInEditor } from './external.js';
 import { initUpdate, check as checkUpdate, canUpdate } from './update.js';
 import { initEditor, openEditor, openFolderEditor, closeEditor, requestClose, editorOpen, editorButton, onFs, openOutside } from './editor.js';
-import { initWork, openInbox, refreshInbox, waitingSessions, paintTasks, openTasks, undoFrom, forkSession, worktreeOf, worktreeFields, worktreeChoice, promptsEditor, promptsOf, promptScopeTag, openPromptLibrary, PLACEHOLDER, PROMPT_SIGN, promptSlug, mcpEditor, skillsEditor } from './work.js';
+import { initWork, openInbox, refreshInbox, waitingSessions, paintTasks, openTasks, undoFrom, forkSession, worktreeOf, worktreeFields, worktreeChoice, promptsEditor, promptsOf, promptScopeTag, openPromptLibrary, PLACEHOLDER, PROMPT_SIGN, promptSlug, skillsEditor } from './work.js';
+import { initLevels, chainOf, valueOf, pickFrom, claudeFields, viewField, levelPatch, toolsEditor, toolsDisclosure, LEVEL_NAMES } from './levels.js';
 import { initStats, cerebroOn, openStats, closeStats, statsOpen, onLive as statsLive, onSessions as statsSessions, onMoney as statsMoney, refreshLedger, ctxRing, speedOf, onLimits as statsLimits, limitRows, limitHead, limLevel, pctTxt as limPct, ago } from './stats.js';
 import { initCerebro, openCerebro, closeCerebro, cerebroViewOpen, onBrain, onOrg as cerebroOrg } from './cerebro.js';
 
@@ -159,6 +160,8 @@ function modelName(orgId, value = '') {
   if (!row) return value;
   return value === '' ? (list.find(m => m.value && m.resolved === row.resolved)?.name || t('Défaut')) : row.name;
 }
+/** The levels of a session, most specific first: the session, its space, its organization, the application (levels.js). */
+const sessionChain = s => { const o = org(s.orgId); return chainOf({ session: s, space: o && spaceOf(o, s.spaceId || ''), org: o }); };
 // Dropdown options: the default, the newest model of each family, then the older versions.
 function modelOptions(list, current = '') {
   const def = list.find(m => m.value === '');
@@ -965,14 +968,16 @@ function segmented({ value, options, onChange, label = '' }) {
 
 /** Effort picker: a notched slider. Auto at the left, then Faible to Maximum. Tap or drag snaps to a notch;
  *  arrow keys, Home and End move between notches. The caption says what the level does. */
-function effortMeter({ value, onChange }) {
+// first: { label, sub } of the first notch when it means "as the level above" (levels.js), not the model's default.
+function effortMeter({ value, onChange, first = null }) {
   const n = EFFORTS.length - 1;
+  const stops = first ? [{ ...EFFORTS[0], ...first, short: first.label }, ...EFFORTS.slice(1)] : EFFORTS;
   const el = h(`<div class="effort" style="--n:${n}">
     <div class="effort-track" role="slider" tabindex="0" aria-label="${esc(t('Effort'))}" aria-valuemin="0" aria-valuemax="${n}">
       <span class="effort-rail"><span class="effort-fill"></span></span>
       ${EFFORTS.map((o, i) => `<span class="effort-stop${i ? '' : ' auto'}" style="--i:${i}"></span>`).join('')}
       <span class="effort-thumb"></span>
-      ${EFFORTS.map((o, i) => `<span class="effort-lbl${i === 0 || i === n ? ' end' : ''}" style="--i:${i}" aria-hidden="true">${esc(o.short || o.label)}</span>`).join('')}
+      ${stops.map((o, i) => `<span class="effort-lbl${i === 0 || i === n ? ' end' : ''}" style="--i:${i}" aria-hidden="true">${esc(o.short || o.label)}</span>`).join('')}
     </div>
     <div class="effort-cap" aria-live="polite"></div></div>`);
   const track = $('.effort-track', el), cap = $('.effort-cap', el);
@@ -990,8 +995,8 @@ function effortMeter({ value, onChange }) {
     $$('.effort-stop', el).forEach((s, k) => s.classList.toggle('lit', i > 0 && k > 0 && k <= i));
     $$('.effort-lbl', el).forEach((s, k) => s.classList.toggle('on', k === i));
     track.setAttribute('aria-valuenow', i);
-    track.setAttribute('aria-valuetext', EFFORTS[i].label);
-    cap.textContent = EFFORTS[i].sub;
+    track.setAttribute('aria-valuetext', stops[i].label);
+    cap.textContent = stops[i].sub;
   };
   // The notches sit between the two inner paddings of the rail: read them from the rail itself.
   const fromX = x => {
@@ -1025,10 +1030,12 @@ function agentPanel(anchor, sid) {
     <div class="ap-sec" data-slot="ultra"></div>
     <p class="ap-note" hidden>${ico('hourglass')} ${t("Claude travaille : le changement s'applique au prochain message.")}</p>
   </div>`);
-  const modelDd = dropdown({ value: s0.model || '', options: modelOptions(modelsNow(s0.orgId), s0.model), label: t('Modèle'), className: 'full', onChange: v => patch({ model: v }) });
-  $('[data-slot=model]', box).replaceWith(modelDd);
-  loadModels(s0.orgId).then(list => modelDd.setOptions(modelOptions(list, s0.model)));
-  $('[data-slot=effort]', box).replaceWith(effortMeter({ value: s0.effort || '', onChange: v => patch({ effort: v }) }));
+  // The model and the effort of the session, or those of its space, organization or application.
+  const fields = claudeFields({ draft: new Proxy({ model: s0.model || '', effort: s0.effort || '' }, { set: (d, k, v) => { d[k] = v; patch({ [k]: v || '' }); return true; } }),
+    above: sessionChain(s0).slice(1), orgId: s0.orgId, keys: ['model', 'effort'] });
+  const [mf, ef] = $$('.field', fields);
+  $('[data-slot=model]', box).replaceWith(mf.lastElementChild);
+  $('[data-slot=effort]', box).replaceWith(ef.lastElementChild);
   $('[data-slot=ultra]', box).append(toggle({ checked: !!s0.ultracode, label: t('Ultracode'), sub: ULTRACODE_SUB, onChange: v => patch({ ultracode: v }) }));
   $('.ap-note', box).hidden = !(s0.status === 'running' || s0.status === 'waiting');
   popover(anchor, box, { minWidth: 320 });
@@ -1183,6 +1190,7 @@ function connect() {
     else if (msg.type === 'event') onEvent(msg.sessionId, msg.event);
     else if (msg.type === 'orgs') onOrgs(msg.orgs);
     else if (msg.type === 'prompts') state.prompts = msg.prompts || [];   // the library shared by every organization
+    else if (msg.type === 'app') { state.app = msg.app || {}; $$('.pane[data-sid]').forEach(pane => { const s = state.sessions.get(pane.dataset.sid); if (s) { updatePane(pane, s); paintLight(pane, s); } }); }   // settings of the application
     else if (msg.type === 'toast') toast(msg.key ? t(msg.key, msg.vars) : t(msg.text), msg.level);
     else if (msg.type === 'stats') onStats(msg.sessionId, msg.sum);
     else if (msg.type === 'brain') onBrain(msg);   // a note was written, moved or removed: an open Cerebro view reads the brain again
@@ -2261,14 +2269,14 @@ function sessionRow(s, isVisible) {
   return el;
 }
 
-/** Only the messages, the questions and the approvals: as the session says, else as its organization says. */
-const lightOf = s => s.lightView ?? !!org(s.orgId)?.lightView;
+/** Only the messages, the questions and the approvals: as the session says, else its space, its organization, the application. */
+const lightOf = s => !!valueOf(sessionChain(s), 'lightView');
 function setLight(s, on) {
   const cur = state.sessions.get(s.id) || s;
-  cur.lightView = on;
+  const above = !!valueOf(sessionChain(cur).slice(1), 'lightView');
+  cur.lightView = on === above ? undefined : on;   // the same as the levels above: nothing to keep on the session
   for (const p of $$(`.pane[data-sid="${s.id}"]`)) paintLight(p, cur);
-  // The same as the organization: nothing to keep on the session.
-  api('PATCH', `/api/sessions/${s.id}`, { lightView: on === !!org(s.orgId)?.lightView ? null : on }).catch(e => toast(e.message, 'error'));
+  api('PATCH', `/api/sessions/${s.id}`, { lightView: on === above ? null : on }).catch(e => toast(e.message, 'error'));
 }
 function paintLight(pane, s) {
   const on = lightOf(s);
@@ -2648,8 +2656,9 @@ function updatePane(pane, s) {
   paintTasks(pane, s);
   paintGit(pane, s);
   paintLight(pane, s);
-  const lv = Math.max(0, EFFORTS.findIndex(o => o.value === (s.effort || '')));
-  $('.composer-meta .agent-pill', pane).innerHTML = `${ico('cpu')}<span class="m">${esc(modelName(s.orgId, s.model || ''))}</span><span class="lv" role="img" aria-label="${esc(t('Effort {level}', { level: EFFORTS[lv].label }))}" style="--at:${lv}"><i></i></span>${s.ultracode ? `<span class="u">${ico('tree-structure')}Ultracode</span>` : ''}`;
+  const ch = sessionChain(s), eff = valueOf(ch, 'effort') || '';
+  const lv = Math.max(0, EFFORTS.findIndex(o => o.value === eff));
+  $('.composer-meta .agent-pill', pane).innerHTML = `${ico('cpu')}<span class="m">${esc(modelName(s.orgId, valueOf(ch, 'model') || ''))}</span><span class="lv" role="img" aria-label="${esc(t('Effort {level}', { level: EFFORTS[lv].label }))}" style="--at:${lv}"><i></i></span>${s.ultracode ? `<span class="u">${ico('tree-structure')}Ultracode</span>` : ''}`;
   const body = $('.pane-body', pane);
   let typing = $('.typing', body);
   if (s.status === 'running') {
@@ -3415,22 +3424,24 @@ async function newSessionDialog(preset, paneIdx) {
   wt.refresh();
   title.addEventListener('input', wt.refresh);
   $('[data-slot=folder]', el).replaceWith(dirPicker({ orgId: o.id, root: base, value: dir, noneLabel: t("Dossier de l'espace"), onChange: v => { dir = v; loadResume(); wt.refresh(); } }));
-  const modeDd = dropdown({ value: last.mode || 'default', options: MODES, label: t('Permissions'), className: 'full' });
-  const modelDd = dropdown({ value: last.model ?? '', options: modelOptions(modelsNow(o.id), last.model), label: t('Modèle'), className: 'full' });
-  loadModels(o.id).then(list => modelDd.setOptions(modelOptions(list, modelDd.getValue())));
+  // Permissions, model and effort: those of the space, the organization or the application (levels.js). The session keeps
+  // its own permission mode; an empty model or effort follows the levels above, also when they change later.
+  const above = chainOf({ space: spaceOf(o, b.id), org: o });
+  const modeDd = dropdown({ value: valueOf(above, 'permissionMode') || 'default', options: MODES, label: t('Permissions'), className: 'full' });
   $('[data-slot=mode]', el).replaceWith(modeDd);
-  $('[data-slot=model]', el).replaceWith(modelDd);
-  let effort = last.effort ?? '', ultracode = !!last.ultracode;
-  $('[data-slot=effort]', el).replaceWith(effortMeter({ value: effort, onChange: v => effort = v }));
+  const agent = { model: '', effort: '' };
+  const [mf, ef] = $$('.field', claudeFields({ draft: agent, above, orgId: o.id, keys: ['model', 'effort'] }));
+  $('[data-slot=model]', el).replaceWith(mf.lastElementChild);
+  $('[data-slot=effort]', el).replaceWith(ef.lastElementChild);
+  let ultracode = !!last.ultracode;
   $('[data-slot=ultra]', el).append(toggle({ checked: ultracode, label: t('Ultracode'), sub: ULTRACODE_SUB, onChange: v => ultracode = v }));
   loadResume();
   setTimeout(() => title.focus(), 60);
   $('[data-a=cancel]', el).onclick = close;
   const create = async () => {
     try {
-      const mode = modeDd.getValue(), model = modelDd.getValue();
-      const s = await api('POST', '/api/sessions', { orgId: o.id, spaceId: b.id, dir: dir || '', title: title.value, context: $('#ns-context', el).value, permissionMode: mode, model, effort, ultracode, resumeId, worktree: resumeId ? null : wt.value() });
-      localStorage.setItem('deck.last.' + o.id, JSON.stringify({ mode, model, effort, ultracode }));
+      const s = await api('POST', '/api/sessions', { orgId: o.id, spaceId: b.id, dir: dir || '', title: title.value, context: $('#ns-context', el).value, permissionMode: modeDd.getValue(), model: agent.model || '', effort: agent.effort || '', ultracode, resumeId, worktree: resumeId ? null : wt.value() });
+      localStorage.setItem('deck.last.' + o.id, JSON.stringify({ ultracode }));
       close();
       state.sessions.set(s.id, s);
       if (!$('.grid')) renderStage(true);
@@ -3530,9 +3541,17 @@ function spaceDialog(b) {
       <div class="field"><span class="field-label">${t("Contexte de l'espace")}</span><textarea class="field-input context-input" id="sp-context" rows="7" placeholder="${t("Par exemple : le client, les règles du projet, les noms à connaître…")}">${esc(sp.context || '')}</textarea><span class="help">${t("Claude le lit au début de chaque message, dans toutes les sessions de l'espace. Il s'ajoute au contexte de l'organisation.")}</span></div>
       <div data-slot="worktree"></div>
       <div class="field"><span class="field-label">${t('Prompts')}</span><div data-slot="prompts"></div></div>
+      <h3 class="pl-sub">${ico('sparkle')}<span>${t('Claude')}</span></h3>
+      <div data-slot="claude"></div>
     </div>
     <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="save">${ico('floppy-disk')} ${t('Enregistrer')}</button></footer>`, { className: 'mid' });
   $('.dn', el).textContent = t('Réglages de « {name} »', { name: b.name });
+  // What the space sets for Claude, over the organization and the application.
+  const lv = { model: sp.model, effort: sp.effort, permissionMode: sp.permissionMode, claudeLang: sp.claudeLang, answer: sp.answer, lightView: sp.lightView, tools: structuredClone(sp.tools || {}) };
+  const above = chainOf({ org: o });
+  const claude = h('<div class="lv-block"></div>');
+  claude.append(claudeFields({ draft: lv, above, orgId: o.id }), viewField({ draft: lv, above }), toolsDisclosure({ orgId: o.id, spaceId: b.id, own: lv.tools, above }));
+  $('[data-slot=claude]', el).replaceWith(claude);
   $('[data-slot=folder]', el).replaceWith(dirPicker({ orgId: o.id, root: o.root, value: dir, noneLabel: t("Dossier de l'organisation"), onChange: v => { dir = v; } }));
   const wtree = { ...sp.worktree }, prompts = (sp.prompts || []).map(p => ({ ...p }));
   $('[data-slot=worktree]', el).replaceWith(worktreeFields(wtree, worktreeOf(o), { follow: true }));
@@ -3547,7 +3566,7 @@ function spaceDialog(b) {
   $('[data-a=save]', el).onclick = async () => {
     const name = $('#sp-name', el).value.trim() || b.name;
     try {
-      const r = await api('PUT', `/api/orgs/${o.id}/spaces/${b.id}`, { name, dir, browser, context: $('#sp-context', el).value, worktree: wtree, prompts });
+      const r = await api('PUT', `/api/orgs/${o.id}/spaces/${b.id}`, { name, dir, browser, context: $('#sp-context', el).value, worktree: wtree, prompts, ...levelPatch(lv) });
       upsertOrg(r);
       b.name = name; saveUi();
       close(); renderTop(); renderRail();
@@ -3566,16 +3585,21 @@ function sessionDialog(s0) {
       <div class="field"><span class="field-label">${t('Titre')}</span><input class="field-input" id="ss-title" value="${esc(s.title)}"></div>
       <div class="field"><span class="field-label">${t('Dossier')}</span><div class="folder-field"><div class="path">${ico('folder-simple', 'fill')}<span><bdi dir="ltr">${esc(shortPath(s.cwd))}</bdi></span></div></div><span class="help">${t('Le dossier d\'une session ne change pas : son historique Claude Code y est lié.')}</span></div>
       ${s.worktree ? `<div class="field"><span class="field-label">${t('Worktree')}</span><span class="help">${t('Branche {to}, depuis {from}', { to: `<b>${esc(s.worktree.branch)}</b>`, from: `<b>${esc(s.worktree.base)}</b>` })}</span></div>` : ''}
-      <div class="field"><span class="field-label">${t('Affichage de la conversation')}</span><div data-slot="light"></div><span class="help">${t("« Messages » cache les étapes de Claude (outils, réflexion, git) : il reste vos demandes, ses réponses et ses questions. Rien n'est effacé.")}</span></div>
       <div class="field"><span class="field-label">${t('Contexte de la session')}</span><textarea class="field-input context-input" id="ss-context" rows="7" placeholder="${t('Ce que Claude doit savoir pendant toute cette session')}">${esc(s.context || '')}</textarea><span class="help">${t("Claude le lit au début de chaque message de cette session, en plus des contextes de l'organisation et de l'espace.")}</span></div>
+      <h3 class="pl-sub">${ico('sparkle')}<span>${t('Claude')}</span></h3>
+      <div data-slot="claude"></div>
     </div>
     <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="save">${ico('floppy-disk')} ${t('Enregistrer')}</button></footer>`, { className: 'mid' });
-  let light = s.lightView == null ? '' : s.lightView ? 'light' : 'all';
-  $('[data-slot=light]', el).replaceWith(segmented({ value: light, label: t('Affichage de la conversation'), options: [{ value: '', label: t("Comme l'organisation") }, { value: 'all', label: t('Tout') }, { value: 'light', label: t('Messages') }], onChange: v => { light = v; } }));
+  // Language, answer style, view and tools of the session, over its space, its organization and the application.
+  const lv = { claudeLang: s.claudeLang, answer: s.answer, lightView: s.lightView, tools: structuredClone(s.tools || {}) };
+  const above = sessionChain(s).slice(1);
+  const claude = h('<div class="lv-block"></div>');
+  claude.append(claudeFields({ draft: lv, above, orgId: s.orgId, keys: ['claudeLang', 'answer'] }), viewField({ draft: lv, above }), toolsDisclosure({ orgId: s.orgId, spaceId: s.spaceId || '', own: lv.tools, above }));
+  $('[data-slot=claude]', el).replaceWith(claude);
   $('[data-a=cancel]', el).onclick = close;
   $('[data-a=save]', el).onclick = async () => {
     try {
-      await api('PATCH', `/api/sessions/${s.id}`, { title: $('#ss-title', el).value.trim() || s.title, context: $('#ss-context', el).value, lightView: light === '' ? null : light === 'light' });
+      await api('PATCH', `/api/sessions/${s.id}`, { title: $('#ss-title', el).value.trim() || s.title, context: $('#ss-context', el).value, ...levelPatch(lv) });
       close();
       toast(t('Session enregistrée.'), 'info', 'check-circle');
     } catch (e) { toast(e.message, 'error'); }
@@ -3663,9 +3687,59 @@ async function pairDialog(onDone) {
   const timer = setInterval(tick, 1000); tick();
 }
 
+// ---------- Application settings ----------
+
+/** Settings of the application: every organization, space and session takes them, unless it sets its own (levels.js). */
+function appSettingsDialog({ tab = 'claude' } = {}) {
+  if (following()) return;
+  const a = state.app || {}, o = activeOrg();
+  const draft = { model: a.model, effort: a.effort, permissionMode: a.permissionMode, claudeLang: a.claudeLang, answer: a.answer, lightView: a.lightView, tools: structuredClone(a.tools || {}) };
+  let context = a.context || '';
+  const shell = h(`<div style="display:contents">
+    <header><h2><span class="org-tile app-tile" style="width:30px;height:30px;font-size:15px">${ico('app-window', 'fill')}</span><span>${t('Application')}</span></h2><p>${t('Pour toutes les organisations.')}</p></header>
+    <div class="settings"><nav class="settings-nav" aria-label="${t('Rubriques')}"></nav><div class="body"></div></div>
+    <footer><span class="grow"></span><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent iconable" data-a="save" aria-label="${t('Enregistrer')}">${ico('floppy-disk')}<span class="lbl">${t('Enregistrer')}</span></button></footer>
+  </div>`);
+  const { el, close } = dialog(shell, { className: 'wide' });
+  const body = $('.settings .body', el), nav = $('.settings-nav', el);
+  const panes = {
+    claude: () => claudeFields({ draft, above: [], orgId: o.id }),
+    context: () => {
+      const p = h(`<div class="field"><span class="field-label">${t('Contexte commun')}</span><textarea class="field-input context-input" rows="12" placeholder="${t('Ce que Claude doit savoir dans toutes vos organisations')}"></textarea></div>`);
+      const ta = $('textarea', p); ta.value = context; ta.oninput = () => { context = ta.value; };
+      return p;
+    },
+    tools: () => toolsEditor({ orgId: o.id, own: draft.tools, above: [] }),
+    view: () => viewField({ draft, above: [] }),
+  };
+  const tabs = [['claude', t('Claude'), 'sparkle'], ['context', t('Contexte'), 'note-pencil'], ['tools', t('Outils'), 'plugs'], ['view', t('Affichage'), 'eye']];
+  const show = id => {
+    $$('button', nav).forEach(b => b.classList.toggle('on', b.dataset.t === id));
+    body.innerHTML = '';
+    const pane = h('<div class="tab-pane"></div>'); pane.append(panes[id]()); body.append(pane);
+  };
+  for (const [id, label, icon] of tabs) {
+    const b = h(`<button type="button" data-t="${id}">${ico(icon)}<span>${label}</span></button>`);
+    b.onclick = () => show(id);
+    nav.append(b);
+  }
+  show(tab);
+  $('[data-a=cancel]', el).onclick = close;
+  $('[data-a=save]', el).onclick = async () => {
+    try {
+      state.app = await api('PUT', '/api/app', { ...levelPatch(draft), context });
+      close();
+      $$('.pane[data-sid]').forEach(pane => { const s = state.sessions.get(pane.dataset.sid); if (s) { updatePane(pane, s); paintLight(pane, s); } });
+      toast(t('Réglages enregistrés.'), 'info', 'check-circle');
+    } catch (e) { toast(e.message, 'error'); }
+  };
+}
+
 function settingsDialog({ tab = 'general', isNew = false } = {}) {
   const o = activeOrg();
-  const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', cerebro: { on: cerebroOn(o), domains: o.cerebro?.domains ? [...o.cerebro.domains] : CEREBRO_DOMAINS.map(d => d[0]), autoApprove: !!o.cerebro?.autoApprove, monthlyCap: o.cerebro?.monthlyCap ? { ...o.cerebro.monthlyCap } : null, councilModels: [...(o.cerebro?.councilModels || [])] }, claudeLang: o.claudeLang || '', currency: currency(), editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, browser: { id: o.browser?.id || '', newWindow: !!o.browser?.newWindow }, context: o.context || '', theme: { ...(o.theme || { preset: 'nebula' }) }, lightView: !!o.lightView, worktree: { ...o.worktree }, prompts: (o.prompts || []).map(p => ({ ...p })), mcpOff: [...(o.mcpOff || [])] };
+  const draft = { name: o.name, icon: o.icon || 'planet', root: o.root, auth: o.auth, configDir: o.configDir || '', cerebro: { on: cerebroOn(o), domains: o.cerebro?.domains ? [...o.cerebro.domains] : CEREBRO_DOMAINS.map(d => d[0]), autoApprove: !!o.cerebro?.autoApprove, monthlyCap: o.cerebro?.monthlyCap ? { ...o.cerebro.monthlyCap } : null, councilModels: [...(o.cerebro?.councilModels || [])] }, currency: currency(), editor: { kind: o.editor?.kind || 'vscode', template: o.editor?.template || '' }, browser: { id: o.browser?.id || '', newWindow: !!o.browser?.newWindow }, context: o.context || '', theme: { ...(o.theme || { preset: 'nebula' }) }, worktree: { ...o.worktree }, prompts: (o.prompts || []).map(p => ({ ...p })),
+    // Inherited from the application (levels.js): empty = as the application.
+    lv: { model: o.model, effort: o.effort, permissionMode: o.permissionMode, claudeLang: o.claudeLang, answer: o.answer, lightView: o.lightView, tools: structuredClone(o.tools || {}) } };
   // The prompts of every organization are kept apart from this one: saved with it only when they changed.
   const sharedPrompts = (state.prompts || []).map(p => ({ ...p }));
   let sharedBefore = JSON.stringify(sharedPrompts);
@@ -3683,12 +3757,18 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   $('.dn', shell).textContent = draft.name;
   const { el, close } = dialog(shell, { className: 'wide', onClose: () => { state.draftTheme = null; state.draftSound = null; if (!saved) applyTheme(activeOrg().theme); } });
   const body = $('.settings .body', el), nav = $('.settings-nav', el);
-  const tabs = [['general', t('Général'), 'buildings'], ['context', t('Contexte'), 'note-pencil'], ['work', t('Sessions'), 'git-branch'], ['prompts', t('Prompts'), 'chat-text'], ['mcp', t('Serveurs MCP'), 'plugs'], ['skills', t('Skills'), 'puzzle-piece'], ['cerebro', t('Cerebro'), 'brain'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing'], ['devices', t('Appareils'), 'device-mobile']]
+  const tabs = [['general', t('Général'), 'buildings'], ['claude', t('Claude'), 'sparkle'], ['context', t('Contexte'), 'note-pencil'], ['work', t('Sessions'), 'git-branch'], ['prompts', t('Prompts'), 'chat-text'], ['tools', t('Outils'), 'plugs'], ['cerebro', t('Cerebro'), 'brain'], ['auth', t('Connexion'), 'key'], ['theme', t('Thème'), 'palette'], ['alerts', t('Alertes'), 'bell-ringing'], ['devices', t('Appareils'), 'device-mobile']]
     .filter(([id]) => !following() || id === 'devices');   // the settings of the computer are not for a device that follows
   for (const [id, label, icon] of tabs) {
     const b = h(`<button type="button" data-t="${id}">${ico(icon)}<span>${label}</span></button>`);
     b.onclick = () => show(id);
     nav.append(b);
+  }
+  // The level above: the settings of every organization.
+  if (!following()) {
+    const up = h(`<button type="button" class="nav-up">${ico('app-window')}<span>${t('Application')}</span>${ico('arrow-up-right')}</button>`);
+    up.onclick = () => { close(); appSettingsDialog(); };
+    nav.append(up);
   }
 
   const panes = {
@@ -3700,7 +3780,6 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
         <div class="field"><span class="field-label">${t('Dossier de configuration Claude (facultatif)')}</span><input class="field-input" id="og-cfg" value="${esc(draft.configDir)}" placeholder="${t("Vide : ~/.claude, comme d'habitude")}">
           <span class="help">${t('Pour séparer complètement cette organisation : ses propres skills, plugins, réglages et historique (variable <code>CLAUDE_CONFIG_DIR</code>).')}</span></div>
         <div class="field"><span class="field-label">${t("Langue de l'interface")}</span><div data-slot="uilang"></div><span class="help">${t("S'applique à tout le deck, pas seulement à cette organisation.")}</span></div>
-        <div class="field"><span class="field-label">${t('Langue de Claude')}</span><div data-slot="claudelang"></div><span class="help">${t("Claude répond dans cette langue dans les sessions de cette organisation. Indépendant de la langue de l'interface.")}</span></div>
         <div class="field"><span class="field-label">${t('Monnaie')}</span><div data-slot="currency"></div><span class="help">${t("Les coûts de cette organisation s'affichent dans cette monnaie, au taux du jour.")}</span></div>
         <div class="field"><span class="field-label">${t('Éditeur de code')}</span><div data-slot="editor"></div>
           <input class="field-input" id="og-edtpl" value="${esc(draft.editor.template)}" autocomplete="off" spellcheck="false" aria-label="${t("Lien de l'éditeur de code")}" placeholder="zed://file/{path}:{line}">
@@ -3711,7 +3790,6 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
       // The interface language is global to the deck: picking one reloads the page.
       $('[data-slot=uilang]', p).replaceWith(dropdown({ value: lang(), options: LANGS.map(l => ({ value: l.id, label: l.name })), label: t("Langue de l'interface"), className: 'full', onChange: v => setLang(v) }));
       $('[data-slot=currency]', p).replaceWith(dropdown({ value: draft.currency, options: CURRENCIES.map(([c, n]) => ({ value: c, label: `${n} (${c})` })), label: t('Monnaie'), className: 'full', onChange: v => { draft.currency = v; if (!fx.rates[v]) toast(t('Taux de change indisponible pour cette monnaie : les montants restent en dollars.'), 'info', 'currency-circle-dollar'); } }));
-      $('[data-slot=claudelang]', p).replaceWith(dropdown({ value: draft.claudeLang, options: CLAUDE_LANGS(), label: t('Langue de Claude'), className: 'full', onChange: v => { draft.claudeLang = v; } }));
       // The code editor that the "Open in editor" buttons target. Only a link is opened: no command runs.
       const edTpl = $('#og-edtpl', p);
       const paintEditor = () => {
@@ -3754,6 +3832,11 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
       if (isNew) setTimeout(() => { name.focus(); name.select(); }, 80);
       return p;
     },
+    claude() {
+      const p = h('<div class="tab-pane"></div>');
+      p.append(claudeFields({ draft: draft.lv, above: chainOf({}), orgId: o.id }));
+      return p;
+    },
     context() {
       const p = h(`<div class="tab-pane">
         <div class="field"><span class="field-label">${t("Contexte de l'organisation")}</span><textarea class="field-input context-input" id="og-context" rows="12" placeholder="${t('Par exemple : qui vous êtes, vos clients, vos conventions de code, ce que Claude doit toujours savoir…')}"></textarea>
@@ -3766,8 +3849,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
     },
     work() {
       const p = h('<div class="tab-pane"></div>');
-      p.append(h(`<div class="field"><div data-slot="light"></div></div>`), worktreeFields(draft.worktree, worktreeOf(null)));
-      $('[data-slot=light]', p).replaceWith(toggle({ checked: draft.lightView, label: t('Afficher seulement les messages'), sub: t("Cache les étapes de Claude (outils, réflexion, git) : il reste vos demandes, ses réponses et ses questions. Chaque session peut afficher le reste."), onChange: v => { draft.lightView = v; } }));
+      p.append(viewField({ draft: draft.lv, above: chainOf({}) }), worktreeFields(draft.worktree, worktreeOf(null)));
       return p;
     },
     prompts() {
@@ -3778,14 +3860,11 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
         promptsEditor(sharedPrompts, { help: t('Une bibliothèque commune : ces prompts sont proposés dans les sessions de toutes vos organisations.') }));
       return p;
     },
-    mcp() {
+    tools() {
+      // What Claude loads in this organization, then the skills it adds to every session.
       const p = h('<div class="tab-pane"></div>');
-      p.append(mcpEditor(o, draft.mcpOff));
-      return p;
-    },
-    skills() {
-      const p = h('<div class="tab-pane"></div>');
-      p.append(skillsEditor(o));
+      p.append(toolsEditor({ orgId: o.id, own: draft.lv.tools, above: chainOf({}) }),
+        h(`<h3 class="pl-sub">${ico('puzzle-piece')}<span>${t("Skills ajoutées à l'organisation")}</span></h3>`), skillsEditor(o));
       return p;
     },
     cerebro() {
@@ -4111,7 +4190,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
   if (following()) $('footer [data-a=cancel]', el).textContent = t('Fermer');   // nothing to save here
 
   async function save(closeAfter = true) {
-    const patch = { name: draft.name.trim() || o.name, icon: draft.icon, root: draft.root, auth: draft.auth, configDir: draft.configDir.trim(), cerebro: draft.cerebro, claudeLang: draft.claudeLang, currency: draft.currency, context: draft.context, editor: draft.editor.kind === 'custom' ? { kind: 'custom', template: draft.editor.template.trim() } : { kind: draft.editor.kind }, browser: draft.browser.id || draft.browser.newWindow ? { ...draft.browser } : null, theme: draft.theme, sound: draft.sound, lightView: draft.lightView, worktree: draft.worktree, prompts: draft.prompts, mcpOff: draft.mcpOff, ...secrets };
+    const patch = { name: draft.name.trim() || o.name, icon: draft.icon, root: draft.root, auth: draft.auth, configDir: draft.configDir.trim(), cerebro: draft.cerebro, currency: draft.currency, context: draft.context, editor: draft.editor.kind === 'custom' ? { kind: 'custom', template: draft.editor.template.trim() } : { kind: draft.editor.kind }, browser: draft.browser.id || draft.browser.newWindow ? { ...draft.browser } : null, theme: draft.theme, sound: draft.sound, worktree: draft.worktree, prompts: draft.prompts, ...levelPatch(draft.lv), ...secrets };
     const r = await api('PATCH', `/api/orgs/${o.id}`, patch);
     if (JSON.stringify(sharedPrompts) !== sharedBefore) { state.prompts = (await api('PUT', '/api/prompts', { prompts: sharedPrompts })).prompts; sharedBefore = JSON.stringify(sharedPrompts); }
     modelLists.delete(o.id);
@@ -4164,6 +4243,7 @@ function palette() {
     { t: t('À vous de jouer'), keys: 'mod+I', ic: ico('bell-ringing'), run: () => openInbox($('#radar')) },
     { t: t('Aller à la prochaine session qui attend'), keys: 'mod+J', ic: ico('bell-ringing'), run: () => jumpTo('waiting') },
     { t: t('Réglages de « {name} »', { name: activeOrg().name }), ic: ico('gear-six'), run: () => settingsDialog() },
+    ...(following() ? [] : [{ t: t("Réglages de l'application"), keys: 'mod+shift+,', ic: ico('app-window'), run: () => appSettingsDialog() }]),
     { t: t('Changer le thème'), ic: ico('palette'), run: () => settingsDialog({ tab: 'theme' }) },
     ...(canUpdate() ? [{ t: t('Rechercher une mise à jour'), ic: ico('arrow-circle-up'), run: () => checkUpdate({ manual: true }) }] : []),
     { t: t("Langue de l'interface"), ic: ico('translate'), run: () => settingsDialog() },
@@ -4218,6 +4298,7 @@ document.addEventListener('keydown', e => {
   else if (cmd && k === 'j') { e.preventDefault(); jumpTo([...state.sessions.values()].some(s => status(s) === 'waiting') ? 'waiting' : 'unread'); }
   else if (cmd && k === 'i') { e.preventDefault(); openInbox($('#radar')); }
   else if (cmd && k === 'b') { e.preventDefault(); toggleRail(); }
+  else if (mod && e.shiftKey && !e.altKey && e.code === 'Comma') { e.preventDefault(); appSettingsDialog(); }
   else if (e.altKey && e.shiftKey && !mod && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest?.('input, textarea, [contenteditable=true]')) { const id = board().panes[orgUi().focus]; if (id) { e.preventDefault(); shiftPane(id, e.key === 'ArrowLeft' ? -1 : 1); } }
   else if (alt && e.code === 'KeyN') { e.preventDefault(); newSessionDialog(); }
   else if (alt && e.code === 'KeyC') { if (cerebroOn(activeOrg())) { e.preventDefault(); toggleCerebro(); } }
@@ -4256,6 +4337,7 @@ async function boot() {
   const [info, ui] = await Promise.all([api('GET', '/api/info'), api('GET', '/api/ui').catch(() => ({}))]);
   state.info = info;
   state.prompts = info.prompts || [];
+  state.app = info.app || {};
   document.documentElement.toggleAttribute('data-follow', following());   // work.css hides what this device may not do
   state.orgs = info.orgs;
   const local = JSON.parse(localStorage.getItem('deck.ui') || 'null');
@@ -4300,6 +4382,7 @@ async function boot() {
   addEventListener('marcel:drag-leave', () => $$('.pane.drop-files').forEach(p => p.classList.remove('drop-files')));
   // Desktop app: it opens web links and the links of known code editors only.
   addEventListener('marcel:open-refused', e => toast(t("L'app de bureau n'ouvre pas les liens « {scheme} ».", { scheme: String(e.detail?.scheme || '').slice(0, 30) }), 'error'));
+  initLevels({ h, esc, ico, api, state, dropdown, segmented, effortMeter, effortLabel, modelOptions, modelName, modelsNow, loadModels, MODES, CLAUDE_LANGS });
   initWork({ h, esc, ico, uid, api, state, org, toast, popover, closePopover, confirmBox, segmented, toggle, miniTile, shortPath, procDur, openSession, dialog, following, upsertOrg, boardOfSession, askCard: ev => askCardOf(ev)(null, ev, true) });
   initUpdate({ h, ico, dialog, toast, runningCount: () => [...state.sessions.values()].filter(s => s.status === 'running').length, procCount: () => procList().length });
   initGit({ copyText, openEditor, newSession: cwd => { closeGitView(); newSessionDialog({ cwd }); }, h, esc, ico, api, state, status, toast, popover, branchGuard, segmented, dropdown, toggle, openMenu, confirmBox, dialog, openWeb, shortPath, saveUi, visibleSessions: () => [...visibleIds()], beforeView: () => { if (statsOpen()) closeStats(); closeCerebro(); closeEditor(); closeFolderTerminal(); closePopover(); } });
@@ -4312,6 +4395,8 @@ async function boot() {
   initStats({
     h, esc, ico, api, state, org, activeOrg, status, saveUi, toast, dialog, dropdown, segmented, md, shortPath, beforeView: closeCerebro, miniTile, onLimits,
     money, fmtTok, costText, planOrg, planTip: PLAN_TIP, currency, CURRENCIES, modelName, modelLabel, effortLabel,
+    // The model and the effort a session works with: its own, else those of its space, organization or application.
+    agentOf: s => ({ model: valueOf(sessionChain(s), 'model') || '', effort: valueOf(sessionChain(s), 'effort') || '' }),
     openSession: id => openSession(id),
     markStatsButton: on => { $('#openStats').classList.toggle('on', on); $('#openStats').setAttribute('aria-pressed', on); },
   });

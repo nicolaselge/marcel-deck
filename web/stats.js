@@ -324,7 +324,7 @@ function paintTable() {
       const cost = `${sm.estimated ? '≈ ' : ''}${x.money(sm.cost || 0)}`;
       return `<button type="button" class="st-row ${sel === s.id ? 'on' : ''} ${s.id === top ? 'top' : ''}" role="row" data-id="${s.id}" aria-label="${x.esc(t('{title}, {cost}, célérité {level}', { title: s.title, cost: x.costText(sm.cost || 0, s.orgId, sm.estimated), level: lv.label }))}">
         <span class="c-name" role="cell"><span class="orb" data-s="${st}"></span><span class="nm"><b>${x.esc(s.title)}</b><small>${multi ? `${x.esc(o?.name || '')} / ` : ''}${x.esc(s.project)}</small></span></span>
-        <span class="c-model" role="cell">${x.esc(x.modelName(s.orgId, s.model || ''))}${s.effort ? `<small>${x.esc(x.effortLabel(s.effort))}</small>` : ''}</span>
+        <span class="c-model" role="cell">${x.esc(x.modelName(s.orgId, x.agentOf(s).model))}${x.agentOf(s).effort ? `<small>${x.esc(x.effortLabel(x.agentOf(s).effort))}</small>` : ''}</span>
         <span class="c-agents" role="cell">${sm.subs ? `${x.ico('users-three')}${sm.subs}${sm.subsRunning ? `<i class="live">${sm.subsRunning}</i>` : ''}` : '<span class="dim">—</span>'}</span>
         <span class="c-ctx" role="cell">${sm.context ? `${ctxRing(sm.context.pct)}${pctTxt(sm.context.pct)}` : '<span class="dim">—</span>'}</span>
         <span class="c-tok" role="cell">${sm.tokens ? x.fmtTok(sm.tokens) : '<span class="dim">—</span>'}</span>
@@ -559,14 +559,14 @@ function paintDetail() {
       <div><span class="k">${t('Contexte')}</span><b>${sm.context ? `${ctxRing(sm.context.pct, 18)}${pctTxt(sm.context.pct)}` : '—'}</b>${sm.context ? `<small>${t('{used} sur {total}', { used: x.fmtTok(sm.context.used), total: x.fmtTok(sm.context.max) })}</small>` : ''}</div>
       <div><span class="k">${t('Tokens')}</span><b>${x.fmtTok(tokIo(tk))}</b><small>${x.esc(tokLine(tk))}</small></div>
       <div><span class="k">${t('Temps de travail')}</span><b>${active ? dur(active) : '—'}</b><small>${plural((st.turns || []).length, t('{n} tour', { n: (st.turns || []).length }), t('{n} tours', { n: (st.turns || []).length }))}</small></div>
-      <div><span class="k">${t('Réglages')}</span><b class="sm">${x.esc(x.modelName(s.orgId, s.model || ''))}</b><small>${x.esc(t('Effort {level}', { level: x.effortLabel(s.effort) }))}${s.ultracode ? ', Ultracode' : ''}</small></div>
+      <div><span class="k">${t('Réglages')}</span><b class="sm">${x.esc(x.modelName(s.orgId, x.agentOf(s).model))}</b><small>${x.esc(t('Effort {level}', { level: x.effortLabel(x.agentOf(s).effort) }))}${s.ultracode ? ', Ultracode' : ''}</small></div>
     </div>
     ${advice.length ? `<ul class="advice">${adviceHtml(advice)}</ul>` : ''}
     <section class="dt-sec"><h3>${x.ico('users-three')} ${t('Agents')} <small>${agents.length}</small></h3>
       <div class="ag-list">${agents.map(a => `<div class="ag ${a.kind}">
         <span class="ag-dot" data-s="${a.status === 'running' ? 'running' : a.status === 'failed' ? 'error' : 'idle'}"></span>
         <span class="ag-n"><b>${x.esc(agentName(a))}</b><small>${x.esc(a.description || (a.kind === 'main' ? t('Conversation de la session') : ''))}</small></span>
-        <span class="ag-m">${x.esc(modelOf(a.model))}<small>${a.kind === 'main' ? t('effort {level}', { level: x.esc(x.effortLabel(s.effort)) }) : a.effort ? t('effort {level}', { level: x.esc(x.effortLabel(a.effort)) }) : (a.requestedModel ? t('demandé : {model}', { model: x.esc(a.requestedModel) }) : t('réglages de la session'))}</small></span>
+        <span class="ag-m">${x.esc(modelOf(a.model))}<small>${a.kind === 'main' ? t('effort {level}', { level: x.esc(x.effortLabel(x.agentOf(s).effort)) }) : a.effort ? t('effort {level}', { level: x.esc(x.effortLabel(a.effort)) }) : (a.requestedModel ? t('demandé : {model}', { model: x.esc(a.requestedModel) }) : t('réglages de la session'))}</small></span>
         <span class="ag-s">${x.esc(STATUS[a.status] || a.status || '')}<small>${a.toolUses ? plural(a.toolUses, t('{n} outil', { n: a.toolUses }), t('{n} outils', { n: a.toolUses })) : ''}${a.ms ? `, ${dur(a.ms)}` : ''}</small></span>
         <span class="ag-c">${x.money(a.cost || 0)}${tokCell(a.tokens)}</span>
         ${a.summary ? `<p class="ag-sum">${x.esc(a.summary)}</p>` : ''}

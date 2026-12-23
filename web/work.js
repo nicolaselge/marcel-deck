@@ -1,5 +1,5 @@
 // Marcel Deck — what a session needs around the conversation: the inbox of everything that waits for the user,
-// the background tasks, undoing a turn, copying a session, its worktree, the prompt library, the MCP servers.
+// the background tasks, undoing a turn, copying a session, its worktree, the prompt library, the skills of an organization.
 // app.js passes its helpers in `x` (no globals shared between modules).
 
 import { t, many, sep } from './i18n.js';
@@ -502,43 +502,6 @@ export function openPromptLibrary(c, { insert = null, target = '', draft = '' } 
   list();
 }
 
-// ---------- MCP servers ----------
-
-const MCP = { connected: ['ok', 'Connecté'], failed: ['bad', 'Échec'], 'needs-auth': ['warn', 'Connexion à faire'], pending: ['', 'Démarrage…'], disabled: ['', 'Coupé dans Claude Code'], off: ['', 'Coupé ici'] };
-/** The servers Claude Code starts for an organization. `off`: the names that stay off there, changed in place. */
-export function mcpEditor(o, off) {
-  const el = x.h(`<div class="mcp"><p class="help">${t("Ces serveurs viennent de votre configuration Claude Code. Coupez ici ceux dont cette organisation n'a pas besoin : Claude répond plus vite et consomme moins de contexte.")}</p>
-    <div class="mcp-list"><p class="mcp-load">${x.ico('circle-notch')} ${t('Démarrage des serveurs…')}</p></div>
-    <button type="button" class="btn sm" data-a="again">${x.ico('arrow-clockwise')} <span>${t('Actualiser')}</span></button></div>`);
-  const box = $('.mcp-list', el), again = $('[data-a=again]', el);
-  const load = async () => {
-    again.disabled = true;
-    box.innerHTML = `<p class="mcp-load">${x.ico('circle-notch')} ${t('Démarrage des serveurs…')}</p>`;
-    try {
-      const list = await x.api('GET', `/api/orgs/${o.id}/mcp`);
-      box.innerHTML = list.length ? '' : `<p class="mcp-load">${t('Aucun serveur MCP.')}</p>`;
-      for (const m of list) {
-        const [cls, label] = MCP[m.status] || ['', m.status];
-        const name = m.name.replace(/^plugin:/, '').replace(/:/g, ' / ');
-        const sub = () => off.includes(m.name) ? t('Coupé ici') : [t(m.status === 'off' ? 'Activé à la prochaine réponse' : label), m.tools ? (many(m.tools) ? t('{n} outils', { n: m.tools }) : t('{n} outil', { n: m.tools })) : ''].filter(Boolean).join(sep());
-        const row = x.h(`<div class="mcp-row" data-s="${cls}"><i class="mcp-dot" aria-hidden="true"></i></div>`);
-        const tg = x.toggle({ checked: !off.includes(m.name), label: name, sub: sub(), onChange: v => {
-          if (v) off.splice(off.indexOf(m.name), 1); else off.push(m.name);
-          const small = $('small', row); if (small) small.textContent = sub();
-          row.classList.toggle('off', !v);
-        } });
-        row.classList.toggle('off', off.includes(m.name));
-        if (m.error) row.dataset.tip = m.error;
-        row.append(tg); box.append(row);
-      }
-    } catch (e) { box.innerHTML = `<p class="mcp-load">${x.ico('warning')} ${x.esc(e.message)}</p>`; }
-    again.disabled = false;
-  };
-  again.onclick = load;
-  load();
-  return el;
-}
-
 // ---------- Skills of the organization ----------
 
 /** Skills added to every session of an organization. Each change goes to the server at once (a copy of the skill), not with "Enregistrer". */
@@ -550,7 +513,7 @@ export function skillsEditor(o) {
       <div class="search-wrap">${x.ico('magnifying-glass')}<input class="field-input" type="text" data-a="filter" placeholder="${t('Filtrer les skills…')}" aria-label="${t('Filtrer les skills…')}"></div>
       <div class="skill-avail mcp-list"></div></div>
     <div class="field"><span class="field-label">${t('Ajouter depuis un dossier…')}</span>
-      <div class="skill-path"><input class="field-input" type="text" data-a="path" placeholder="${t('Dossier de la skill, par exemple ~/mes-skills/ma-skill')}" aria-label="${t('Dossier de la skill')}" spellcheck="false" autocomplete="off">
+      <div class="skill-path"><input class="field-input" type="text" data-a="path" placeholder="~/mes-skills/ma-skill" aria-label="${t('Dossier de la skill')}" spellcheck="false" autocomplete="off">
       <button type="button" class="btn sm" data-a="addpath">${x.ico('plus')} <span>${t('Ajouter')}</span></button></div></div></div>`);
   const added = $('.skill-added', el), avail = $('.skill-avail', el), filter = $('[data-a=filter]', el), pathIn = $('[data-a=path]', el);
   let data = { added: [], available: [] };

@@ -29,6 +29,7 @@ import { createAuth, isLocal, tokenOf, sessionCookie, COOKIE, followMay, followM
 import { fsTree, fsFind, fsRead, fsWrite, watchSession, unwatchSession, closeWatch, cleanEditor } from './files.mjs';
 import { initUsage, ledgerSeed, repairStats, repairLedger, flushLedger, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, deckAgents, cerebroOn, CEREBRO_POLICY, family, TZ, priceOf, units, EXPERT_DOMAINS } from './usage.mjs';
 import * as council from './council.mjs';
+import * as levels from './levels.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3737);
@@ -47,10 +48,9 @@ const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 const UI_FILE = path.join(DATA_DIR, 'ui.json');
-const MODES = ['default', 'auto', 'acceptEdits', 'plan', 'bypassPermissions'];
+const { MODES, EFFORTS } = levels;
 const DEFAULT_TITLE = 'Nouvelle session';
 // '' = the model's own default effort. 'max' is session-only in Claude Code.
-const EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
 
 fs.mkdirSync(LOG_DIR, { recursive: true });
 
@@ -159,10 +159,18 @@ if (!Array.isArray(store.orgs) || !store.orgs.length) {
 function saveSettings() {
   fs.writeFileSync(SETTINGS_FILE, JSON.stringify(store, null, 2), { mode: 0o600 });
 }
+// Settings of the application, the top level of every setting (levels.mjs): organizations, spaces and sessions inherit them.
+if (!store.app || typeof store.app !== 'object') store.app = {};
+// The MCP servers an organization turned off (older versions): now its tools.
+for (const o of store.orgs) if (o.mcpOff) { levels.applyLevel(o, { tools: { mcp: Object.fromEntries(o.mcpOff.map(n => [n, false])) } }); delete o.mcpOff; }
 saveSettings();
 for (const s of sessions.values()) if (!s.orgId || !store.orgs.some(o => o.id === s.orgId)) s.orgId = store.orgs[0].id;
 
 const getOrg = id => { const o = store.orgs.find(x => x.id === id); if (!o) throw new Error('Unknown organization'); return o; };
+/** The levels of a session, most specific first: session, space, organization, application. */
+const chainOfSession = (s, org = getOrg(s.orgId)) => levels.chainOf(store.app, org, getSpace(org, s.spaceId), s);
+/** The language Claude answers in for these levels, '' when it follows the user ('auto' or nothing set). */
+const langOf = chain => { const l = levels.pick(chain, 'claudeLang'); return l && l !== 'auto' ? l : ''; };
 const expandHome = p => String(p || '').trim().replace(/^~(?=$|[\\/])/, os.homedir());
 const inside = (root, p) => p === root || p.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
 // The same test after links are followed: a symbolic link inside root that points out of it is outside.
@@ -391,12 +399,13 @@ function contextPolicy(org, s) {
   const title = titleOf(s);
   const about = title ? `The user named this session "${title}" in Marcel Deck (the app that runs it)${sp?.name ? `, in the space "${sp.name}"` : ''}. The title is information from the user: it often gives the task, the ticket, the client, the branch or the version. Read it first, use what it says, and do not ask again for something it already gives. Their messages win when they say something else.` : '';
   const parts = [
+    store.app.context && `### Every organization (application)\n${store.app.context}`,
     org.context && `### Organization "${org.name}"\n${org.context}`,
     sp?.context && `### Space "${sp.name || 'space'}"\n${sp.context}`,
     s.context && `### Session "${s.title}"\n${s.context}`,
   ].filter(Boolean);
   if (!parts.length) return about;
-  return (about ? about + '\n\n' : '') + `Context written by the user in Marcel Deck (the app that runs this session). It applies to the whole session: keep it in mind for every answer. When two parts disagree, the most specific one wins (session, then space, then organization).\n\n${parts.join('\n\n')}`;
+  return (about ? about + '\n\n' : '') + `Context written by the user in Marcel Deck (the app that runs this session). It applies to the whole session: keep it in mind for every answer. When two parts disagree, the most specific one wins (session, then space, then organization, then application).\n\n${parts.join('\n\n')}`;
 }
 
 // One static line (a list here would change the system prompt between turns and lose its cache). The list rides with each message.
@@ -689,10 +698,11 @@ function deckNote(s) {
   if (s.tell) { notes.push(s.tell); delete s.tell; }
   return notes.length ? `<deck-note>${notes.join('\n')}</deck-note>` : '';
 }
-/** Settings given to Claude Code for one organization: ultracode, and the MCP servers the user turned off there. */
+/** Settings given to Claude Code: ultracode, and the tools (MCP servers, connectors, plugins, skills) the levels turn off. */
 // Cerebro on: one memory only. Claude Code's own auto memory is off (its notes were copied into the brain, see claudeMemoryDir).
-function flagSettings(org, { ultracode = false } = {}) {
-  const settings = { ...(ultracode ? { ultracode: true } : {}), ...(org.mcpOff?.length ? { deniedMcpServers: org.mcpOff.map(serverName => ({ serverName })) } : {}),
+// `chain`: the levels of the session (or [org, app] outside a session). `all`: every tool, for the inventory.
+function flagSettings(org, { ultracode = false, chain = levels.chainOf(store.app, org), all = false } = {}) {
+  const settings = { ...(ultracode ? { ultracode: true } : {}), ...(all ? {} : levels.toolSettings(levels.mergeTools(chain), ['deck', 'browser'])),
     ...(cerebroOn(org) ? { autoMemoryEnabled: false } : {}) };
   return Object.keys(settings).length ? { settings } : {};
 }
@@ -711,7 +721,9 @@ async function runTurn(s, text) {
     try { if (cerebro.importClaudeMemory(DATA_DIR, org.id, claudeMemoryDir(org, s.cwd)).imported) brainChanged(org.id, { action: 'bulk' }); } catch (e) { console.error('[cerebro] memory import:', e.message); }
     brainProfiles.set(s.id, cerebro.profileText(DATA_DIR));
   }
-  const append = [smart ? CEREBRO_POLICY : '', cerebroOn(org) ? cerebro.brainPolicy(brainProfiles.get(s.id)) : '', org.claudeLang ? LANG_POLICY(org.claudeLang) : '', terminalAvailable() ? PROC_POLICY : '', contextPolicy(org, s)].filter(Boolean).join('\n\n');
+  // The settings of the levels: session, space, organization, application (levels.mjs).
+  const chain = chainOfSession(s, org), lang = langOf(chain), answer = levels.pick(chain, 'answer');
+  const append = [smart ? CEREBRO_POLICY : '', cerebroOn(org) ? cerebro.brainPolicy(brainProfiles.get(s.id)) : '', lang ? LANG_POLICY(lang) : '', levels.answerPolicy(answer), terminalAvailable() ? PROC_POLICY : '', contextPolicy(org, s)].filter(Boolean).join('\n\n');
   refreshGit(s, { quiet: true });   // the position before Claude works: moves made outside the turn are not Claude's
 
   // Every tool that needs the user goes through here, including AskUserQuestion.
@@ -744,7 +756,7 @@ async function runTurn(s, text) {
   // The language rule also rides with each message: a system prompt rule alone loses against skills or CLAUDE.md that say "answer in the user's language".
   // What runs in the terminals of this project rides the same way: it changes between turns, and a system prompt that changes loses its cache.
   const userMsg = (body, uuid, priority) => ({ type: 'user', uuid, ...(priority ? { priority } : {}), parent_tool_use_id: null,
-    message: { role: 'user', content: [body, procNote(s), deckNote(s), org.claudeLang ? LANG_NOTE(org.claudeLang) : ''].filter(Boolean).join('\n\n') } });
+    message: { role: 'user', content: [body, procNote(s), deckNote(s), lang ? LANG_NOTE(lang) : '', levels.answerNote(answer)].filter(Boolean).join('\n\n') } });
   s.told = titleOf(s);   // the system prompt says it
   put(userMsg(text, firstId));
   const q = query({
@@ -756,10 +768,10 @@ async function runTurn(s, text) {
       resume: s.sdkSessionId || undefined,
       permissionMode: s.permissionMode,
       allowDangerouslySkipPermissions: s.permissionMode === 'bypassPermissions',
-      model: s.model || undefined,
-      effort: s.effort || undefined,
+      model: levels.pick(chain, 'model') || undefined,
+      effort: levels.pick(chain, 'effort') || undefined,
       // Ultracode: standing multi-agent orchestration (workflows) for every turn of the session.
-      ...flagSettings(org, { ultracode: s.ultracode }),
+      ...flagSettings(org, { ultracode: s.ultracode, chain }),
       // A copy of each file before Claude edits it: the user can put them back as they were at any of their messages.
       enableFileCheckpointing: true,
       canUseTool,
@@ -1159,7 +1171,7 @@ const REPORT_LANGS = ['French', 'English', 'Spanish', 'German', 'Italian', 'Port
 const getSession = id => { const s = sessions.get(id); if (!s) throw new Error('Unknown session'); return s; };
 
 app.get('/api/info', (req, res) => res.json({
-  runtime: RUNTIME, browsers: installedBrowsers(), modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), sep: path.sep, orgs: store.orgs.map(publicOrg), prompts: store.prompts || [],
+  runtime: RUNTIME, browsers: installedBrowsers(), modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), sep: path.sep, orgs: store.orgs.map(publicOrg), prompts: store.prompts || [], app: store.app,
   device: req.who?.device || null,   // set when a paired device asks, not this computer
 }));
 
@@ -1245,13 +1257,12 @@ function applyOrgPatch(o, body) {
     if (!Object.keys(o.browser).length) delete o.browser;
   }
   // What a conversation shows: everything, or only the messages, the questions and the approvals. Each session can differ.
-  if (typeof body.lightView === 'boolean') { if (body.lightView) o.lightView = true; else delete o.lightView; }
   if (body.prompts !== undefined) { o.prompts = cleanPrompts(body.prompts); if (!o.prompts.length) delete o.prompts; }
   if (body.worktree !== undefined) { o.worktree = cleanWorktree(body.worktree); if (!o.worktree) delete o.worktree; }
-  // MCP servers of Claude Code that stay off in this organization.
-  if (Array.isArray(body.mcpOff)) { o.mcpOff = [...new Set(body.mcpOff.map(v => String(v).slice(0, 200)).filter(Boolean))].slice(0, 200); if (!o.mcpOff.length) delete o.mcpOff; }
-  // Language Claude answers in. '' = Claude follows the user's language.
-  if (typeof body.claudeLang === 'string') { const l = body.claudeLang.trim().slice(0, 40); if (l && !/^[\p{L} ()-]+$/u.test(l)) throw new Error('Invalid language name'); o.claudeLang = l || undefined; }
+  // MCP servers turned off by an older page: the tools of the organization.
+  if (Array.isArray(body.mcpOff)) levels.applyLevel(o, { tools: { ...o.tools, mcp: { ...o.tools?.mcp, ...Object.fromEntries(body.mcpOff.map(n => [String(n), false])) } } });
+  // Inherited settings: model, effort, permissions, language, answer style, view, tools ('' or null: as the application).
+  levels.applyLevel(o, body);
   // Currency the costs of this organization are shown in.
   if (typeof body.currency === 'string' && /^[A-Za-z]{3}$/.test(body.currency)) o.currency = body.currency.toUpperCase();
   // Monthly budget, in the currency the user typed it in. null removes it.
@@ -1287,6 +1298,15 @@ app.post('/api/prompts/export', wrap(async (req, res) => {
   for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `marcel-deck-prompts-${day}-${n}.json`);
   fs.writeFileSync(file, JSON.stringify({ format: 'marcel-deck-prompts', version: 1, exportedAt: new Date().toISOString(), prompts: list }, null, 2) + '\n');
   res.json({ path: file });
+}));
+
+// Settings of the application: every organization, space and session inherits them, unless it sets its own (levels.mjs).
+app.put('/api/app', wrap(async (req, res) => {
+  levels.applyLevel(store.app, { ...req.body, ...(req.body?.claudeLang === '' ? { claudeLang: null } : {}) });
+  if (typeof req.body?.context === 'string') { store.app.context = cleanContext(req.body.context); if (!store.app.context) delete store.app.context; }
+  saveSettings();
+  broadcast({ type: 'app', app: store.app });
+  res.json(store.app);
 }));
 
 app.post('/api/orgs', wrap(async (req, res) => {
@@ -1342,6 +1362,7 @@ app.put('/api/orgs/:id/spaces/:space', wrap(async (req, res) => {
   if (typeof req.body.browser === 'string') { sp.browser = req.body.browser.replace(/[^\w-]/g, '').slice(0, 40); if (!sp.browser) delete sp.browser; }
   if (req.body.prompts !== undefined) { sp.prompts = cleanPrompts(req.body.prompts); if (!sp.prompts.length) delete sp.prompts; }
   if (req.body.worktree !== undefined) { sp.worktree = cleanWorktree(req.body.worktree); if (!sp.worktree) delete sp.worktree; }
+  levels.applyLevel(sp, req.body);   // inherited settings: '' or null = as the organization
   saveSettings(); pushOrgs();
   res.json(publicOrg(o));
 }));
@@ -1933,22 +1954,43 @@ app.delete('/api/orgs/:id/skills/:slug', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// The MCP servers Claude Code starts in a folder of this organization, with their state (no turn: no token spent).
-app.get('/api/orgs/:id/mcp', wrap(async (req, res) => {
-  const org = getOrg(req.params.id), off = new Set(org.mcpOff || []);
-  const cwd = spaceBase(org, String(req.query.space || ''));
-  const list = await withIdleQuery(org, async q => {
-    let r = [];
+// What Claude Code can load in a folder of this organization: MCP servers and connectors (with their state), plugins and skills.
+// Read with every tool on, so a tool turned off at one level still shows (no turn: no token spent).
+async function toolInventory(org, cwd) {
+  return withIdleQuery(org, async q => {
+    let mcp = [];
     for (let i = 0; i < 20; i++) {   // servers connect one by one: wait for the slow ones, 10 s at most
-      r = await q.mcpServerStatus();
-      if (i > 1 && !r.some(x => x.status === 'pending')) break;
+      mcp = await q.mcpServerStatus();
+      if (i > 1 && !mcp.some(x => x.status === 'pending')) break;
       await new Promise(ok => setTimeout(ok, 500));
     }
-    return r;
-  }, 40000, { cwd, settingSources: ['user', 'project', 'local'], ...flagSettings(org) });
-  const seen = new Set(list.map(x => x.name));
-  res.json([...list.map(x => ({ name: x.name, status: off.has(x.name) ? 'off' : x.status, scope: x.scope || '', source: x.source || '', tools: x.tools?.length || 0, error: x.error ? String(x.error).slice(0, 200) : '' })),
-    ...[...off].filter(n => !seen.has(n)).map(name => ({ name, status: 'off', scope: '', source: '', tools: 0, error: '' }))].sort((a, b) => a.name.localeCompare(b.name)));
+    const commands = await q.supportedCommands().catch(() => []);
+    return { mcp, commands };
+  }, 40000, { cwd, settingSources: ['user', 'project', 'local'], ...flagSettings(org, { all: true }), ...skillPlugins(org) });
+}
+/** Plugins installed in the Claude config folder of the organization, and whether the user's settings turn them on. */
+function installedPlugins(org) {
+  const dir = org.configDir || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+  const list = readJson(path.join(dir, 'plugins', 'installed_plugins.json'), {})?.plugins || {};
+  const on = readJson(path.join(dir, 'settings.json'), {})?.enabledPlugins || {};
+  return Object.entries(list).map(([id, v]) => ({ id: String(id).slice(0, 200), version: String((Array.isArray(v) ? v[0] : v)?.version || '').slice(0, 40), enabled: on[id] === true }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+const MCP_SKIP = new Set(['deck', 'browser']);   // the app's own servers: always on
+app.get('/api/orgs/:id/tools', wrap(async (req, res) => {
+  const org = getOrg(req.params.id);
+  const inv = await toolInventory(org, spaceBase(org, String(req.query.space || '')));
+  const mcp = inv.mcp.filter(x => !MCP_SKIP.has(x.name)).map(x => ({ name: x.name, status: x.status, scope: x.scope || '', tools: x.tools?.length || 0, error: x.error ? String(x.error).slice(0, 200) : '',
+    ...(x.scope === 'claudeai' || /^claude\.ai /.test(x.name) ? { connector: true } : {}) })).sort((a, b) => a.name.localeCompare(b.name));
+  const skills = slimCommands(inv.commands).filter(c => !c.builtin).map(({ name, desc }) => ({ name, desc }));
+  res.json({ mcp, plugins: installedPlugins(org), skills });
+}));
+// Older pages: the MCP servers alone, with the state the levels give.
+app.get('/api/orgs/:id/mcp', wrap(async (req, res) => {
+  const org = getOrg(req.params.id), tools = levels.mergeTools(levels.chainOf(store.app, org));
+  const inv = await toolInventory(org, spaceBase(org, String(req.query.space || '')));
+  res.json(inv.mcp.filter(x => !MCP_SKIP.has(x.name)).map(x => ({ name: x.name, status: tools.mcp[x.name] === false ? 'off' : x.status, scope: x.scope || '', source: x.source || '', tools: x.tools?.length || 0, error: x.error ? String(x.error).slice(0, 200) : '' }))
+    .sort((a, b) => a.name.localeCompare(b.name)));
 }));
 
 app.patch('/api/sessions/:id', wrap(async (req, res) => {
@@ -1961,10 +2003,17 @@ app.patch('/api/sessions/:id', wrap(async (req, res) => {
   if (req.body.lightView !== undefined) patch.lightView = typeof req.body.lightView === 'boolean' ? req.body.lightView : undefined;
   // Moving a session to another space of its organization. Its folder stays: Claude Code's history is tied to it.
   if (typeof req.body.spaceId === 'string') patch.spaceId = req.body.spaceId.replace(/[^\w-]/g, '').slice(0, 40);
+  // Inherited settings of the session: '' or null = as the space, the organization or the application (levels.mjs).
+  // The answer style, the language and the tools go to Claude at the next message.
+  for (const k of ['claudeLang', 'answer', 'tools']) if (req.body[k] !== undefined) {
+    const lvl = {}; levels.applyLevel(lvl, { [k]: req.body[k] }, { session: true }); patch[k] = lvl[k];
+  }
+  // A running turn takes a new model or effort at once: the value the levels give, not only the session's own.
+  const inherited = key => levels.pick(chainOfSession({ ...s, ...patch }), key);
   if (typeof req.body.model === 'string') {
     patch.model = req.body.model.trim();
     const r = running.get(s.id);
-    if (r) await r.q.setModel(patch.model || undefined).catch(() => {});
+    if (r) await r.q.setModel(inherited('model') || undefined).catch(() => {});
   }
   if (req.body.effort !== undefined || req.body.ultracode !== undefined) {
     if (req.body.effort !== undefined) {
@@ -1972,9 +2021,9 @@ app.patch('/api/sessions/:id', wrap(async (req, res) => {
       patch.effort = req.body.effort;
     }
     if (req.body.ultracode !== undefined) patch.ultracode = !!req.body.ultracode;
-    // A running turn takes the change at once. Send both keys: a new effort alone would turn ultracode off.
+    // Send both keys: a new effort alone would turn ultracode off.
     const r = running.get(s.id);
-    const effort = patch.effort ?? s.effort ?? '', ultracode = patch.ultracode ?? !!s.ultracode;
+    const effort = inherited('effort') || '', ultracode = patch.ultracode ?? !!s.ultracode;
     if (r) await r.q.applyFlagSettings({ effortLevel: effort || null, ultracode }).catch(() => {});
   }
   if (typeof req.body.color === 'string') patch.color = req.body.color;
@@ -2202,9 +2251,9 @@ app.post('/api/sessions/:id/report', wrap(async (req, res) => {
   let events = [];
   try { events = (await fsp.readFile(logPath(s.id), 'utf8')).split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch { /* empty */ }
   const st = ensureStats(s);
-  // The report is in the language of Claude for this organization, else in the language of the interface.
+  // The report is in the language of Claude for this session (its levels), else in the language of the interface.
   const asked = String(req.body?.lang || '');
-  const reportLang = org.claudeLang || (REPORT_LANGS.includes(asked) ? asked : 'French');
+  const reportLang = langOf(chainOfSession(s, org)) || (REPORT_LANGS.includes(asked) ? asked : 'French');
   const lines = [];
   for (const e of events.slice(-400)) {
     if (e.kind === 'user') lines.push(`USER: ${String(e.text).slice(0, 500)}`);

@@ -1,0 +1,65 @@
+/* Settings by level: application > organization > space > session (levels.js). */
+
+/* Labels with their icon. */
+.lv-fields { display: grid; gap: 2px; }
+.lv-fields .field-label, .lv-block .field-label, .lv-tools .field-label { display: inline-flex; align-items: center; gap: 7px; }
+.lv-fields .field-label .ph, .lv-block .field-label .ph { font-size: 15px; color: var(--faint); }
+.lv-block { display: grid; gap: 2px; }
+.lv-fields textarea[hidden] { display: none; }
+
+/* Where an inherited value comes from: one quiet line under the control. */
+.lv-from { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.lv-from .ph { color: var(--faint); }
+
+/* The level above, at the foot of the tab list of an organization. */
+.settings-nav .nav-up { margin-top: auto; border: 1px dashed var(--line2); }
+.settings-nav .nav-up .ph:last-child { margin-left: auto; font-size: 13px; color: var(--faint); }
+.settings-nav .nav-up:hover .ph:last-child { color: var(--accent); }
+.app-tile { background: linear-gradient(135deg, var(--accent), color-mix(in oklab, var(--accent) 45%, #c34cff)); color: #fff; }
+
+/* Tools: tabs, filter and refresh on one line; the list under them. */
+.tools { display: grid; gap: 10px; min-width: 0; }
+.tools-head { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.tools-head .seg { flex: none; }
+.tools-head .search-wrap { flex: 1 1 160px; }
+.tools-sum { min-height: 0; font-size: 12px; color: var(--muted); }
+.tools-sum:empty { display: none; }
+.tools-list { display: grid; gap: 6px; max-height: min(52vh, 520px); overflow-y: auto; padding-right: 2px; }
+.lv-tools .tools-list { max-height: 40vh; }
+
+.tool-row { padding: 7px 8px 7px 12px; }
+.tool-main { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.tool-main b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-main small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-row.off .tool-main b { color: var(--muted); }
+
+/* One state per row: inherited, on, name only, off. A small segmented control of icons. */
+.lv-tri { flex: none; display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--deck2); box-shadow: inset 0 0 0 1px var(--line); }
+.lv-tri button { display: grid; place-items: center; width: 30px; height: 28px; border-radius: 7px; color: var(--faint); font-size: 14px; transition: background .15s, color .15s, transform .1s ease-out; }
+.lv-tri button:hover { color: var(--text); background: var(--hover); }
+.lv-tri button:active { transform: scale(.94); }
+.lv-tri button.on { color: var(--text); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.lv-tri button.on[data-v="false"], .lv-tri button.on[data-v="off"] { color: var(--err); background: color-mix(in oklab, var(--err) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--err) 40%, transparent); }
+.lv-tri button.on[data-v="name-only"] { color: var(--wait); background: color-mix(in oklab, var(--wait) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--wait) 40%, transparent); }
+.lv-tri button.on[data-v="undefined"] { color: var(--accent); }
+.lv-tri button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+@media (any-pointer: coarse) { .lv-tri button { width: 44px; height: 44px; } .lv-tri { gap: 4px; } }
+
+/* Tools of a space or a session: closed until asked (reading them starts Claude Code). */
+.lv-open { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0 12px; border-radius: 12px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); text-align: left; transition: background .15s; }
+.lv-open:hover { background: var(--hover); }
+.lv-open .field-label { flex: 1; color: var(--text); }
+.lv-open .lv-count { font-size: 12px; color: var(--muted); }
+.lv-open > .ph:last-child { transition: transform .3s var(--spring); }
+.lv-open[aria-expanded="true"] > .ph:last-child { transform: rotate(180deg); }
+.lv-open:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.lv-tools-body { padding-top: 10px; }
+.lv-tools-body[hidden] { display: none; }
+@media (any-pointer: coarse) { .lv-open { min-height: 44px; } }
+
+@media (max-width: 760px) {
+  .tools-head .seg { flex: 1 1 100%; }
+  .settings-nav .nav-up { margin-top: 0; }
+  .settings-nav .nav-up .ph:last-child { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .lv-open > .ph:last-child, .lv-tri button { transition: none; } }
