@@ -215,7 +215,9 @@ export function driveServer(choice, dataDir, orgId) {
   return {
     type: 'stdio',
     command: process.execPath,
-    args: [script, '--executablePath', b.exe, '--userDataDir', profile, '--headless=false', '--no-usage-statistics', '--no-performance-crux'],
+    // No "controlled by automated test software" bar: Chrome starts without --enable-automation (the page cannot tell either).
+    args: [script, '--executablePath', b.exe, '--userDataDir', profile, '--headless=false', '--no-usage-statistics', '--no-performance-crux',
+      '--ignoreDefaultChromeArg=--enable-automation'],
     env: { ...process.env, CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: '1' },
   };
 }
