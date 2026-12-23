@@ -80,10 +80,37 @@ export function createPrivacy(deps) {
 
   const dictOf = s => {
     const ids = sourcesFor(s).map(x => x.id).filter(id => dicts.has(id));
-    const sig = ids.map(id => id + dicts.get(id).list.length).join(',');
     const st = states.get(s.id) || {};
-    if (st.dictSig !== sig) { st.dict = ids.flatMap(id => dicts.get(id).list); st.dictSig = sig; states.set(s.id, st); }
+    const sig = ids.map(id => id + dicts.get(id).list.length).join(',') + '|' + (st.learned?.size || 0);
+    if (st.dictSig !== sig) {
+      st.dict = [...ids.flatMap(id => dicts.get(id).list), ...[...(st.learned || [])].map(([value, kind]) => ({ value, kind }))];
+      st.dictSig = sig; states.set(s.id, st);
+    }
     return st.dict?.length ? st.dict : undefined;
+  };
+  /**
+   * Names and addresses the local model found in a text (deps.findNames), kept for the session: from then on they are
+   * masked like the values of a data source. Only at 'protected' and above. Never throws, never removes a value.
+   */
+  async function learn(s, text) {
+    if (!deps.findNames || rank(level(s)) < 2 || typeof text !== 'string' || !text) return 0;
+    let found = [];
+    try { found = await deps.findNames(text); } catch { return 0; }
+    if (!found.length) return 0;
+    const st = states.get(s.id) || {};
+    const learned = st.learned ||= new Map();
+    let added = 0;
+    for (const f of found) if (!learned.has(f.value) && learned.size < 2000) { learned.set(f.value, f.kind); added++; }
+    states.set(s.id, st);
+    return added;
+  }
+  /** The text of a tool output, for the name finder: its strings, joined, 8000 characters at most. */
+  const outputText = out => {
+    if (typeof out === 'string') return out.slice(0, 8000);
+    const parts = []; let n = 0;
+    const walk = v => { if (n > 8000 || v == null) return; if (typeof v === 'string') { parts.push(v); n += v.length; } else if (Array.isArray(v)) v.forEach(walk); else if (typeof v === 'object') for (const [k, x] of Object.entries(v)) if (!['base64', 'data', 'type', 'filePath', 'file_path', 'path', 'cwd'].includes(k)) walk(x); };
+    walk(out);
+    return parts.join('\n').slice(0, 8000);
   };
 
   // ---------- Data sources ----------
@@ -230,7 +257,7 @@ export function createPrivacy(deps) {
       PostToolUse: [{ matcher: '.*', timeout: 180, hooks: [async input => {
         try {
           if (rank(level(s)) < 1) return {};
-          if (rank(level(s)) >= 2) await ensureReady(s);
+          if (rank(level(s)) >= 2) { await ensureReady(s); await learn(s, outputText(input?.tool_response)); }
           return await postToolUse(input, ctxOf(s));
         } catch (e) {
           deps.log?.(`Privacy: ${e.message}`);
@@ -489,7 +516,7 @@ export function createPrivacy(deps) {
   }
 
   return {
-    effective, level, hooks, endTurn, shownInput, ctxOf, queryOptions, signature, forClaude, forExternal, maskQueued, writeSql, noteStart, needsFresh, markFresh, noteStderr, userText, cleanEvent, takeNote, prepare, tools, touch, sync, armOpening, open, closeOpening,
+    effective, level, hooks, endTurn, learn, shownInput, ctxOf, queryOptions, signature, forClaude, forExternal, maskQueued, writeSql, noteStart, needsFresh, markFresh, noteStderr, userText, cleanEvent, takeNote, prepare, tools, touch, sync, armOpening, open, closeOpening,
     userReveal, state, remove, warmVision, journal, vaultOf, sourcesFor, handleFor, forget, propose, classificationFor, push, sandboxState, record,
     dropDict: id => dicts.delete(id), toTables, close: () => { for (const st of states.values()) { try { st.vault?.flush(); } catch { /* destroyed */ } } for (const { source } of handles.values()) source.close().catch(() => {}); },
   };

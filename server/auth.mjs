@@ -67,7 +67,8 @@ const FOLLOW = {
 };
 // Of a session, a device that follows may change what only changes its display: not the model, the mode, the context or the space.
 const FOLLOW_PATCH = new Set(['unread', 'pinned', 'title', 'order', 'lightView']);
-const FOLLOW_SOCKET = new Set(['send', 'stop', 'unqueue', 'queue.resume', 'answer', 'limits.watch']);
+// Dictation: a device that may write a message may dictate it (the text comes back to its own page only).
+const FOLLOW_SOCKET = new Set(['send', 'stop', 'unqueue', 'queue.resume', 'answer', 'limits.watch', 'dictate.start', 'dictate.chunk', 'dictate.stop', 'dictate.cancel']);
 
 /**
  * True when a device that only follows may make this request. Everything that is not listed is refused:

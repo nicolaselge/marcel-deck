@@ -146,15 +146,21 @@ function allNotes(dataDir, orgId) {
   return out;
 }
 
+/** Every note an organization sees (for the search by meaning), optionally in one branch. */
+export function notesOf(dataDir, orgId, branche) {
+  const notes = allNotes(dataDir, orgId);
+  return branche ? notes.filter(n => n.branche === branche || n.branche.startsWith(String(branche).replace(/\/+$/, '') + '/')) : notes;
+}
 /**
  * Best notes for a question: title x3, tags x2, body x1, weighted by rarity (IDF) over the searched notes,
  * with a small boost for recent and much read notes. Up to 5 results.
+ * `meaning`: ids of the notes closest in meaning to the question (best first, from the local model), fused by rank with the
+ * words search. A note found only by its meaning can come up; without it, the words search alone, as before.
  */
-export function search(dataDir, orgId, query, branche) {
+export function search(dataDir, orgId, query, branche, { meaning = [] } = {}) {
   const q = [...new Set(tokenize(query))];
-  if (!q.length) return [];
-  let notes = allNotes(dataDir, orgId);
-  if (branche) notes = notes.filter(n => n.branche === branche || n.branche.startsWith(String(branche).replace(/\/+$/, '') + '/'));
+  if (!q.length && !meaning.length) return [];
+  const notes = notesOf(dataDir, orgId, branche);
   const docs = notes.map(n => ({ n, title: tokenize(n.titre), tags: tokenize(n.tags.join(' ')), body: tokenize(n.body) }));
   const N = docs.length, now = Date.now();
   const df = new Map();
@@ -172,9 +178,22 @@ export function search(dataDir, orgId, query, branche) {
     score *= 1 + 0.15 * (Number.isFinite(age) ? Math.exp(-Math.max(age, 0) / 180) : 0) + 0.05 * Math.min(Math.log1p(d.n.vues), 3);
     hits.push({ score, n: d.n });
   }
-  return hits.sort((a, b) => b.score - a.score).slice(0, 5).map(({ n }) => ({
+  hits.sort((a, b) => b.score - a.score);
+  let best = hits.slice(0, 5).map(h => h.n);
+  if (meaning.length) {
+    const byId = new Map(notes.map(n => [n.id, n]));
+    const sem = meaning.filter(id => byId.has(id)).slice(0, 10);
+    best = fuse([hits.slice(0, 10).map(h => h.n.id), sem]).slice(0, 5).map(id => byId.get(id));
+  }
+  return best.map(n => ({
     id: n.id, titre: n.titre, branche: n.branche, ...(n.commun ? { commun: true } : {}), resume: plain(n.body, 200), confiance: n.confiance, maj: n.maj,
   }));
+}
+/** Reciprocal rank fusion (k = 60) of ranked id lists. */
+function fuse(lists, k = 60) {
+  const score = new Map();
+  for (const list of lists) list.forEach((id, i) => score.set(id, (score.get(id) || 0) + 1 / (k + i + 1)));
+  return [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
 }
 
 /** Full note by id, without counting a view (what the interface reads). */

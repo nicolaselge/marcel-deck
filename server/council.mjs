@@ -10,7 +10,7 @@ const monthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() +
 // ---------- Monthly counters (DATA_DIR/cerebro/compteur.json) ----------
 
 let counters = null, countersFile = null, saveTimer = null;
-const zeroMonth = () => ({ auto: 0, approved: 0, openrouter: 0, councils: 0, refused: 0, brainHits: 0, brainSearches: 0, ext: {} });
+const zeroMonth = () => ({ auto: 0, approved: 0, openrouter: 0, councils: 0, refused: 0, brainHits: 0, brainSearches: 0, ext: {}, local: { calls: 0, tokens: 0 } });
 
 function load(dataDir) {
   const file = path.join(dataDir, 'cerebro', 'compteur.json');
@@ -56,6 +56,11 @@ export const noteExternal = (dataDir, orgId, model, cost) => bump(dataDir, orgId
   m.openrouter = usd(m.openrouter + cost);
   const e = m.ext[model] ||= { calls: 0, cost: 0 };
   e.calls++; e.cost = usd(e.cost + cost);
+});
+
+/** A job done by a local model (free, on this device): calls and tokens, the Claude work it saved. */
+export const noteLocal = (dataDir, orgId, tokens) => bump(dataDir, orgId, m => {
+  m.local = { calls: (m.local?.calls || 0) + 1, tokens: (m.local?.tokens || 0) + Math.max(0, Math.round(Number(tokens) || 0)) };
 });
 
 // ---------- Settings ----------

@@ -79,7 +79,7 @@ Checked on 23 December 2026 with the Agent SDK 0.3.337: the transcript stores th
 
 ## Limits
 
-- **Only what is recognised is masked.** The detector knows e-mails, phone numbers, IBAN, card numbers, NIR, SIREN, SIRET, birth dates, names made of a known first name and a surname, and the values of masked source columns. A name, an address or a secret in free text can pass.
+- **Only what is recognised is masked.** The detector knows e-mails, phone numbers, IBAN, card numbers, NIR, SIREN, SIRET, birth dates, names made of a known first name and a surname, and the values of masked source columns. When a local model is installed (see `local-models.md`, job `privacy`), it adds the names and postal addresses it finds in the user's messages and in tool outputs (their first 8000 characters, 4 s at most); these values are then masked for the whole session. A name, an address or a secret in free text can still pass: the model is small, and a secret is not its job.
 - Pseudonymised data is still personal data under the GDPR. It is not anonymised.
 - **Failed tools.** An error message cannot be rewritten by the hook (`PostToolUseFailure` has no output replacement). A Bash command cannot fail from the point of view of Claude Code (see above), so its output always goes through `PostToolUse`. The error of another tool (a `Read` that fails) and an error raised by Claude Code itself are not masked.
 - **Fail closed.** At `protected` and above an output that cannot be checked is replaced by `[sortie masquée : filtre indisponible]` (the dictionary of a data source is not loaded, the vault cannot open, the redaction throws); an image that the vision helper does not finish in 60 s is replaced by a text.
