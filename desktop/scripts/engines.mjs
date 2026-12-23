@@ -119,7 +119,11 @@ export function prepareEngines({ triple = hostTriple(), force = false, log = m =
     if (head !== e.commit) throw new Error(`${e.project} ${e.tag}: the commit is ${head || 'unknown'}, expected ${e.commit}. Delete ${src} and check the pin.`);
     log(`${e.project} ${e.tag} commit ${head.slice(0, 12)} verified`);
 
-    const build = path.join(src, `build-${triple}`);
+    // Windows: MSBuild cannot write files past 260 characters, and the Vulkan shader tool of whisper.cpp nests
+    // deep. A short folder next to the sources, named after the pinned commit, keeps its paths under the limit.
+    const build = isWin
+      ? path.join(cacheDir, `b-${e.name.slice(-3)}-${e.commit.slice(0, 8)}`)
+      : path.join(src, `build-${triple}`);
     run('cmake', ['-S', src, '-B', build, ...generator, ...want[i].flags]);
     run('cmake', ['--build', build, '--target', e.target, '--config', 'Release', '-j', String(jobs)]);
     // Single-config generators write build/bin, Visual Studio writes build/bin/Release.
