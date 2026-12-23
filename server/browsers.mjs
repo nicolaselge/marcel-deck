@@ -200,24 +200,31 @@ function devtoolsScript() {
 export const driveProfile = (dataDir, orgId, browserId) => path.join(dataDir, 'browser-profiles', `${orgId}-${browserId}`.replace(/[^\w-]/g, ''));
 
 /**
- * The MCP server that lets Claude drive the chosen browser, for the SDK's `mcpServers`, or null.
- * The browser starts with a window the user sees, on the organization's own profile: the sign-ins made there
- * stay for the next sessions, apart from the user's everyday profile. No data goes to Google: the usage
- * statistics and the CrUX look-ups of the server are off.
+ * The window of the organization for a drivable browser (browserwin.mjs): the program, its macOS app and the profile.
+ * null when Claude cannot drive the browser.
  */
-export function driveServer(choice, dataDir, orgId) {
+export function windowOf(choice, dataDir, orgId) {
   if (!choice?.drive) return null;
   const b = find(choice.id);
+  if (!b) return null;
+  return { exe: b.exe, app: b.app || '', profile: driveProfile(dataDir, orgId, b.id), browserId: b.id, name: b.name };
+}
+
+/**
+ * The MCP server that lets Claude drive the chosen browser, for the SDK's `mcpServers`, or null.
+ * It does not start a browser: it joins the window of the organization (browserwin.mjs), which the deck starts
+ * before the first browser tool. It finds the window through the port file of the profile, also after the window
+ * was closed and started again. No data goes to Google: the usage statistics and the CrUX look-ups are off.
+ */
+export function driveServer(choice, dataDir, orgId) {
+  const w = windowOf(choice, dataDir, orgId);
   const script = devtoolsScript();
-  if (!b || !script) return null;
-  const profile = driveProfile(dataDir, orgId, b.id);
-  try { fs.mkdirSync(profile, { recursive: true }); } catch {}
+  if (!w || !script) return null;
+  try { fs.mkdirSync(w.profile, { recursive: true }); } catch {}
   return {
     type: 'stdio',
     command: process.execPath,
-    // No "controlled by automated test software" bar: Chrome starts without --enable-automation (the page cannot tell either).
-    args: [script, '--executablePath', b.exe, '--userDataDir', profile, '--headless=false', '--no-usage-statistics', '--no-performance-crux',
-      '--ignoreDefaultChromeArg=--enable-automation'],
+    args: [script, '--autoConnect', '--userDataDir', w.profile, '--no-usage-statistics', '--no-performance-crux'],
     env: { ...process.env, CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: '1' },
   };
 }

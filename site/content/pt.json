@@ -664,13 +664,15 @@
             "p": "Os links abrem no seu próprio navegador. Escolha-o nas configurações da organização, aba Geral, lista “Navegador”. Um espaço pode escolher outro nas suas configurações. Sem escolha, o navegador padrão do sistema os abre."
           },
           {
-            "p": "Pressione [[alt+B]], ou escolha “Abrir o navegador” no menu da sessão. O botão do navegador na barra superior abre o navegador do espaço."
+            "p": "Prima [[alt+B]] ou clique no botão do navegador na barra superior. Com um navegador da família Chromium, mostra a janela do Claude e minimiza-a no clique seguinte. Caso contrário, abre o seu navegador."
           },
           {
             "ul": [
               "**Família Chromium**: com Chrome, Edge, Brave, Vivaldi, Opera ou Chromium, o Claude também pode abrir páginas, lê-las e clicar nelas.",
               "**Outros navegadores**: Firefox, Zen, Safari e Arc abrem os links. O Claude não os controla.",
               "**Logins**: o Claude usa um perfil próprio para cada organização, em `~/.marcel-deck/browser-profiles`, separado do seu perfil do dia a dia. Seus logins ficam lá de uma sessão para outra. Excluir uma organização exclui os perfis dela.",
+              "**Janela do Claude**: uma janela por organização, partilhada pelas suas sessões. Arranca minimizada quando o Claude precisa dela. Cada sessão trabalha nos seus próprios separadores. O ponto do botão indica o estado: desligada, pronta, Claude a trabalhar.",
+              "**Iniciar sessão**: a Google recusa o início de sessão numa janela que o Claude controla. Escolha «Iniciar sessão na janela» no menu da organização: a janela reabre sem controlo. Inicie sessão, instale a extensão do Claude se necessário e clique no botão do navegador. As sessões ficam guardadas.",
               "**Nova janela**: a opção “Abrir os links numa nova janela” das configurações da organização abre cada link numa janela, não numa aba."
             ]
           },

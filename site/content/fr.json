@@ -664,13 +664,15 @@
             "p": "Les liens s'ouvrent dans votre propre navigateur. Choisissez-le dans les réglages de l'organisation, onglet Général, liste « Navigateur ». Un espace peut en choisir un autre dans ses réglages. Sans choix, le navigateur par défaut du système les ouvre."
           },
           {
-            "p": "Appuyez sur [[alt+B]], ou choisissez « Ouvrir le navigateur » dans le menu de la session. Le bouton navigateur de la barre du haut ouvre le navigateur de l'espace."
+            "p": "Appuyez sur [[alt+B]], ou cliquez sur le bouton navigateur de la barre du haut. Avec un navigateur de la famille Chromium, il affiche la fenêtre de Claude, puis la réduit au clic suivant. Sinon, il ouvre votre navigateur."
           },
           {
             "ul": [
               "**Famille Chromium** : avec Chrome, Edge, Brave, Vivaldi, Opera ou Chromium, Claude peut aussi ouvrir des pages, les lire et y cliquer.",
               "**Autres navigateurs** : Firefox, Zen, Safari et Arc ouvrent les liens. Claude ne les pilote pas.",
               "**Connexions** : Claude utilise un profil à lui pour chaque organisation, dans `~/.marcel-deck/browser-profiles`, à part de votre profil de tous les jours. Vos connexions y restent d'une session à l'autre. Supprimer une organisation supprime ses profils.",
+              "**Fenêtre de Claude** : une fenêtre par organisation, partagée par ses sessions. Elle démarre réduite quand Claude en a besoin. Chaque session y travaille dans ses propres onglets. Le point du bouton dit son état : éteinte, prête, Claude au travail.",
+              "**Se connecter** : Google refuse la connexion dans une fenêtre que Claude pilote. Choisissez « Se connecter dans la fenêtre » dans le menu de l'organisation : la fenêtre se rouvre sans pilotage. Connectez-vous, installez l'extension Claude si besoin, puis cliquez sur le bouton navigateur. Les connexions restent.",
               "**Nouvelle fenêtre** : l'option « Ouvrir les liens dans une nouvelle fenêtre » des réglages de l'organisation ouvre chaque lien dans une fenêtre, et non dans un onglet."
             ]
           },

@@ -664,13 +664,15 @@
             "p": "Links öffnen sich in deinem eigenen Browser. Wähle ihn in den Organisationseinstellungen, Reiter Allgemein, Liste „Browser“. Ein Arbeitsbereich kann in seinen Einstellungen einen anderen wählen. Ohne Wahl öffnet sie der Standardbrowser des Systems."
           },
           {
-            "p": "Drücke [[alt+B]] oder wähle „Browser öffnen“ im Menü der Sitzung. Die Browser-Schaltfläche in der oberen Leiste öffnet den Browser des Arbeitsbereichs."
+            "p": "Drücke [[alt+B]] oder klicke auf die Browser-Schaltfläche in der oberen Leiste. Bei einem Browser der Chromium-Familie zeigt sie Claudes Fenster und minimiert es beim nächsten Klick. Sonst öffnet sie deinen Browser."
           },
           {
             "ul": [
               "**Chromium-Familie**: Mit Chrome, Edge, Brave, Vivaldi, Opera oder Chromium kann Claude auch Seiten öffnen, lesen und darin klicken.",
               "**Andere Browser**: Firefox, Zen, Safari und Arc öffnen Links. Claude steuert sie nicht.",
               "**Anmeldungen**: Claude nutzt für jede Organisation ein eigenes Profil in `~/.marcel-deck/browser-profiles`, getrennt von deinem Alltagsprofil. Deine Anmeldungen bleiben dort von einer Sitzung zur nächsten. Wenn du eine Organisation löschst, werden ihre Profile gelöscht.",
+              "**Claudes Fenster**: ein Fenster pro Organisation, das ihre Sitzungen teilen. Es startet minimiert, wenn Claude es braucht. Jede Sitzung arbeitet in eigenen Tabs. Der Punkt auf der Schaltfläche zeigt den Zustand: aus, bereit, Claude arbeitet.",
+              "**Anmelden**: Google verweigert die Anmeldung in einem Fenster, das Claude steuert. Wähle „Im Fenster anmelden“ im Menü der Organisation: Das Fenster öffnet sich ohne Steuerung neu. Melde dich an, installiere bei Bedarf die Claude-Erweiterung und klicke dann auf die Browser-Schaltfläche. Die Anmeldungen bleiben.",
               "**Neues Fenster**: Die Option „Links in einem neuen Fenster öffnen“ in den Organisationseinstellungen öffnet jeden Link in einem Fenster statt in einem Tab."
             ]
           },

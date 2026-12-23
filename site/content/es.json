@@ -664,13 +664,15 @@
             "p": "Los enlaces se abren en tu propio navegador. Elígelo en los ajustes de la organización, pestaña General, lista «Navegador». Un espacio puede elegir otro en sus ajustes. Sin elección, los abre el navegador predeterminado del sistema."
           },
           {
-            "p": "Pulsa [[alt+B]], o elige «Abrir el navegador» en el menú de la sesión. El botón del navegador de la barra superior abre el navegador del espacio."
+            "p": "Pulse [[alt+B]] o haga clic en el botón del navegador de la barra superior. Con un navegador de la familia Chromium, muestra la ventana de Claude y la minimiza con el siguiente clic. Si no, abre su navegador."
           },
           {
             "ul": [
               "**Familia Chromium**: con Chrome, Edge, Brave, Vivaldi, Opera o Chromium, Claude también puede abrir páginas, leerlas y hacer clic en ellas.",
               "**Otros navegadores**: Firefox, Zen, Safari y Arc abren los enlaces. Claude no los controla.",
               "**Sesiones**: Claude usa un perfil propio para cada organización, en `~/.marcel-deck/browser-profiles`, aparte de tu perfil de siempre. Tus sesiones iniciadas se quedan ahí de una sesión a otra. Eliminar una organización elimina sus perfiles.",
+              "**Ventana de Claude**: una ventana por organización, compartida por sus sesiones. Se inicia minimizada cuando Claude la necesita. Cada sesión trabaja en sus propias pestañas. El punto del botón indica su estado: apagada, lista, Claude trabajando.",
+              "**Iniciar sesión**: Google rechaza el inicio de sesión en una ventana que Claude controla. Elija «Iniciar sesión en la ventana» en el menú de la organización: la ventana se vuelve a abrir sin control. Inicie sesión, instale la extensión de Claude si hace falta y luego haga clic en el botón del navegador. Las sesiones se conservan.",
               "**Ventana nueva**: la opción «Abrir los enlaces en una ventana nueva» de los ajustes de la organización abre cada enlace en una ventana, no en una pestaña."
             ]
           },

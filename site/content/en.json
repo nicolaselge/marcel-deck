@@ -664,13 +664,15 @@
             "p": "Links open in your own browser. Choose it in the organization settings, General tab, “Browser” list. A workspace can choose another one in its settings. Without a choice, the default browser of the system opens them."
           },
           {
-            "p": "Press [[alt+B]], or choose “Open the browser” in the session menu. The browser button in the top bar opens the browser of the workspace."
+            "p": "Press [[alt+B]], or click the browser button in the top bar. With a Chromium-family browser, it shows Claude's window, and minimizes it on the next click. Otherwise, it opens your browser."
           },
           {
             "ul": [
               "**Chromium family**: with Chrome, Edge, Brave, Vivaldi, Opera or Chromium, Claude can also open pages, read them and click in them.",
               "**Other browsers**: Firefox, Zen, Safari and Arc open links. Claude does not drive them.",
               "**Sign-ins**: Claude uses a profile of its own for each organization, in `~/.marcel-deck/browser-profiles`, apart from your everyday profile. Your sign-ins stay there from one session to the next. Deleting an organization deletes its profiles.",
+              "**Claude's window**: one window per organization, shared by its sessions. It starts minimized when Claude needs it. Each session works in its own tabs. The dot on the button gives its state: off, ready, Claude at work.",
+              "**Signing in**: Google refuses to sign in inside a window that Claude drives. Choose “Sign in in the window” in the organization menu: the window opens again without being driven. Sign in, install the Claude extension if needed, then click the browser button. The sign-ins stay.",
               "**New window**: the “Open links in a new window” option of the organization settings opens each link in a window, not in a tab."
             ]
           },

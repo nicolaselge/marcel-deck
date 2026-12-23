@@ -664,13 +664,15 @@
             "p": "I link si aprono nel tuo browser. Sceglilo nelle impostazioni dell'organizzazione, scheda Generale, elenco «Browser». Uno spazio può sceglierne un altro nelle sue impostazioni. Senza scelta, li apre il browser predefinito del sistema."
           },
           {
-            "p": "Premi [[alt+B]], oppure scegli «Apri il browser» nel menu della sessione. Il pulsante del browser nella barra in alto apre il browser dello spazio."
+            "p": "Premi [[alt+B]] o fai clic sul pulsante del browser nella barra in alto. Con un browser della famiglia Chromium, mostra la finestra di Claude e la riduce al clic successivo. Altrimenti apre il tuo browser."
           },
           {
             "ul": [
               "**Famiglia Chromium**: con Chrome, Edge, Brave, Vivaldi, Opera o Chromium, Claude può anche aprire pagine, leggerle e cliccarci.",
               "**Altri browser**: Firefox, Zen, Safari e Arc aprono i link. Claude non li controlla.",
               "**Accessi**: Claude usa un profilo proprio per ogni organizzazione, in `~/.marcel-deck/browser-profiles`, separato dal tuo profilo di tutti i giorni. I tuoi accessi restano lì da una sessione all'altra. Eliminare un'organizzazione elimina i suoi profili.",
+              "**Finestra di Claude**: una finestra per organizzazione, condivisa dalle sue sessioni. Si avvia ridotta quando Claude ne ha bisogno. Ogni sessione lavora nelle proprie schede. Il punto sul pulsante ne indica lo stato: spenta, pronta, Claude al lavoro.",
+              "**Accedere**: Google rifiuta l'accesso in una finestra controllata da Claude. Scegli «Accedi nella finestra» nel menu dell'organizzazione: la finestra si riapre senza controllo. Accedi, installa l'estensione Claude se serve, poi fai clic sul pulsante del browser. Gli accessi restano.",
               "**Nuova finestra**: l'opzione «Apri i link in una nuova finestra» delle impostazioni dell'organizzazione apre ogni link in una finestra, non in una scheda."
             ]
           },

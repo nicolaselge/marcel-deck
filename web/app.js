@@ -155,6 +155,12 @@ function loadModels(orgId) {
   modelLists.set(orgId, p);
   return p;
 }
+function onModels(msg) {
+  if (!msg.orgId) return;
+  modelLists.delete(msg.orgId);
+  loadModels(msg.orgId);
+  if (msg.cc && msg.orgId === activeOrg()?.id) toast(t('Claude Code {version} : modèles à jour', { version: msg.cc }), 'info', 'sparkle');
+}
 const modelsNow = orgId => { const v = modelLists.get(orgId); return Array.isArray(v) ? v : FALLBACK_MODELS; };
 // Name of the model a session uses: 'opus' gives 'Opus 5.5'; '' gives the model behind the default.
 function modelName(orgId, value = '') {
@@ -1191,7 +1197,7 @@ function connect() {
     if (msg.type === 'pong') return;
     if (msg.type === 'sessions') onSessions(msg.sessions);
     else if (msg.type === 'event') onEvent(msg.sessionId, msg.event);
-    else if (msg.type === 'orgs') onOrgs(msg.orgs);
+    else if (msg.type === 'orgs') { browserWins.clear(); onOrgs(msg.orgs); const o = activeOrg(); if (o) loadWin(o.id, board().id); }   // the browser of an organization may have changed
     else if (msg.type === 'prompts') state.prompts = msg.prompts || [];   // the library shared by every organization
     else if (msg.type === 'locked') lockedNow(true);
     else if (msg.type === 'lock') noteLock(msg.lock);   // the lock was turned on or off, or its settings changed
@@ -1201,6 +1207,8 @@ function connect() {
     else if (msg.type === 'brain') onBrain(msg);   // a note was written, moved or removed: an open Cerebro view reads the brain again
     else if (msg.type === 'ledger') refreshLedger();   // a spend was added to the history: an open stats view reads it again
     else if (msg.type === 'limit') onLimit(msg.orgId, msg.info);
+    else if (msg.type === 'browserwin') onBrowserWin(msg);   // the window of an organization opened, closed, or Claude works in it
+    else if (msg.type === 'models') onModels(msg);   // the model lists were read again at launch (a newer Claude Code brings new models)
     else if (msg.type === 'limits') onLimits(msg.orgId, msg.limits);
     else if (msg.type === 'git') onGit(msg.sessionId, msg.git);
     else if (msg.type === 'procs') onProcs(msg.terms);
@@ -1212,6 +1220,7 @@ function connect() {
   ws.onopen = () => {
     clearTimeout(link.timer);
     ws._opened = true; link.heard = Date.now(); link.fails = 0;
+    if (browserWins.size) { const keys = [...browserWins.keys()]; browserWins.clear(); for (const k of keys) { const [o, sp] = k.split(':'); loadWin(o, sp); } }   // the window may have changed while the link was down
     const again = link.opened; link.opened = true;
     termSocket(); watchLimits(); paintQuota();   // open terminals join their shell again; the server learns which account is on screen
     if (again) catchUp();   // what the sessions said while the link was down
@@ -1625,7 +1634,7 @@ function folderItems(o, spaceId) {
   return [
     { icon: 'ph ph-terminal-window', label: t('Ouvrir un terminal ici'), sub: shortPath(f.path), run: () => openFolderTerminal(f.term, { title: f.title, path: f.path }) },
     { icon: 'ph ph-code', label: t("Ouvrir l'éditeur de fichiers"), run: () => openFolderEditor(f.term, { title: f.title, path: f.path, orgId: o.id }) },
-    { icon: 'ph ph-globe-hemisphere-west', label: t('Ouvrir le navigateur'), sub: browserName(o, spaceId), run: () => openBrowserApp(o.id, spaceId) },
+    ...browserItems(o, spaceId),
     { icon: 'ph ph-arrow-square-out', label: t("Ouvrir dans l'éditeur de code"), run: () => openIde(o, f.path) },
   ];
 }
@@ -1641,6 +1650,68 @@ async function openWeb(url, orgId, spaceId) {
   catch (e) { toast(e.message, 'error'); }
 }
 const openBrowserApp = (orgId, spaceId) => openWeb('', orgId, spaceId);
+
+// ---------- The browser window of the organization (server: browserwin.mjs) ----------
+// One window per organization (and per browser), shared by its sessions, kept reduced. The browser button shows it
+// and reduces it again; a dot tells its state: off, ready, Claude at work, or in sign-in mode.
+const browserWins = new Map();   // `${orgId}:${spaceId}` -> { drive, key, name, state, ext }
+const winKey = (orgId, spaceId) => `${orgId}:${spaceId || ''}`;
+const winOf = (orgId, spaceId) => browserWins.get(winKey(orgId, spaceId));
+const WIN_LABEL = { off: () => t('Afficher la fenêtre de Claude'), on: () => t('Afficher ou réduire la fenêtre de Claude'), busy: () => t('Claude travaille dans la fenêtre'), signin: () => t('Terminer la connexion') };
+function loadWin(orgId, spaceId) {
+  return api('GET', `/api/orgs/${orgId}/browser-window?spaceId=${encodeURIComponent(spaceId || '')}`)
+    .then(r => { browserWins.set(winKey(orgId, spaceId), r); paintWinButtons(); return r; }).catch(() => null);
+}
+/** The browser buttons follow the window: icon, dot and label. The others stay "Open the browser". */
+function paintWinButtons() {
+  for (const b of $$('button[data-win]')) {
+    const w = browserWins.get(b.dataset.win);
+    const drive = !!w?.drive, st = drive ? w.state || 'off' : '';
+    const label = drive ? WIN_LABEL[st]?.() || WIN_LABEL.on() : t('Ouvrir le navigateur');
+    b.classList.toggle('win-btn', drive);
+    if (st) b.dataset.state = st; else delete b.dataset.state;
+    b.setAttribute('aria-label', label); b.dataset.tip = label;
+    b.innerHTML = `${ico(drive ? 'browser' : 'globe-hemisphere-west')}${drive ? '<span class="win-dot" aria-hidden="true"></span>' : ''}`;
+  }
+}
+async function winAction(orgId, spaceId, action) {
+  try {
+    const r = await api('POST', `/api/orgs/${orgId}/browser-window`, { spaceId: spaceId || '', action });
+    const w = winOf(orgId, spaceId);
+    if (w && r.state) { w.state = r.state; paintWinButtons(); }
+    if (action === 'signin') toast(t('Connectez-vous, puis cliquez sur le bouton du navigateur.'), 'info', 'sign-in');
+    return r;
+  } catch (e) { toast(e.message, 'error'); }
+}
+/** The browser button: the window of Claude when the browser can be driven, else the user's own browser. */
+function browserButton(orgId, spaceId) {
+  const w = winOf(orgId, spaceId);
+  if (!w?.drive) return openBrowserApp(orgId, spaceId);
+  return winAction(orgId, spaceId, w.state === 'signin' ? 'signin-done' : 'toggle');
+}
+/**
+ * The browser items of the menus of the organization, of a space and of a session. When Claude can drive the
+ * browser, the window of Claude takes the place of "Open the browser": show or reduce it, sign in there, close it.
+ * Sign-in mode also opens Claude in Chrome when the profile does not have it yet.
+ */
+function browserItems(o, spaceId, keys) {
+  const w = winOf(o.id, spaceId);
+  if (!w) loadWin(o.id, spaceId);   // ready for the next opening of the menu
+  if (!w?.drive) return [{ icon: 'ph ph-globe-hemisphere-west', label: t('Ouvrir le navigateur'), sub: browserName(o, spaceId), ...(keys ? { keys } : {}), run: () => openBrowserApp(o.id, spaceId) }];
+  const run = a => () => winAction(o.id, spaceId, a);
+  if (w.state === 'signin') return [{ icon: 'ph ph-check-circle', label: t('Terminer la connexion'), sub: w.name, ...(keys ? { keys } : {}), run: run('signin-done') }];
+  return [
+    { icon: 'ph ph-browser', label: t('Fenêtre de Claude'), ...(keys ? { keys } : {}), run: run('toggle') },
+    { icon: 'ph ph-sign-in', label: t('Se connecter dans la fenêtre'), run: run('signin') },
+    ...(w.state !== 'off' ? [{ icon: 'ph ph-x-circle', label: t('Fermer la fenêtre de Claude'), run: run('close') }] : []),
+  ];
+}
+function onBrowserWin(msg) {
+  let hit = false;
+  for (const w of browserWins.values()) if (w.key === msg.key) { w.state = msg.state; w.ext = msg.ext; hit = true; }
+  if (hit) paintWinButtons();
+  if (msg.offered && (!msg.orgId || msg.orgId === activeOrg()?.id)) toast(t("Installez l'extension Claude dans la fenêtre de Claude."), 'info', 'puzzle-piece');
+}
 // Every web link of the interface (desktop.js): the browser of the session's space when the link comes from a session.
 window.__MARCEL_OPEN_WEB__ = url => {
   const id = board()?.panes?.[orgUi().focus], s = id && state.sessions.get(id), o = activeOrg();
@@ -2136,16 +2207,19 @@ function renderRail() {
   // Opening the folder in the code editor of the machine stays in the organization menu only.
   const tools = [
     ['term', 'terminal-window', t('Ouvrir un terminal ici'), () => openFolderTerminal(f.term, { title: f.title, path: f.path })],
-    ['web', 'globe-hemisphere-west', t('Ouvrir le navigateur'), () => openBrowserApp(o.id, board().id)],
+    ['web', 'globe-hemisphere-west', t('Ouvrir le navigateur'), () => browserButton(o.id, board().id)],
     ['files', 'code', t("Ouvrir l'éditeur de fichiers"), () => openFolderEditor(f.term, { title: f.title, path: f.path, orgId: o.id })],
   ];
   for (const [box, cls] of [[$('.foot-acts', foot), 'ibtn sm'], [$('#orgTools'), 'ibtn']]) {
     box.replaceChildren(...tools.map(([a, icon, label, run]) => {
-      const b = h(`<button class="${cls}" data-a="${a}" aria-label="${label}" data-tip="${label}">${ico(icon)}</button>`);
+      const b = h(`<button class="${cls}" data-a="${a}" aria-label="${label}" data-tip="${label}"${a === 'web' ? ` data-win="${esc(winKey(o.id, board().id))}"` : ''}>${ico(icon)}</button>`);
       b.onclick = () => { closeDrawer(); run(); };
       return b;
     }));
   }
+  paintWinButtons();
+  if (!winOf(o.id, board().id)) loadWin(o.id, board().id);
+  if (!winOf(o.id, '')) loadWin(o.id, '');   // the menu of the organization
 }
 
 /** The name of a tool in a permission request: the deck's own tools in plain words, "server / tool" for an MCP tool. */
@@ -2348,7 +2422,7 @@ function sessionMenu(anchor, s) {
     { icon: 'ph ph-code', label: t("Ouvrir l'éditeur de fichiers"), keys: sc('editor'), run: () => openEditor(s.id) },
     { icon: 'ph ph-arrow-square-out', label: t("Ouvrir le dossier dans l'éditeur de code"), run: () => openOutside(s.id, s.cwd) },
     ...(s.git ? [{ icon: 'ph ph-git-diff', label: t('Voir les modifications'), keys: sc('git'), run: () => openGitView(s.id, { scope: s.git.changed ? 'work' : 'branch' }) }, { icon: 'ph ph-git-fork', label: t('Graphe des branches'), run: () => openGitView(s.id, { scope: 'graph' }) }, { icon: 'ph ph-swap', label: t('Changer de branche'), run: () => branchPicker(anchor, s.id) }] : []),
-    { icon: 'ph ph-globe-hemisphere-west', label: t('Ouvrir le navigateur'), sub: browserName(org(s.orgId) || activeOrg(), s.spaceId), keys: sc('browser'), run: () => openBrowserApp(s.orgId, s.spaceId) },
+    ...browserItems(org(s.orgId) || activeOrg(), s.spaceId, sc('browser')),
     { icon: 'ph ph-terminal-window', label: terminalOpen(s.id) ? t('Masquer le terminal') : t('Ouvrir le terminal'), keys: sc('terminal'), run: () => { const open = !terminalOpen(s.id); if (open && !visible) openSession(s.id); setTerminal(s.id, open, { focus: true }); } },
     ...(at > 0 ? [{ icon: 'ph ph-arrow-up', label: t('Monter dans la liste'), keys: sc('listUp'), run: () => nudgeSession(s, -1) }] : []),
     ...(at >= 0 && at < mates.length - 1 ? [{ icon: 'ph ph-arrow-down', label: t('Descendre dans la liste'), keys: sc('listDown'), run: () => nudgeSession(s, 1) }] : []),
@@ -4550,7 +4624,7 @@ document.addEventListener('keydown', e => {
   else if (hit(e, 'stats')) { e.preventDefault(); closeGitView(); closeEditor(); closeFolderTerminal(); statsOpen() ? closeStats() : openStats(null, 'org'); }
   else if (termKey(e)) { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id) && !statsOpen() && !gitOpen() && !editorOpen() && !folderTerminalOpen()) { e.preventDefault(); toggleTerminal(id); } }
   else if (hit(e, 'editor')) { const id = board().panes[orgUi().focus]; if (editorOpen()) { e.preventDefault(); requestClose(); } else if (id && state.sessions.get(id)) { e.preventDefault(); openEditor(id); } }
-  else if (hit(e, 'browser')) { const s = state.sessions.get(board().panes[orgUi().focus]); e.preventDefault(); openBrowserApp(s?.orgId || activeOrg().id, s ? s.spaceId : board().id); }
+  else if (hit(e, 'browser')) { const s = state.sessions.get(board().panes[orgUi().focus]); e.preventDefault(); browserButton(s?.orgId || activeOrg().id, s ? s.spaceId : board().id); }
   else if (hit(e, 'git')) { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id)?.git) { e.preventDefault(); gitOpen() ? closeGitView() : openGitView(id); } }
   else if (orgKey(e)) { const o = state.orgs[+e.code.slice(5) - 1]; if (o) { e.preventDefault(); switchOrg(o.id); } }
   else if (mod && /^[1-9]$/.test(e.key)) {

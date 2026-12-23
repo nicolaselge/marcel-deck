@@ -6,9 +6,11 @@
 import express from 'express';
 import { WebSocketServer } from 'ws';
 import { createServer } from 'node:http';
-import { query, listSessions, getSessionMessages, forkSession, createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
+import { query as sdkQuery, listSessions, getSessionMessages, forkSession, createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
+import * as claudeCode from './claudecode.mjs';
 import { z } from 'zod';
-import { installedBrowsers, browserFor, openUrl, driveServer, keepDriveProfiles } from './browsers.mjs';
+import { installedBrowsers, browserFor, openUrl, driveServer, keepDriveProfiles, windowOf } from './browsers.mjs';
+import * as browserWin from './browserwin.mjs';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -40,6 +42,8 @@ const WORKSPACE = path.resolve(process.env.WORKSPACE || path.join(os.homedir(), 
 const LEGACY_DATA = path.join(os.homedir(), '.claude-deck');
 const DEFAULT_DATA = path.join(os.homedir(), '.marcel-deck');
 const DATA_DIR = path.resolve(process.env.DATA_DIR || (!fs.existsSync(DEFAULT_DATA) && fs.existsSync(LEGACY_DATA) ? LEGACY_DATA : DEFAULT_DATA));
+// Every Claude Code process the deck starts runs the newest Claude Code downloaded (claudecode.mjs), else the SDK's own.
+const query = args => { const exe = claudeCode.executable(DATA_DIR); return sdkQuery(exe ? { ...args, options: { pathToClaudeCodeExecutable: exe, ...args.options } } : args); };
 const PUBLIC_DIR = path.resolve(process.env.PUBLIC_DIR || path.join(__dirname, '..', 'web'));
 const RUNTIME = process.env.DECK_RUNTIME || 'native';
 const LOG_DIR = path.join(DATA_DIR, 'logs');
@@ -641,8 +645,53 @@ function brainUpkeep(orgId) {
   upkeepDay.set(orgId, day);
   try { const r = cerebro.upkeep(DATA_DIR, orgId); if (r.purged || r.merged) brainChanged(orgId, { action: 'bulk' }); } catch (e) { console.error('[cerebro] upkeep:', e.message); }
 }
+/**
+ * At launch and once a day: the model lists of every organization are read again, then the deck looks for a newer
+ * Claude Code (claudecode.mjs), which brings the new models; when it installs one, the lists are read once more.
+ * No message is sent: no token is spent. The open views reload their lists on { type: 'models' }.
+ */
+async function refreshModels(cc) {
+  modelCache.clear();
+  for (const o of store.orgs) {
+    try { await listModels(o); broadcast({ type: 'models', orgId: o.id, ...(cc ? { cc } : {}) }); }
+    catch (e) { console.error(`[models] ${o.name}: ${e.message}`); }
+  }
+}
+async function refreshClaude() {
+  await refreshModels();
+  try {
+    const up = await claudeCode.checkUpdate(DATA_DIR);
+    if (up.updated) { console.log(`Claude Code   →  ${up.cc} (was ${up.previous})`); await refreshModels(up.cc); }
+  } catch (e) { console.error('[claude-code] update:', e.message); }
+}
+
 // The browser Claude drives (browsers.mjs): reading a page needs no question; acting on it does.
 const BROWSER_READ_TOOLS = ['take_snapshot', 'take_screenshot', 'list_pages', 'list_network_requests', 'get_network_request', 'list_console_messages', 'get_console_message', 'wait_for'].map(n => 'mcp__browser__' + n);
+// The window of the organization (browserwin.mjs) is shared: every session of the organization and the user work in it.
+const BROWSER_POLICY = `Browser window (tools mcp__browser__*): it is one window of the organization, shared by every session of the organization and by the user, and kept reduced so it does not get in the way. Open your own tab with new_page and work in it; select only the tabs you opened; never close, reload or navigate a tab you did not open. Close your tabs when the task is done. The sign-ins of this window stay from one session to the next. Do not bring the window to the front: the user opens it from Marcel Deck.`;
+/** The window of the space's browser, else of the organization's: { exe, app, profile, browserId, name } or null. */
+const browserWindow = (org, spaceId) => windowOf(browserFor(org, getSpace(org, spaceId)), DATA_DIR, org.id);
+const windowKey = profile => path.basename(profile);
+// The open views follow the window: its state (off, on, busy) and whether Claude in Chrome is in its profile.
+browserWin.watchWindows(profile => broadcast({ type: 'browserwin', key: windowKey(profile), state: browserWin.knownState(profile), ext: browserWin.hasExtension(profile) }));
+/** Before a browser tool: the window runs (started, reduced, when it did not), and shows Claude at work. */
+async function guardBrowser(win, s) {
+  try {
+    const r = await browserWin.ensureWindow(win);
+    browserWin.markUsed(win.profile);
+    if (r.offered) broadcast({ type: 'browserwin', key: windowKey(win.profile), state: 'on', ext: false, offered: true, orgId: s.orgId });
+    return {};
+  } catch (e) {
+    return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `Marcel Deck: the browser window could not start (${e.message}). Tell the user.` } };
+  }
+}
+/** The windows of an organization close before its profiles go. */
+async function closeOrgWindows(orgId) {
+  const root = path.join(DATA_DIR, 'browser-profiles'), pre = orgId.replace(/[^\w-]/g, '') + '-';
+  let names = [];
+  try { names = fs.readdirSync(root); } catch { return; }
+  await Promise.all(names.filter(n => n.startsWith(pre)).map(n => browserWin.closeWindow(path.join(root, n)).catch(() => {})));
+}
 
 /**
  * The terminal panel of the session, for Claude: the same shells the user sees and types in.
@@ -757,7 +806,9 @@ async function runTurn(s, text) {
   }
   // The settings of the levels: session, space, organization, application (levels.mjs).
   const chain = chainOfSession(s, org), lang = langOf(chain), answer = levels.pick(chain, 'answer');
-  const append = [smart ? CEREBRO_POLICY : '', cerebroOn(org) ? cerebro.brainPolicy(brainProfiles.get(s.id)?.profile, brainProfiles.get(s.id)?.map) : '', lang ? LANG_POLICY(lang) : '', levels.answerPolicy(answer), terminalAvailable() ? PROC_POLICY : '', contextPolicy(org, s), varsPolicy(chain, org, s)].filter(Boolean).join('\n\n');
+  const drive = driveServer(browserFor(org, getSpace(org, s.spaceId)), DATA_DIR, org.id);
+  const win = drive ? browserWindow(org, s.spaceId) : null;
+  const append = [smart ? CEREBRO_POLICY : '', cerebroOn(org) ? cerebro.brainPolicy(brainProfiles.get(s.id)?.profile, brainProfiles.get(s.id)?.map) : '', lang ? LANG_POLICY(lang) : '', levels.answerPolicy(answer), terminalAvailable() ? PROC_POLICY : '', contextPolicy(org, s), varsPolicy(chain, org, s), win ? BROWSER_POLICY : ''].filter(Boolean).join('\n\n');
   refreshGit(s, { quiet: true });   // the position before Claude works: moves made outside the turn are not Claude's
 
   // Every tool that needs the user goes through here, including AskUserQuestion.
@@ -774,7 +825,6 @@ async function runTurn(s, text) {
     }, { once: true });
   });
 
-  const drive = driveServer(browserFor(org, getSpace(org, s.spaceId)), DATA_DIR, org.id);
   // Open input, as in Claude Desktop: Claude Code ends each turn with its result, also while a process it started runs
   // in the background, and reads a message sent during a turn at its next step. The end of a background process starts
   // a turn by itself. The input closes when nothing more can come (see settleRun).
@@ -813,7 +863,9 @@ async function runTurn(s, text) {
       // The timeout is in seconds: the user has time to answer. A hook that fails blocks the command instead of letting it pass.
       // Cerebro: a second expert in the same turn is a council, and needs a budget first (guardCouncil).
       hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell|Monitor|mcp__deck__terminal_run', timeout: 3600, onFailure: 'block', hooks: [(input, toolUseID, { signal }) => guardTool(s, input, signal)] },
-        ...(cerebroOn(org) ? [{ matcher: 'Agent|Task', hooks: [async input => guardCouncil(s, input)] }] : [])] },
+        ...(cerebroOn(org) ? [{ matcher: 'Agent|Task', hooks: [async input => guardCouncil(s, input)] }] : []),
+        // The window of the organization starts (reduced) before the first browser tool, and comes back if it was closed.
+        ...(win ? [{ matcher: 'mcp__browser__.*', timeout: 60, hooks: [async () => guardBrowser(win, s)] }] : [])] },
       abortController: abort,
       // Stream events: only the end of each answer is read (`TurnTracker.onMessage`), for its real token count.
       includePartialMessages: true,
@@ -1409,6 +1461,7 @@ app.delete('/api/orgs/:id', wrap(async (req, res) => {
   store.orgs = store.orgs.filter(x => x !== o); saveSettings(); pushOrgs();
   pruneLimits();
   // Its sign-ins, cookies and history in the browser Claude drives go with it.
+  await closeOrgWindows(o.id);
   keepDriveProfiles(DATA_DIR, store.orgs.map(x => x.id));
   killTerminalsWhere(id => id === 'org:' + o.id || id.startsWith('org:' + o.id + ':') || id.startsWith('org:' + o.id + '~'));
   closeWatch('org:' + o.id);
@@ -1905,6 +1958,29 @@ app.post('/api/open-url', wrap(async (req, res) => {
   const org = req.body.orgId ? getOrg(String(req.body.orgId)) : null;
   await openUrl(req.body.url, org ? browserFor(org, getSpace(org, String(req.body.spaceId || ''))) : null);
   res.json({ ok: true });
+}));
+// The window of the organization (browserwin.mjs), for the browser button: its state, and show, reduce, close.
+// { drive: false } when the browser of the space or of the organization cannot be driven (links open in it as before).
+app.get('/api/orgs/:id/browser-window', wrap(async (req, res) => {
+  const org = getOrg(req.params.id);
+  const w = browserWindow(org, String(req.query.spaceId || ''));
+  if (!w) return res.json({ drive: false });
+  res.json({ drive: true, key: windowKey(w.profile), name: w.name, state: await browserWin.windowState(w.profile), ext: browserWin.hasExtension(w.profile) });
+}));
+app.post('/api/orgs/:id/browser-window', wrap(async (req, res) => {
+  const org = getOrg(req.params.id);
+  const w = browserWindow(org, String(req.body.spaceId || ''));
+  if (!w) throw userError('Claude ne peut pas piloter ce navigateur.');
+  const action = String(req.body.action || '');
+  let shown;
+  if (action === 'toggle') shown = (await browserWin.toggleWindow(w)) === 'shown';
+  else if (action === 'show') { await browserWin.showWindow(w); shown = true; }
+  else if (action === 'hide') { await browserWin.hideWindow(w.profile); shown = false; }
+  else if (action === 'close') await browserWin.closeWindow(w.profile);
+  else if (action === 'signin') { await browserWin.signInWindow(w); shown = true; }
+  else if (action === 'signin-done') { await browserWin.endSignIn(w); shown = false; }
+  else throw userError('Action inconnue.');
+  res.json({ ok: true, ...(shown !== undefined ? { shown } : {}), state: await browserWin.windowState(w.profile) });
 }));
 app.put('/api/ui', wrap(async (req, res) => { await fsp.writeFile(uiFile(req), JSON.stringify(req.body)); res.json({ ok: true }); }));
 
@@ -2526,7 +2602,7 @@ async function shutdown(code = 0) {
   process.exit(code);
 }
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => shutdown(0));
-process.on('exit', () => { flushLedger(); council.flushCounters(); killAllTerminals(); });   // any other way out: the spend history is written, no shell is left behind
+process.on('exit', () => { flushLedger(); council.flushCounters(); killAllTerminals(); browserWin.killWindows(); });   // any other way out: the spend history is written, no shell is left behind
 // The desktop app holds our stdin: when it closes (the app quit or crashed), stop too. Works on Windows, which has no SIGTERM.
 if (RUNTIME === 'desktop') {
   // The desktop app holds the other end of stdin: only it can write there. "unlock-os [code]" after Touch ID or the
@@ -2555,4 +2631,8 @@ server.listen(PORT, HOST, () => {
   console.log(`Organizations →  ${store.orgs.map(o => `${o.name} (${o.auth === 'api' ? 'API key' : 'Claude account'})`).join(', ')}  [${RUNTIME}]`);
   // Browser profiles of organizations deleted while the app could not delete them go now.
   keepDriveProfiles(DATA_DIR, store.orgs.map(o => o.id));
+  if (process.env.DECK_NO_CLAUDE_UPDATE !== '1') {
+    refreshClaude();
+    setInterval(refreshClaude, 24 * 3600e3).unref();
+  }
 });

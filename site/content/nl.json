@@ -664,13 +664,15 @@
             "p": "Links openen in je eigen browser. Kies hem in de organisatie-instellingen, tabblad Algemeen, lijst ‘Browser’. Een werkruimte kan in zijn instellingen een andere kiezen. Zonder keuze opent de standaardbrowser van het systeem ze."
           },
           {
-            "p": "Druk op [[alt+B]], of kies ‘Browser openen’ in het menu van de sessie. De browserknop in de bovenbalk opent de browser van de werkruimte."
+            "p": "Druk op [[alt+B]] of klik op de browserknop in de bovenste balk. Met een browser uit de Chromium-familie toont die het venster van Claude en minimaliseert het bij de volgende klik. Anders opent die uw browser."
           },
           {
             "ul": [
               "**Chromium-familie**: met Chrome, Edge, Brave, Vivaldi, Opera of Chromium kan Claude ook pagina's openen, lezen en erin klikken.",
               "**Andere browsers**: Firefox, Zen, Safari en Arc openen links. Claude bestuurt ze niet.",
               "**Aanmeldingen**: Claude gebruikt een eigen profiel per organisatie, in `~/.marcel-deck/browser-profiles`, los van je gewone profiel. Je aanmeldingen blijven daar van de ene sessie naar de andere. Als je een organisatie verwijdert, worden haar profielen verwijderd.",
+              "**Venster van Claude**: één venster per organisatie, gedeeld door de sessies. Het start geminimaliseerd wanneer Claude het nodig heeft. Elke sessie werkt in eigen tabbladen. De stip op de knop toont de staat: uit, klaar, Claude aan het werk.",
+              "**Aanmelden**: Google weigert aanmelden in een venster dat Claude bestuurt. Kies „Aanmelden in het venster” in het menu van de organisatie: het venster opent opnieuw zonder besturing. Meld u aan, installeer zo nodig de Claude-extensie en klik daarna op de browserknop. De aanmeldingen blijven.",
               "**Nieuw venster**: de optie ‘Links openen in een nieuw venster’ in de organisatie-instellingen opent elke link in een venster, niet in een tabblad."
             ]
           },

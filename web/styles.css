@@ -118,6 +118,24 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible { o
 .ibtn.sm { width: 28px; height: 28px; font-size: 15px; border-radius: 8px; }
 .ibtn.on { color: var(--accent); }
 .ibtn .badge { position: absolute; top: -2px; right: -4px; }
+/* The browser window of the organization (app.js, browserwin.mjs): a dot tells its state. Off: an empty ring.
+   Ready: the run colour. Claude at work: the signature gradient, breathing. Sign-in mode: the waiting colour. */
+.win-btn .win-dot {
+  position: absolute; right: 5px; bottom: 5px; width: 8px; height: 8px; border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--deck); background: transparent; outline: 1.5px solid var(--faint); outline-offset: -1.5px;
+  transition: background .2s, outline-color .2s;
+}
+.ibtn.sm.win-btn .win-dot { right: 3px; bottom: 3px; width: 7px; height: 7px; }
+.win-btn[data-state=on] .win-dot { background: var(--run); outline-color: transparent; }
+.win-btn[data-state=busy] { color: var(--text); }
+.win-btn[data-state=busy] .win-dot {
+  outline-color: transparent; background: conic-gradient(from 200deg, var(--accent2), var(--accent), #ff7ad9, var(--accent2));
+  animation: win-glow 1.6s ease-in-out infinite;
+}
+.win-btn[data-state=signin] { color: var(--wait); }
+.win-btn[data-state=signin] .win-dot { background: var(--wait); outline-color: transparent; }
+@keyframes win-glow { 0%, 100% { filter: drop-shadow(0 0 0 transparent); } 50% { filter: drop-shadow(0 0 4px color-mix(in oklab, var(--accent) 80%, transparent)); } }
+@media (prefers-reduced-motion: reduce) { .win-btn[data-state=busy] .win-dot { animation: none; } }
 
 /* Organization switcher */
 .org-switch { position: relative; display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 10px 0 4px; border-radius: 12px; flex: none; max-width: 250px; transition: background .2s; }
