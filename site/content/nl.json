@@ -446,7 +446,7 @@
           },
           {
             "ul": [
-              "Het deck slaat tokens en sleutels onversleuteld op, in een bestand in zijn gegevensmap dat alleen jij kunt lezen.",
+              "Het deck bewaart tokens en sleutels in de sleutelbos van je systeem; zonder sleutelbos in een bestand dat alleen jij kunt lezen. Kritieke acties vragen om Touch ID, het Mac-wachtwoord of de app-code.",
               "Gebruik de modus “Alles toestaan” alleen voor een project zonder risico.",
               "Op de computer antwoordt het deck alleen op de adressen `localhost`, `127.0.0.1` en `[::1]`. Vanaf een andere machine antwoordt het alleen een gekoppeld apparaat.",
               "Het deck opent alleen `http`- en `https`-adressen in een browser. Claude vraagt eerst voordat het een pagina opent, klikt of typt."
@@ -727,6 +727,49 @@
         ]
       },
       {
+        "id": "levels",
+        "title": "Privacyniveaus",
+        "blocks": [
+          {
+            "p": "Elke sessie heeft een niveau, overgenomen van de app, de organisatie en de ruimte. Het schild van elk paneel toont het en verandert het."
+          },
+          {
+            "ul": [
+              "**Open**: zoals Claude Code alleen.",
+              "**Discreet**: telemetrie en foutrapporten staan uit. De persoonsgegevens die Claude bereiken, worden geteld.",
+              "**Beschermd**: namen, e-mails, telefoonnummers, IBAN en andere persoonsgegevens worden tokens voordat Claude ze ziet. Afbeeldingen worden op je computer vervaagd. Echte waarden komen alleen terug waar een commando draait.",
+              "**Kluis**: zoals Beschermd, zonder ooit een waarde te tonen. Niets gaat naar een extern model."
+            ]
+          },
+          {
+            "p": "Tabblad Gegevens: geef een database of een CSV-bestand op als bron. Claude leest het alleen-lezen, en je kiest per kolom: maskeren, houden of weglaten."
+          },
+          {
+            "note": "Alleen wat herkend wordt, wordt gemaskeerd. Een losse naam of een adres in vrije tekst kan erdoor glippen; een geïnstalleerd lokaal model vindt er meer."
+          }
+        ]
+      },
+      {
+        "id": "local",
+        "title": "Lokale modellen en dictaat",
+        "blocks": [
+          {
+            "p": "Applicatie-instellingen, tabblad Lokale modellen. Het deck leest je machine en raadt een pakket aan dat erop past: een tekstmodel, een klein model, een zoekmodel en een stem. De engines zitten in de app: niets te installeren."
+          },
+          {
+            "ul": [
+              "**Catalogus**: elk model noemt zijn rol, grootte, talen, licentie, sterke punten en grenzen, en zegt of het op je machine past. Gedownloade bestanden worden gecontroleerd.",
+              "**Dictaat**: tik op de microfoon naast de paperclip, of houd hem vast terwijl je praat. [[esc]] annuleert. Het geluid blijft op je computer.",
+              "**Kleine taken**: Claude blijft de baas. Het geeft het lokale model een titel, een korte samenvatting of de nuttige regels van een lang log, zonder tokens uit te geven.",
+              "**Lokale taken**: verslagen en commits, gemaskeerde namen en adressen, zoeken op betekenis in Cerebro. Elke taak zet je uit in het tabblad."
+            ]
+          },
+          {
+            "note": "Een lokaal model is zwakker dan Claude: het doet alleen kleine taken, en Claude controleert zijn werk. Een inactieve engine stopt vanzelf om het geheugen vrij te maken."
+          }
+        ]
+      },
+      {
         "id": "remote",
         "title": "Vanaf je telefoon",
         "blocks": [
@@ -877,6 +920,7 @@
               "Er is geen bezoekersmeting, geen tracker en geen Marcel Deck-account.",
               "Claude Code communiceert met Anthropic, net als in een terminal. Daarvoor gelden de regels van je Anthropic-account.",
               "Cerebro bewaart zijn notities op uw computer. Als u een OpenRouter-sleutel toevoegt, gaat de tekst van een 360-raad naar OpenRouter en de gekozen modellen, alleen na uw akkoord of onder het plafond dat u instelde.",
+              "Lokale modellen en dictaat draaien op uw computer: tekst en geluid verlaten hem niet. De modellen worden van Hugging Face gedownload, en hun controlesom wordt gecontroleerd.",
               "De app zoekt updates op GitHub. GitHub ontvangt dan je IP-adres, zoals bij elke download."
             ]
           }

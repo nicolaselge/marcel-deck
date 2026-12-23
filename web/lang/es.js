@@ -1862,6 +1862,7 @@ export default {
   "Conseillé": "Recomendado",
   "Rôles": "Roles",
   "Tâches locales": "Tareas locales",
+  "Modèles locaux": "Modelos locales",
   "Comptes rendus et commits": "Informes y commits",
   "Noms et adresses masqués": "Nombres y direcciones ocultos",
   "Recherche par le sens": "Búsqueda por significado",

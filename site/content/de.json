@@ -446,7 +446,7 @@
           },
           {
             "ul": [
-              "Das Deck speichert Tokens und Schlüssel im Klartext in einer Datei in seinem Datenordner, die nur du lesen kannst.",
+              "Das Deck speichert Tokens und Schlüssel im Schlüsselbund deines Systems; ohne Schlüsselbund in einer Datei, die nur du lesen kannst. Kritische Aktionen verlangen Touch ID, das Mac-Passwort oder den App-Code.",
               "Nutze den Modus „Alles erlauben“ nur bei einem unkritischen Projekt.",
               "Am Computer antwortet das Deck nur auf die Adressen `localhost`, `127.0.0.1` und `[::1]`. Von einem anderen Rechner aus antwortet es nur einem gekoppelten Gerät.",
               "Das Deck öffnet nur `http`- und `https`-Adressen in einem Browser. Claude fragt, bevor es eine Seite öffnet, klickt oder tippt."
@@ -727,6 +727,49 @@
         ]
       },
       {
+        "id": "levels",
+        "title": "Datenschutzstufen",
+        "blocks": [
+          {
+            "p": "Jede Sitzung hat eine Stufe, geerbt von der App, der Organisation und dem Bereich. Das Schild jedes Bereichs zeigt sie und ändert sie."
+          },
+          {
+            "ul": [
+              "**Offen**: wie Claude Code allein.",
+              "**Diskret**: Telemetrie und Fehlerberichte sind aus. Die persönlichen Daten, die Claude erreichen, werden gezählt.",
+              "**Geschützt**: Namen, E-Mails, Telefonnummern, IBAN und andere persönliche Daten werden zu Platzhaltern, bevor Claude sie sieht. Bilder werden auf Ihrem Computer verpixelt. Die echten Werte kommen nur dort zurück, wo ein Befehl läuft.",
+              "**Tresor**: wie Geschützt, ohne je einen Wert zu zeigen. Nichts geht an ein externes Modell."
+            ]
+          },
+          {
+            "p": "Tab Daten: Geben Sie eine Datenbank oder eine CSV-Datei als Quelle an. Claude liest sie nur lesend, und Sie wählen für jede Spalte: maskieren, behalten oder entfernen."
+          },
+          {
+            "note": "Nur was erkannt wird, wird maskiert. Ein Name allein oder eine Adresse in freiem Text kann durchgehen; ein installiertes lokales Modell erkennt mehr."
+          }
+        ]
+      },
+      {
+        "id": "local",
+        "title": "Lokale Modelle und Spracheingabe",
+        "blocks": [
+          {
+            "p": "Anwendungseinstellungen, Tab Lokale Modelle. Das Deck liest Ihren Rechner und empfiehlt ein Paket, das darauf passt: ein Textmodell, ein kleines Modell, ein Suchmodell und eine Stimme. Die Engines sind in der App: nichts zu installieren."
+          },
+          {
+            "ul": [
+              "**Katalog**: Jedes Modell nennt Rolle, Größe, Sprachen, Lizenz, Stärken und Grenzen und sagt, ob es auf Ihren Rechner passt. Heruntergeladene Dateien werden geprüft.",
+              "**Spracheingabe**: Tippen Sie auf das Mikrofon neben der Büroklammer, oder halten Sie es gedrückt, während Sie sprechen. [[esc]] bricht ab. Der Ton bleibt auf Ihrem Computer.",
+              "**Kleine Aufgaben**: Claude behält die Führung. Es gibt dem lokalen Modell einen Titel, eine kurze Zusammenfassung oder die wichtigen Zeilen eines langen Logs, ohne Tokens zu verbrauchen.",
+              "**Lokale Aufgaben**: Berichte und Commits, maskierte Namen und Adressen, Suche nach Bedeutung in Cerebro. Jede lässt sich im Tab ausschalten."
+            ]
+          },
+          {
+            "note": "Ein lokales Modell ist schwächer als Claude: Es erledigt nur kleine Aufgaben, und Claude prüft seine Arbeit. Eine untätige Engine hält von selbst an und gibt den Speicher frei."
+          }
+        ]
+      },
+      {
         "id": "remote",
         "title": "Von deinem Telefon aus",
         "blocks": [
@@ -877,6 +920,7 @@
               "Es gibt keine Reichweitenmessung, keinen Tracker und kein Marcel-Deck-Konto.",
               "Claude Code tauscht sich mit Anthropic aus, wie in einem Terminal. Dafür gelten die Regeln deines Anthropic-Kontos.",
               "Cerebro behält seine Notizen auf Ihrem Computer. Wenn Sie einen OpenRouter-Schlüssel hinzufügen, geht der Text eines 360-Rats an OpenRouter und die gewählten Modelle, nur nach Ihrer Zustimmung oder unter der von Ihnen gesetzten Obergrenze.",
+              "Lokale Modelle und Spracheingabe laufen auf Ihrem Computer: Text und Ton verlassen ihn nicht. Die Modelle werden von Hugging Face geladen, und ihre Prüfsumme wird kontrolliert.",
               "Die App sucht auf GitHub nach Updates. GitHub erhält dabei deine IP-Adresse, wie bei jedem Download."
             ]
           }

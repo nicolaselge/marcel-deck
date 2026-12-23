@@ -1862,6 +1862,7 @@ export default {
   "Conseillé": "추천",
   "Rôles": "역할",
   "Tâches locales": "로컬 작업",
+  "Modèles locaux": "로컬 모델",
   "Comptes rendus et commits": "보고서와 커밋",
   "Noms et adresses masqués": "이름과 주소 가림",
   "Recherche par le sens": "의미 기반 검색",

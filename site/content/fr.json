@@ -446,7 +446,7 @@
           },
           {
             "ul": [
-              "Le deck enregistre les jetons et les clés en clair, dans un fichier lisible par vous seul, dans son dossier de données.",
+              "Le deck enregistre les jetons et les clés dans le trousseau de votre système ; sans trousseau, dans un fichier lisible par vous seul. Les actions critiques demandent Touch ID, le mot de passe du Mac ou le code de l'app.",
               "N'utilisez pas le mode « Tout autoriser », sauf sur un projet sans risque.",
               "Sur l'ordinateur, le deck répond seulement aux adresses `localhost`, `127.0.0.1` et `[::1]`. Depuis une autre machine, il répond seulement à un appareil appairé.",
               "Le deck ouvre seulement les adresses `http` et `https` dans un navigateur. Claude demande avant d'ouvrir une page, de cliquer ou de taper."
@@ -727,6 +727,49 @@
         ]
       },
       {
+        "id": "levels",
+        "title": "Niveaux de confidentialité",
+        "blocks": [
+          {
+            "p": "Chaque session a un niveau, hérité de l'app, de l'organisation et de l'espace. Le bouclier de chaque panneau le montre et le change."
+          },
+          {
+            "ul": [
+              "**Ouvert** : comme Claude Code seul.",
+              "**Discret** : la télémétrie et les rapports d'erreur sont coupés. Les données personnelles qui arrivent à Claude sont comptées.",
+              "**Protégé** : les noms, e-mails, téléphones, IBAN et autres données personnelles deviennent des jetons avant que Claude les voie. Les images sont floutées sur votre ordinateur. Les vraies valeurs reviennent seulement là où une commande s'exécute.",
+              "**Coffre** : comme Protégé, sans jamais montrer une valeur. Rien ne part vers un modèle externe."
+            ]
+          },
+          {
+            "p": "Onglet Données : déclarez une base de données ou un fichier CSV comme source. Claude la lit en lecture seule, et vous choisissez pour chaque colonne : masquer, garder ou retirer."
+          },
+          {
+            "note": "Seul ce qui est reconnu est masqué. Un nom seul ou une adresse dans un texte libre peuvent passer ; un modèle local installé en repère davantage."
+          }
+        ]
+      },
+      {
+        "id": "local",
+        "title": "Modèles locaux et dictée",
+        "blocks": [
+          {
+            "p": "Réglages de l'application, onglet Modèles locaux. Le deck lit votre machine et conseille un pack qui y tient : un modèle de texte, un petit modèle, un modèle de recherche et une voix. Les moteurs sont dans l'app : rien à installer."
+          },
+          {
+            "ul": [
+              "**Catalogue** : chaque modèle donne son rôle, sa taille, ses langues, sa licence, ses forces et ses limites, et dit s'il tient sur votre machine. Les fichiers téléchargés sont vérifiés.",
+              "**Dictée** : touchez le micro à côté du trombone, ou maintenez-le pendant que vous parlez. [[esc]] annule. Le son reste sur votre ordinateur.",
+              "**Petites tâches** : Claude reste aux commandes. Il confie au modèle local un titre, un résumé court ou les lignes utiles d'un long journal, sans dépenser de tokens.",
+              "**Tâches locales** : comptes rendus et commits, noms et adresses masqués, recherche par le sens dans Cerebro. Chacune se coupe dans l'onglet."
+            ]
+          },
+          {
+            "note": "Un modèle local est plus faible que Claude : il fait seulement de petites tâches, et Claude vérifie son travail. Un moteur inactif s'arrête seul pour libérer la mémoire."
+          }
+        ]
+      },
+      {
         "id": "remote",
         "title": "Depuis votre téléphone",
         "blocks": [
@@ -877,6 +920,7 @@
               "Il n'y a ni mesure d'audience, ni traceur, ni compte Marcel Deck.",
               "Claude Code échange avec Anthropic, comme dans un terminal. Ces échanges suivent les règles de votre compte Anthropic.",
               "Cerebro garde ses notes sur votre ordinateur. Si vous ajoutez une clé OpenRouter, le texte d'un conseil 360 part vers OpenRouter et les modèles choisis, seulement après votre accord ou sous le plafond que vous avez fixé.",
+              "Les modèles locaux et la dictée tournent sur votre ordinateur : le texte et le son n'en sortent pas. Les modèles se téléchargent depuis Hugging Face, et leur empreinte est vérifiée.",
               "L'app cherche les mises à jour sur GitHub. GitHub reçoit alors votre adresse IP, comme pour tout téléchargement."
             ]
           }

@@ -446,7 +446,7 @@
           },
           {
             "ul": [
-              "The deck stores tokens and keys in plain text in its data folder, in a file that only you can read.",
+              "The deck stores tokens and keys in the keychain of your system; without one, in a file that only you can read. Critical actions ask for Touch ID, the Mac password or the app code.",
               "Do not use the “Allow everything” mode, except on a risk-free project.",
               "On the computer, the deck answers only to the addresses `localhost`, `127.0.0.1` and `[::1]`. From another machine, it answers only to a paired device.",
               "The deck opens only `http` and `https` addresses in a browser. Claude asks before it opens a page, clicks or types."
@@ -727,6 +727,49 @@
         ]
       },
       {
+        "id": "levels",
+        "title": "Data privacy levels",
+        "blocks": [
+          {
+            "p": "Each session has a level, inherited from the app, the organization and the space. The shield of each pane shows it and changes it."
+          },
+          {
+            "ul": [
+              "**Open**: like Claude Code alone.",
+              "**Discreet**: telemetry and error reports are off. The personal data that reaches Claude is counted.",
+              "**Protected**: names, e-mails, phone numbers, IBAN and other personal data become tokens before Claude sees them. Images are blurred on your computer. Real values come back only where a command runs.",
+              "**Vault**: like Protected, without ever showing a value. Nothing goes to an external model."
+            ]
+          },
+          {
+            "p": "Data tab: declare a database or a CSV file as a source. Claude reads it read-only, and you choose for each column: mask, keep or drop."
+          },
+          {
+            "note": "Only what is recognised is masked. A name alone or an address in free text can pass; an installed local model catches more."
+          }
+        ]
+      },
+      {
+        "id": "local",
+        "title": "Local models and dictation",
+        "blocks": [
+          {
+            "p": "Application settings, Local models tab. The deck reads your machine and recommends a pack that fits it: a text model, a small model, a search model and a voice. The engines come with the app: nothing to install."
+          },
+          {
+            "ul": [
+              "**Catalog**: each model gives its role, size, languages, licence, strengths and limits, and says whether it fits your machine. Downloaded files are verified.",
+              "**Dictation**: tap the microphone next to the paper clip, or hold it while you talk. [[esc]] cancels. The sound stays on your computer.",
+              "**Small jobs**: Claude stays in charge. It gives the local model a title, a short summary or the lines that matter in a long log, without spending tokens.",
+              "**Local tasks**: reports and commits, names and addresses masked, search by meaning in Cerebro. Each one can be turned off in the tab."
+            ]
+          },
+          {
+            "note": "A local model is weaker than Claude: it only does small jobs, and Claude checks its work. An idle engine stops by itself to free the memory."
+          }
+        ]
+      },
+      {
         "id": "remote",
         "title": "From your phone",
         "blocks": [
@@ -877,6 +920,7 @@
               "There is no analytics, no tracker and no Marcel Deck account.",
               "Claude Code talks to Anthropic, as it does in a terminal. These exchanges follow the rules of your Anthropic account.",
               "Cerebro keeps its notes on your computer. If you add an OpenRouter key, the text of a 360 council goes to OpenRouter and the chosen models, only after your approval or under the cap you set.",
+              "Local models and dictation run on your computer: the text and the sound do not leave it. The models are downloaded from Hugging Face, and their checksum is verified.",
               "The app looks for updates on GitHub. GitHub then receives your IP address, as for any download."
             ]
           }

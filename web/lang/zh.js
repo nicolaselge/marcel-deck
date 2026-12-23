@@ -1862,6 +1862,7 @@ export default {
   "Conseillé": "推荐",
   "Rôles": "角色",
   "Tâches locales": "本地任务",
+  "Modèles locaux": "本地模型",
   "Comptes rendus et commits": "报告和提交说明",
   "Noms et adresses masqués": "隐藏姓名和地址",
   "Recherche par le sens": "按语义搜索",

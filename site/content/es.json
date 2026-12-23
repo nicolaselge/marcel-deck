@@ -446,7 +446,7 @@
           },
           {
             "ul": [
-              "El deck guarda los tokens y las claves en texto plano, en un archivo que solo tú puedes leer, dentro de su carpeta de datos.",
+              "El deck guarda los tokens y las claves en el llavero de tu sistema; sin llavero, en un archivo que solo tú puedes leer. Las acciones críticas piden Touch ID, la contraseña del Mac o el código de la app.",
               "No uses el modo “Permitir todo”, salvo en un proyecto sin riesgo.",
               "En el equipo, el deck solo responde a las direcciones `localhost`, `127.0.0.1` y `[::1]`. Desde otra máquina, solo responde a un dispositivo vinculado.",
               "El deck solo abre direcciones `http` y `https` en un navegador. Claude pregunta antes de abrir una página, hacer clic o escribir."
@@ -727,6 +727,49 @@
         ]
       },
       {
+        "id": "levels",
+        "title": "Niveles de privacidad",
+        "blocks": [
+          {
+            "p": "Cada sesión tiene un nivel, heredado de la app, de la organización y del espacio. El escudo de cada panel lo muestra y lo cambia."
+          },
+          {
+            "ul": [
+              "**Abierto**: como Claude Code solo.",
+              "**Discreto**: la telemetría y los informes de errores están desactivados. Se cuentan los datos personales que llegan a Claude.",
+              "**Protegido**: nombres, correos, teléfonos, IBAN y otros datos personales se convierten en tokens antes de que Claude los vea. Las imágenes se difuminan en su ordenador. Los valores reales vuelven solo donde se ejecuta un comando.",
+              "**Cofre**: como Protegido, sin mostrar nunca un valor. Nada va a un modelo externo."
+            ]
+          },
+          {
+            "p": "Pestaña Datos: declare una base de datos o un archivo CSV como fuente. Claude la lee en solo lectura, y usted elige para cada columna: ocultar, conservar o quitar."
+          },
+          {
+            "note": "Solo se oculta lo que se reconoce. Un nombre suelto o una dirección en un texto libre pueden pasar; un modelo local instalado detecta más."
+          }
+        ]
+      },
+      {
+        "id": "local",
+        "title": "Modelos locales y dictado",
+        "blocks": [
+          {
+            "p": "Ajustes de la aplicación, pestaña Modelos locales. El deck lee su equipo y recomienda un paquete que cabe en él: un modelo de texto, un modelo pequeño, un modelo de búsqueda y una voz. Los motores vienen con la app: nada que instalar."
+          },
+          {
+            "ul": [
+              "**Catálogo**: cada modelo indica su papel, tamaño, idiomas, licencia, puntos fuertes y límites, y si cabe en su equipo. Los archivos descargados se verifican.",
+              "**Dictado**: toque el micrófono junto al clip, o manténgalo pulsado mientras habla. [[esc]] cancela. El sonido se queda en su ordenador.",
+              "**Tareas pequeñas**: Claude sigue al mando. Pasa al modelo local un título, un resumen corto o las líneas útiles de un registro largo, sin gastar tokens.",
+              "**Tareas locales**: informes y commits, nombres y direcciones ocultos, búsqueda por el sentido en Cerebro. Cada una se desactiva en la pestaña."
+            ]
+          },
+          {
+            "note": "Un modelo local es más débil que Claude: solo hace tareas pequeñas, y Claude revisa su trabajo. Un motor inactivo se detiene solo para liberar la memoria."
+          }
+        ]
+      },
+      {
         "id": "remote",
         "title": "Desde tu teléfono",
         "blocks": [
@@ -877,6 +920,7 @@
               "No hay medición de audiencia, ni rastreadores, ni cuenta de Marcel Deck.",
               "Claude Code se comunica con Anthropic, como en un terminal. Esos intercambios siguen las reglas de tu cuenta de Anthropic.",
               "Cerebro guarda sus notas en su ordenador. Si añade una clave de OpenRouter, el texto de un consejo 360 va a OpenRouter y a los modelos elegidos, solo tras su acuerdo o bajo el tope que haya fijado.",
+              "Los modelos locales y el dictado funcionan en su ordenador: el texto y el sonido no salen de él. Los modelos se descargan de Hugging Face y se verifica su suma de control.",
               "La app busca actualizaciones en GitHub. GitHub recibe entonces tu dirección IP, como en cualquier descarga."
             ]
           }

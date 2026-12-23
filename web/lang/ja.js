@@ -1862,6 +1862,7 @@ export default {
   "Conseillé": "おすすめ",
   "Rôles": "役割",
   "Tâches locales": "ローカルタスク",
+  "Modèles locaux": "ローカルモデル",
   "Comptes rendus et commits": "レポートとコミット",
   "Noms et adresses masqués": "名前とアドレスを隠す",
   "Recherche par le sens": "意味による検索",
