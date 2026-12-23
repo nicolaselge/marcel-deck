@@ -237,10 +237,25 @@ async function withConfigDir(org, fn) {
   }
 }
 
+/** What Claude learns of the variables: their names, the values of those that are not secret, and the environment. */
+function varsPolicy(chain, org, s) {
+  const vars = [...levels.varsOf(chain)];
+  const env = levels.envOf(org, s);
+  if (!vars.length && !env) return '';
+  const lines = [];
+  if (env) lines.push(`This session runs in the environment "${env.name}", chosen by the user in Marcel Deck.${env.confirm ? ' The user marked it as sensitive: be careful with any action that changes data or systems.' : ''}`);
+  if (vars.length) {
+    lines.push('Environment variables set by the user in Marcel Deck. They are in the environment of your shell commands and of the terminals; use them by name ($NAME).');
+    for (const [name, v] of vars) lines.push(v.secret ? `- ${name}: secret. Never print, log or write its value; never ask for it.` : `- ${name}=${v.value.length > 200 ? v.value.slice(0, 200) + '…' : v.value}`);
+  }
+  return lines.join('\n');
+}
 function publicOrg(o) {
-  const { apiKey, oauthToken, openrouterKey, ...rest } = o;
+  const { apiKey, oauthToken, openrouterKey, ...rest } = levels.masked(o);
   return {
     ...rest,
+    ...(o.spaces ? { spaces: o.spaces.map(levels.masked) } : {}),
+    ...(o.envs ? { envs: o.envs.map(levels.masked) } : {}),
     openrouterKeySet: !!openrouterKey,
     apiKeySet: !!(apiKey || process.env.ANTHROPIC_API_KEY),
     oauthTokenSet: !!(oauthToken || process.env.CLAUDE_CODE_OAUTH_TOKEN),
@@ -263,7 +278,7 @@ function broadcast(msg) {
 // Sessions go to every page on each change: send the short live figures, not the full stats
 // (those come from GET /api/sessions/:id/stats).
 function publicSession(s) {
-  const { stats, gitTrail, sdk, ...rest } = s;   // `sdk`: the count of Claude Code, for the server only
+  const { stats, gitTrail, sdk, ...rest } = levels.masked(s);   // `sdk`: the count of Claude Code, for the server only
   return {
     ...rest,
     sum: summary(s),
@@ -685,7 +700,7 @@ function deckTools(s) {
         wait_seconds: z.number().int().min(1).max(120).optional().describe('How long to wait for the output to stop, 15 by default.') }, async a => {
         const n = a.tab || 1;
         broadcast({ type: 'term.show', sessionId: s.id, tab: n });
-        const r = await terminalRun(idOf(n), s.cwd, a.command, (a.wait_seconds || 15) * 1000);
+        const r = await terminalRun(idOf(n), s.cwd, a.command, (a.wait_seconds || 15) * 1000, levels.envVars(chainOfSession(s)));
         const note = r.exited ? '\n[the shell exited]' : r.settled ? '' : '\n[still running or waiting for input after the wait: read the terminal again later with terminal_read]';
         return toolText((r.output || '(no output)') + note);
       }),
@@ -728,7 +743,7 @@ async function runTurn(s, text) {
   }
   // The settings of the levels: session, space, organization, application (levels.mjs).
   const chain = chainOfSession(s, org), lang = langOf(chain), answer = levels.pick(chain, 'answer');
-  const append = [smart ? CEREBRO_POLICY : '', cerebroOn(org) ? cerebro.brainPolicy(brainProfiles.get(s.id)) : '', lang ? LANG_POLICY(lang) : '', levels.answerPolicy(answer), terminalAvailable() ? PROC_POLICY : '', contextPolicy(org, s)].filter(Boolean).join('\n\n');
+  const append = [smart ? CEREBRO_POLICY : '', cerebroOn(org) ? cerebro.brainPolicy(brainProfiles.get(s.id)) : '', lang ? LANG_POLICY(lang) : '', levels.answerPolicy(answer), terminalAvailable() ? PROC_POLICY : '', contextPolicy(org, s), varsPolicy(chain, org, s)].filter(Boolean).join('\n\n');
   refreshGit(s, { quiet: true });   // the position before Claude works: moves made outside the turn are not Claude's
 
   // Every tool that needs the user goes through here, including AskUserQuestion.
@@ -788,7 +803,7 @@ async function runTurn(s, text) {
       abortController: abort,
       // Stream events: only the end of each answer is read (`TurnTracker.onMessage`), for its real token count.
       includePartialMessages: true,
-      env: claudeEnv(org),
+      env: { ...claudeEnv(org), ...levels.envVars(chain) },   // the variables of the levels, secrets included
       // Same behaviour as Claude Code itself: its system prompt, and user + project + local settings.
       // "Optimise agents": the deck's own sub-agents (cheapest fitting model and effort) and the rule to use them.
       systemPrompt: { type: 'preset', preset: 'claude_code', ...(append ? { append } : {}) },
@@ -1203,7 +1218,7 @@ const REPORT_LANGS = ['French', 'English', 'Spanish', 'German', 'Italian', 'Port
 const getSession = id => { const s = sessions.get(id); if (!s) throw new Error('Unknown session'); return s; };
 
 app.get('/api/info', (req, res) => res.json({
-  runtime: RUNTIME, browsers: installedBrowsers(), modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), sep: path.sep, orgs: store.orgs.map(publicOrg), prompts: store.prompts || [], app: store.app, version: VERSION,
+  runtime: RUNTIME, browsers: installedBrowsers(), modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), sep: path.sep, orgs: store.orgs.map(publicOrg), prompts: store.prompts || [], app: levels.masked(store.app), version: VERSION,
   device: req.who?.device || null,   // set when a paired device asks, not this computer
 }));
 
@@ -1295,6 +1310,10 @@ function applyOrgPatch(o, body) {
   if (Array.isArray(body.mcpOff)) levels.applyLevel(o, { tools: { ...o.tools, mcp: { ...o.tools?.mcp, ...Object.fromEntries(body.mcpOff.map(n => [String(n), false])) } } });
   // Inherited settings: model, effort, permissions, language, answer style, view, tools ('' or null: as the application).
   levels.applyLevel(o, body);
+  if (body.envs !== undefined) {
+    const envs = levels.cleanEnvs(body.envs, o.envs);
+    if (envs) o.envs = envs; else delete o.envs;
+  }
   // Currency the costs of this organization are shown in.
   if (typeof body.currency === 'string' && /^[A-Za-z]{3}$/.test(body.currency)) o.currency = body.currency.toUpperCase();
   // Monthly budget, in the currency the user typed it in. null removes it.
@@ -1344,8 +1363,8 @@ app.put('/api/app', wrap(async (req, res) => {
     if (Object.keys(keys).length) store.app.keys = keys; else delete store.app.keys;
   }
   saveSettings();
-  broadcast({ type: 'app', app: store.app });
-  res.json(store.app);
+  broadcast({ type: 'app', app: levels.masked(store.app) });
+  res.json(levels.masked(store.app));
 }));
 
 app.post('/api/orgs', wrap(async (req, res) => {
@@ -1866,6 +1885,7 @@ app.get('/api/sessions', (req, res) => res.json(allSessions()));
 
 app.post('/api/sessions', wrap(async (req, res) => {
   const { orgId, title, permissionMode = 'default', model = '', effort = '', ultracode = false, resumeId } = req.body;
+  const envId = typeof req.body.envId === 'string' && getOrg(orgId).envs?.some(e => e.id === req.body.envId) ? req.body.envId : '';
   const org = getOrg(orgId);
   const spaceId = typeof req.body.spaceId === 'string' ? req.body.spaceId.replace(/[^\w-]/g, '').slice(0, 40) : '';
   // The session folder: inside its space's folder ('' = that folder itself). `project` is the older field (a folder name).
@@ -1888,7 +1908,7 @@ app.post('/api/sessions', wrap(async (req, res) => {
   const s = {
     id: crypto.randomUUID(), orgId: org.id, ...(spaceId ? { spaceId } : {}), title: title?.trim() || DEFAULT_TITLE, project, cwd, ...(worktree ? { worktree } : {}),
     ...(cleanContext(req.body.context) ? { context: cleanContext(req.body.context) } : {}),
-    permissionMode, model, effort, ultracode: !!ultracode, sdkSessionId: resumeId || null, status: 'idle', unread: false, cost: 0,
+    permissionMode, model, effort, ultracode: !!ultracode, ...(envId ? { envId } : {}), sdkSessionId: resumeId || null, status: 'idle', unread: false, cost: 0,
     createdAt: Date.now(), updatedAt: Date.now(),
   };
   if (resumeId) {
@@ -2044,8 +2064,14 @@ app.patch('/api/sessions/:id', wrap(async (req, res) => {
   if (typeof req.body.spaceId === 'string') patch.spaceId = req.body.spaceId.replace(/[^\w-]/g, '').slice(0, 40);
   // Inherited settings of the session: '' or null = as the space, the organization or the application (levels.mjs).
   // The answer style, the language and the tools go to Claude at the next message.
-  for (const k of ['claudeLang', 'answer', 'tools']) if (req.body[k] !== undefined) {
-    const lvl = {}; levels.applyLevel(lvl, { [k]: req.body[k] }, { session: true }); patch[k] = lvl[k];
+  for (const k of ['claudeLang', 'answer', 'tools', 'vars']) if (req.body[k] !== undefined) {
+    const lvl = { vars: s.vars }; levels.applyLevel(lvl, { [k]: req.body[k] }, { session: true }); patch[k] = lvl[k];
+  }
+  // The environment of the session (Dev, Prod…): one of its organization, '' for none. Its settings come at the next message.
+  if (req.body.envId !== undefined) {
+    const id = String(req.body.envId || '');
+    if (id && !getOrg(s.orgId).envs?.some(e => e.id === id)) throw new Error('Unknown environment');
+    patch.envId = id || undefined;
   }
   // A running turn takes a new model or effort at once: the value the levels give, not only the session's own.
   const inherited = key => levels.pick(chainOfSession({ ...s, ...patch }), key);
@@ -2338,10 +2364,11 @@ One to five bullets per section. Invent nothing: if the log does not say a thing
 function termTarget(id) {
   id = String(id).replace(/~[2-8]$/, '');
   const s = sessions.get(id);
-  if (s) return { cwd: s.cwd };
+  // The variables of its levels go to the shell as environment variables, secrets included (levels.mjs).
+  if (s) return { cwd: s.cwd, env: levels.envVars(chainOfSession(s)) };
   const m = /^org:([\w-]+)(?::([\w-]+))?$/.exec(id);
   const o = m && store.orgs.find(x => x.id === m[1]);
-  return o ? { cwd: m[2] ? spaceBase(o, m[2]) : path.resolve(o.root) } : null;
+  return o ? { cwd: m[2] ? spaceBase(o, m[2]) : path.resolve(o.root), env: levels.envVars(levels.chainOf(store.app, o, m[2] ? getSpace(o, m[2]) : null)) } : null;
 }
 
 const server = createServer(app);

@@ -11,12 +11,15 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
 export function initLevels(helpers) { x = helpers; }
 
-export const LEVEL_NAMES = () => ({ app: t('Application'), org: t('Organisation'), space: t('Espace'), session: t('Session') });
-const LEVEL_ICONS = { app: 'app-window', org: 'buildings', space: 'squares-four', session: 'chat-circle' };
+export const LEVEL_NAMES = () => ({ app: t('Application'), org: t('Organisation'), space: t('Espace'), env: t('Environnement'), session: t('Session') });
+const LEVEL_ICONS = { app: 'app-window', org: 'buildings', space: 'squares-four', env: 'traffic-signal', session: 'chat-circle' };
 
+/** The environment a session chose, from those of its organization. */
+export const envOf = (org, session) => (session?.envId && org?.envs?.find(e => e.id === session.envId)) || null;
 /** The levels above or at a place, most specific first: [{ lvl, obj }]. Missing levels are skipped. */
-export function chainOf({ session, space, org } = {}) {
-  return [['session', session], ['space', space], ['org', org], ['app', x.state.app || {}]].filter(([, o]) => o).map(([lvl, obj]) => ({ lvl, obj }));
+export function chainOf({ session, env, space, org } = {}) {
+  const e = env === undefined ? envOf(org, session) : env;
+  return [['session', session], ['env', e], ['space', space], ['org', org], ['app', x.state.app || {}]].filter(([, o]) => o).map(([lvl, obj]) => ({ lvl, obj }));
 }
 /** The value of `key` from the first level of `chain` that sets it: { value, lvl } (lvl null: nothing set). */
 export function pickFrom(chain, key) {
@@ -131,7 +134,116 @@ export function levelPatch(draft) {
   if ('answer' in draft) out.answer = draft.answer?.style ? draft.answer : null;
   if ('lightView' in draft) out.lightView = typeof draft.lightView === 'boolean' ? draft.lightView : null;
   if ('tools' in draft) out.tools = draft.tools;
+  // A secret the user did not retype goes without its value: the server keeps the one it has.
+  if ('vars' in draft) out.vars = draft.vars?.length ? draft.vars.filter(v => v.name).map(v => ({ name: v.name, ...(v.secret ? { secret: true } : {}), ...(v.value !== undefined ? { value: v.value } : {}) })) : null;
   return out;
+}
+
+// ---------- Variables ----------
+
+/** Variables the deck writes itself in a message: $DATE, $SESSION… (web/app.js fills them). */
+export const BUILTIN_VARS = () => [
+  ['DATE', t('Date du jour')], ['HEURE', t('Heure')], ['SESSION', t('Titre de la session')], ['ESPACE', t("Nom de l'espace")],
+  ['ORGANISATION', t("Nom de l'organisation")], ['DOSSIER', t('Dossier de la session')], ['BRANCHE', t('Branche Git')], ['ENVIRONNEMENT', t('Environnement de la session')],
+];
+const RESERVED = /^(PATH|HOME|SHELL|USER|LOGNAME|PWD|TMPDIR|TERM|LANG|LC_\w*|(CLAUDE|ANTHROPIC|NODE|NPM|DECK|MARCEL|LD|DYLD|SSH|GIT)_\w*)$/;
+const cleanVarName = v => String(v).toUpperCase().replace(/[^A-Z0-9_]/g, '_').replace(/^[^A-Z]+/, '').slice(0, 40);
+/** The variables of a chain merged: name -> { value, secret, set, lvl }, the most specific level winning. */
+export function varsFrom(chain) {
+  const out = new Map();
+  for (const { lvl, obj } of [...chain].reverse()) for (const v of obj?.vars || []) out.set(v.name, { ...v, lvl });
+  return out;
+}
+/** A draft of the variables of a level: secrets come without their value (undefined: keep it). */
+export const varsDraft = list => (list || []).map(v => v.secret ? { name: v.name, secret: true, set: !!v.set } : { name: v.name, value: v.value ?? '' });
+
+/**
+ * The variables of one level: a name, a value, a lock for a secret. `list` (a draft) changes in place.
+ * `above`: the chain over this level; its variables show below, and one tap overrides one of them here.
+ */
+export function varsEditor({ list, above = [], onChange = () => {} }) {
+  const el = x.h(`<div class="vars-ed"><div class="vars-own"></div><button type="button" class="btn ghost sm vars-add">${x.ico('plus')} <span>${t('Variable')}</span></button><div class="vars-inh"></div></div>`);
+  const own = $('.vars-own', el), inh = $('.vars-inh', el);
+  const taken = (name, me) => list.some(v => v !== me && v.name === name);
+  const paint = () => {
+    own.innerHTML = '';
+    for (const v of list) own.append(row(v));
+    const up = [...varsFrom(above)].filter(([n]) => !list.some(v => v.name === n));
+    inh.innerHTML = up.length ? `<h4 class="vars-h">${x.ico('arrow-bend-left-up')}<span>${t('Hérités')}</span></h4>` : '';
+    for (const [name, v] of up) {
+      const r = x.h(`<div class="var-row inherited"><code class="var-n">$${x.esc(name)}</code><span class="var-v">${v.secret ? `${x.ico('lock-simple')} ••••••` : x.esc(v.value || '')}</span><span class="lv-from">${x.esc(LEVEL_NAMES()[v.lvl] || '')}</span>
+        <button type="button" class="ibtn sm" aria-label="${x.esc(t('Remplacer ici : {name}', { name }))}" data-tip="${x.esc(t('Remplacer ici'))}">${x.ico('pencil-simple')}</button></div>`);
+      $('button', r).onclick = () => { list.push(v.secret ? { name, secret: true, value: '' } : { name, value: v.value || '' }); onChange(); paint(); own.lastChild?.querySelector('.var-v')?.focus(); };
+      inh.append(r);
+    }
+    onChange();
+  };
+  function row(v) {
+    const kept = v.secret && v.value === undefined && v.set;
+    const r = x.h(`<div class="var-row${v.secret ? ' secret' : ''}">
+      <span class="var-name"><b aria-hidden="true">$</b><input class="field-input mono var-n" maxlength="40" spellcheck="false" autocapitalize="characters" autocomplete="off" placeholder="${t('NOM')}" aria-label="${t('Nom de la variable')}"></span>
+      <input class="field-input var-v${v.secret ? ' mono' : ''}" type="${v.secret ? 'password' : 'text'}" autocomplete="off" spellcheck="false" maxlength="4000" placeholder="${kept ? '••••••' : t('Valeur')}" aria-label="${t('Valeur')}">
+      <button type="button" class="ibtn sm var-lock" aria-pressed="${!!v.secret}" aria-label="${t('Secrète')}" data-tip="${v.secret ? t('Secrète : Claude connaît son nom, jamais sa valeur') : t('Rendre secrète')}">${x.ico(v.secret ? 'lock-simple' : 'lock-simple-open')}</button>
+      <button type="button" class="ibtn sm var-del" aria-label="${t('Supprimer')}" data-tip="${t('Supprimer')}">${x.ico('x')}</button></div>`);
+    const n = $('.var-n', r), val = $('.var-v', r);
+    n.value = v.name; if (!kept) val.value = v.value ?? '';
+    n.oninput = () => { const c = cleanVarName(n.value); if (c !== n.value) n.value = c; v.name = c; r.classList.toggle('bad', !!c && (RESERVED.test(c) || BUILTIN_VARS().some(([b]) => b === c) || taken(c, v))); onChange(); };
+    val.oninput = () => { v.value = val.value; onChange(); };
+    $('.var-lock', r).onclick = () => { v.secret = !v.secret; if (!v.secret && v.value === undefined) v.value = ''; delete v.set; paint(); };
+    $('.var-del', r).onclick = () => { list.splice(list.indexOf(v), 1); paint(); };
+    return r;
+  }
+  $('.vars-add', el).onclick = () => { list.push({ name: '', value: '' }); paint(); own.lastChild?.querySelector('.var-n')?.focus(); };
+  paint();
+  return el;
+}
+/** The variables, folded: the count of this level's own. */
+export function varsDisclosure(opts) {
+  const el = x.h(`<div class="field lv-tools"><button type="button" class="lv-open" aria-expanded="false">${x.ico('brackets-curly')}<span class="field-label">${t('Variables')}</span><span class="lv-count"></span>${x.ico('caret-down')}</button><div class="lv-tools-body" hidden></div></div>`);
+  const count = () => { const n = opts.list.filter(v => v.name).length; $('.lv-count', el).textContent = n ? (many(n) ? t('{n} variables', { n }) : t('{n} variable', { n })) : t('Héritées'); };
+  count();
+  const btn = $('.lv-open', el), body = $('.lv-tools-body', el);
+  btn.onclick = () => {
+    const open = body.hidden;
+    body.hidden = !open; btn.setAttribute('aria-expanded', open);
+    if (open && !body.firstChild) body.append(varsEditor({ ...opts, onChange: count }));
+  };
+  return el;
+}
+
+// ---------- Environments ----------
+
+export const ENV_COLORS = ['green', 'blue', 'violet', 'amber', 'red', 'gray'];
+const COLOR_NAMES = () => ({ green: t('Vert'), blue: t('Bleu'), violet: t('Violet'), amber: t('Ambre'), red: t('Rouge'), gray: t('Gris') });
+/** A draft of the environments of an organization. */
+export const envsDraft = list => (list || []).map(e => ({ id: e.id, name: e.name, color: e.color, confirm: !!e.confirm, model: e.model, effort: e.effort, permissionMode: e.permissionMode, vars: varsDraft(e.vars) }));
+/** What goes to the server for the environments of a draft. */
+export const envsPatch = list => list.filter(e => e.name.trim()).map(e => ({ id: e.id, name: e.name.trim(), color: e.color, confirm: !!e.confirm, ...levelPatch({ model: e.model, effort: e.effort, permissionMode: e.permissionMode, vars: e.vars }) }));
+
+/** The environments of an organization (Dev, Staging, Prod…): one card each. `list` (a draft) changes in place. */
+export function envsEditor({ list, org }) {
+  const el = x.h(`<div class="envs-ed"><div class="envs-list"></div><button type="button" class="btn vars-add">${x.ico('plus')} <span>${t('Environnement')}</span></button></div>`);
+  const box = $('.envs-list', el);
+  const above = chainOf({ org });
+  const paint = () => { box.innerHTML = ''; for (const e of list) box.append(card(e)); };
+  function card(e) {
+    const c = x.h(`<section class="env-card" data-color="${e.color}">
+      <div class="env-head"><span class="env-dot" aria-hidden="true"></span><input class="field-input env-name" maxlength="40" placeholder="${t('Nom')}" aria-label="${t("Nom de l'environnement")}">
+        <span class="env-colors" role="radiogroup" aria-label="${t('Couleur')}">${ENV_COLORS.map(k => `<button type="button" role="radio" class="env-c" data-c="${k}" aria-checked="${k === e.color}" aria-label="${COLOR_NAMES()[k]}" data-tip="${COLOR_NAMES()[k]}"></button>`).join('')}</span>
+        <button type="button" class="ibtn sm env-del" aria-label="${t('Supprimer')}" data-tip="${t('Supprimer')}">${x.ico('trash')}</button></div>
+      <div data-slot="confirm"></div><div data-slot="claude"></div><div data-slot="vars"></div></section>`);
+    const name = $('.env-name', c); name.value = e.name;
+    name.oninput = () => { e.name = name.value; };
+    for (const b of c.querySelectorAll('.env-c')) b.onclick = () => { e.color = b.dataset.c; c.dataset.color = e.color; for (const o of c.querySelectorAll('.env-c')) o.setAttribute('aria-checked', o === b); };
+    $('.env-del', c).onclick = () => { list.splice(list.indexOf(e), 1); paint(); };
+    $('[data-slot=confirm]', c).replaceWith(x.toggle({ checked: e.confirm, label: t('Confirmer chaque envoi'), onChange: v => { e.confirm = v; } }));
+    $('[data-slot=claude]', c).replaceWith(claudeFields({ draft: e, above, orgId: org.id, keys: ['model', 'effort', 'permissionMode'] }));
+    $('[data-slot=vars]', c).replaceWith(varsDisclosure({ list: e.vars, above }));
+    return c;
+  }
+  $('.vars-add', el).onclick = () => { list.push({ id: '', name: '', color: ENV_COLORS[list.length % ENV_COLORS.length], confirm: false, vars: [] }); paint(); box.lastChild?.querySelector('.env-name')?.focus(); };
+  paint();
+  return el;
 }
 
 // ---------- Tools sent to Claude ----------

@@ -870,7 +870,7 @@ html[data-motion=calm] .org-tile::after { animation: none; }
   /* A single row: actions with a universal icon shrink to just the icon. */
   .dialog footer .btn.iconable { flex: none; }
   .dialog footer:has(.iconable) .btn:not(.iconable) { flex: 0 1 auto; padding-inline: 20px; }
-  .row2 { grid-template-columns: 1fr; }
+  .row2 { grid-template-columns: 1fr; row-gap: 0; }
   .popover.sheet { left: 8px !important; right: 8px; top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom)); max-width: none; animation: sheet-in .3s var(--ease-out); }
   .toasts { left: 8px; right: 8px; bottom: calc(70px + env(safe-area-inset-bottom)); justify-items: stretch; }
   .welcome { inset: 8px 8px 70px; }

@@ -78,12 +78,12 @@ function watchCwd(t, proc) {
   t.cwdTimer.unref?.();
 }
 
-function spawn(t, cwd, cols, rows) {
+function spawn(t, cwd, cols, rows, vars = t.vars) {
   if (!fs.existsSync(cwd)) throw userError('Dossier introuvable : {path}', { path: cwd });
   const { file, args } = shellOf();
   let proc;
   try {
-    proc = pty.spawn(file, args, { name: 'xterm-256color', cols, rows, cwd, env: shellEnv() });
+    proc = pty.spawn(file, args, { name: 'xterm-256color', cols, rows, cwd, env: { ...shellEnv(), ...vars } });
   } catch (e) {
     throw userError('Le terminal ne démarre pas : {message}', { message: String(e?.message || e) });
   }
@@ -175,16 +175,16 @@ function shellEnv() {
 export function termMessage(ws, msg, resolve) {
   const target = typeof msg.sessionId === 'string' ? resolve(msg.sessionId) : null;
   if (!target) return;
-  const s = { id: msg.sessionId, cwd: target.cwd };
+  const s = { id: msg.sessionId, cwd: target.cwd, vars: target.env || {} };
   if (!pty) { if (msg.type === 'term.open') sendTo(ws, { type: 'term.state', sessionId: s.id, status: 'unavailable' }); return; }
   let t = terms.get(s.id);
 
   if (msg.type === 'term.open') {
     const sized = validSize(msg.cols, msg.rows);
     const cols = sized ? msg.cols : 80, rows = sized ? msg.rows : 24;
-    if (!t) { t = { id: s.id, subs: new Set() }; spawn(t, s.cwd, cols, rows); terms.set(s.id, t); }
+    if (!t) { t = { id: s.id, subs: new Set(), vars: s.vars }; spawn(t, s.cwd, cols, rows); terms.set(s.id, t); }
     else if (t.exit && msg.restart) {
-      spawn(t, s.cwd, cols, rows);
+      spawn(t, s.cwd, cols, rows, t.vars = s.vars);
       for (const other of t.subs) if (other !== ws) sendTo(other, state(t));
     } else {
       flush(t);   // the others get what is pending now; the newcomer gets it in the replay
@@ -242,12 +242,12 @@ export function terminalText(id, lines = 80) {
  * Types a command in a terminal and returns what it printed. The terminal is created when the session has none:
  * the interface joins it later and shows the same lines. Waits until the output is quiet, at most `waitMs`.
  */
-export async function terminalRun(id, cwd, command, waitMs = 15000) {
+export async function terminalRun(id, cwd, command, waitMs = 15000, vars = {}) {
   if (!pty) throw new Error('The terminal is not available on this machine.');
   let t = terms.get(id);
   const fresh = !t || !!t.exit;
-  if (!t) { t = { id, subs: new Set() }; spawn(t, cwd, 120, 30); terms.set(id, t); }
-  else if (t.exit) { spawn(t, cwd, t.cols || 120, t.rows || 30); for (const ws of t.subs) sendTo(ws, state(t)); }
+  if (!t) { t = { id, subs: new Set(), vars }; spawn(t, cwd, 120, 30); terms.set(id, t); }
+  else if (t.exit) { spawn(t, cwd, t.cols || 120, t.rows || 30, t.vars = vars); for (const ws of t.subs) sendTo(ws, state(t)); }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   if (fresh) {   // the shell prints its prompt first: a command typed before it shows twice
     const born = Date.now();

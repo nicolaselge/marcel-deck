@@ -1,6 +1,7 @@
-// Settings by level: application > organization > space > session.
+// Settings by level: application > organization > space > environment > session.
 // A level that leaves a key unset takes it from the level above. The most specific level that sets it wins.
 // The context is the exception: it adds up (see contextPolicy in server.mjs).
+// An environment (Dev, Staging, Prod…) belongs to an organization; a session chooses one, and it sits just above it.
 
 export const MODES = ['default', 'auto', 'acceptEdits', 'plan', 'bypassPermissions'];
 export const EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -9,7 +10,9 @@ const SKILL_STATES = ['on', 'name-only', 'off'];
 const MAX_STYLE = 4000;
 
 /** The levels of one session, most specific first. Missing levels are skipped. */
-export const chainOf = (app, org, space, session) => [session, space, org, app].filter(Boolean);
+export const chainOf = (app, org, space, session, env = envOf(org, session)) => [session, env, space, org, app].filter(Boolean);
+/** The environment a session chose, from those of its organization. */
+export const envOf = (org, session) => (session?.envId && org?.envs?.find(e => e.id === session.envId)) || null;
 
 /** The value of `key` from the most specific level that sets it, and the index of that level in the chain (-1: none). */
 export function resolve(chain, key) {
@@ -111,6 +114,78 @@ export function applyLevel(target, body, { session = false } = {}) {
   }
   if (body.lightView !== undefined) set('lightView', typeof body.lightView === 'boolean' ? body.lightView : undefined);
   if (body.tools !== undefined) set('tools', cleanTools(body.tools));
+  if (body.vars !== undefined) set('vars', cleanVars(body.vars, target.vars));
+}
+
+// ---------- Variables ----------
+// $NAME in a message is replaced by its value before it goes (web/app.js). A secret variable is never sent to a page
+// nor written in a conversation: Claude and the terminals get it as an environment variable, and know only its name.
+
+const VAR_NAME = /^[A-Z][A-Z0-9_]{0,39}$/;
+// Names the system or the deck needs: a variable cannot hide them.
+const RESERVED = /^(PATH|HOME|SHELL|USER|LOGNAME|PWD|TMPDIR|TERM|LANG|LC_\w*|(CLAUDE|ANTHROPIC|NODE|NPM|DECK|MARCEL|LD|DYLD|SSH|GIT)_\w*)$/;
+const MAX_VARS = 100, MAX_VALUE = 4000;
+/** Variables the deck writes itself in a message. */
+export const BUILTIN_VARS = ['DATE', 'HEURE', 'SESSION', 'ESPACE', 'ORGANISATION', 'DOSSIER', 'BRANCHE', 'ENVIRONNEMENT'];
+export const varNameOk = n => VAR_NAME.test(n) && !RESERVED.test(n) && !BUILTIN_VARS.includes(n);
+
+/** The variables of one level, sent whole: [{ name, value, secret }]. A secret sent without a value keeps the one it had. */
+function cleanVars(list, before = []) {
+  if (list === null) return undefined;
+  if (!Array.isArray(list)) throw new Error('Invalid variables');
+  const old = new Map((before || []).map(v => [v.name, v]));
+  const out = [], seen = new Set();
+  for (const v of list.slice(0, MAX_VARS)) {
+    const name = String(v?.name ?? '').trim().toUpperCase();
+    if (!name) continue;
+    if (!varNameOk(name)) throw Object.assign(new Error(`Invalid variable name: ${name}`), { key: 'Nom de variable invalide : {name}', vars: { name } });
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const secret = !!v.secret;
+    let value = v.value === undefined || v.value === null ? undefined : String(v.value).replace(/\r\n?/g, '\n').slice(0, MAX_VALUE);
+    if (value === undefined && secret && old.get(name)?.secret) value = old.get(name).value;   // kept: the page never had it
+    out.push({ name, value: value ?? '', ...(secret ? { secret: true } : {}) });
+  }
+  return out.length ? out : undefined;
+}
+/** The variables of a chain merged: name -> { value, secret }, the most specific level winning. */
+export function varsOf(chain) {
+  const out = new Map();
+  for (const lvl of [...chain].reverse()) for (const v of lvl?.vars || []) out.set(v.name, { value: v.value, secret: !!v.secret });
+  return out;
+}
+/** The environment variables a session gives Claude and its terminals: every variable of its chain, secrets included. */
+export function envVars(chain) {
+  return Object.fromEntries([...varsOf(chain)].filter(([, v]) => v.value !== '').map(([n, v]) => [n, v.value]));
+}
+/** A level as a page may see it: the value of each secret is left out (`set` says one is kept). */
+export function masked(level) {
+  if (!level?.vars?.some(v => v.secret)) return level;
+  return { ...level, vars: level.vars.map(v => v.secret ? { name: v.name, secret: true, set: v.value !== '' } : v) };
+}
+
+// ---------- Environments ----------
+
+export const ENV_COLORS = ['green', 'blue', 'violet', 'amber', 'red', 'gray'];
+/** The environments of an organization, sent whole. Each one is a level: model, effort, permission mode, variables. */
+export function cleanEnvs(list, before = []) {
+  if (list === null) return undefined;
+  if (!Array.isArray(list)) throw new Error('Invalid environments');
+  const old = new Map((before || []).map(e => [e.id, e]));
+  const out = [];
+  for (const e of list.slice(0, 20)) {
+    const name = cleanName(e?.name).slice(0, 40);
+    if (!name) continue;
+    let id = /^[\w-]{1,40}$/.test(e.id || '') ? e.id : '';
+    if (!id || out.some(o => o.id === id)) id = `env-${Math.random().toString(36).slice(2, 10)}`;
+    const prev = old.get(id) || {};
+    const env = { id, name, color: ENV_COLORS.includes(e.color) ? e.color : 'gray', ...(e.confirm ? { confirm: true } : {}) };
+    for (const k of ['model', 'effort', 'permissionMode']) if (prev[k] !== undefined) env[k] = prev[k];
+    if (prev.vars) env.vars = prev.vars;
+    applyLevel(env, { model: e.model, effort: e.effort, permissionMode: e.permissionMode, vars: e.vars });
+    out.push(env);
+  }
+  return out.length ? out : undefined;
 }
 
 // ---------- How Claude writes its answers ----------

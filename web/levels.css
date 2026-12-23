@@ -96,3 +96,53 @@ button.sc-keys:hover { background: var(--bg2); box-shadow: inset 0 0 0 1px var(-
 @media (pointer: coarse) { .sc-keys { min-height: 44px; } .sc-row { min-height: 48px; } }
 @media (prefers-reduced-motion: reduce) { .sc-wait { animation: none; } }
 @media (hover: none) and (pointer: coarse) { .sc-edit .keys { display: inline-flex; } }
+
+/* ---------- Variables: $NAME, a value, a lock for a secret ---------- */
+.vars-ed { display: grid; gap: 6px; }
+.vars-own { display: grid; gap: 6px; }
+.var-row { display: grid; grid-template-columns: minmax(120px, 34%) minmax(0, 1fr) 32px 32px; align-items: center; gap: 6px; }
+.var-row.bad .var-n { box-shadow: inset 0 0 0 1px var(--err); }
+.var-name { position: relative; display: flex; align-items: center; min-width: 0; }
+.var-name > b { position: absolute; left: 10px; font: 500 13px var(--font-code); color: var(--accent); pointer-events: none; }
+.var-name .var-n { padding-left: 22px; text-transform: uppercase; }
+.var-row.secret .var-lock { color: var(--accent); }
+.var-row.inherited { grid-template-columns: minmax(120px, 34%) minmax(0, 1fr) auto 32px; min-height: 34px; padding: 0 0 0 10px; border-radius: 10px; color: var(--muted); }
+.var-row.inherited:hover { background: var(--hover); }
+.var-row.inherited code { font: 500 12.5px var(--font-code); color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.var-row.inherited .var-v { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.var-row.inherited .lv-from { margin: 0; }
+.vars-h { display: flex; align-items: center; gap: 6px; margin: 10px 0 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.vars-add { justify-self: start; }
+.vars-inh:empty { display: none; }
+@media (max-width: 760px) {
+  .var-row { grid-template-columns: minmax(0, 1fr) 44px 44px; }
+  .var-row .var-name { grid-column: 1 / -1; }
+  .var-row.inherited { grid-template-columns: minmax(0, 1fr) auto 44px; }
+  .var-row.inherited code { grid-column: 1 / -1; padding-top: 6px; }
+}
+
+/* ---------- Environments: a card each, its color on the edge ---------- */
+[data-color=green] { --env: #3ecf8e; } [data-color=blue] { --env: #4c9dff; } [data-color=violet] { --env: #a68bff; }
+[data-color=amber] { --env: #f5b544; } [data-color=red] { --env: #ff5d6c; } [data-color=gray] { --env: #8b90a8; }
+.envs-ed { display: grid; gap: 12px; }
+.envs-list { display: grid; gap: 12px; }
+.envs-list:empty { display: none; }
+.env-card { display: grid; gap: 10px; padding: 14px 14px 12px 16px; border-radius: 14px; background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 0 var(--env, var(--line2)); }
+.env-head { display: flex; align-items: center; gap: 10px; }
+.env-head .env-name { flex: 1; min-width: 0; font-weight: 600; }
+.env-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--env, var(--faint)); box-shadow: 0 0 0 3px color-mix(in oklab, var(--env, var(--faint)) 22%, transparent); }
+.dd-v .env-dot, .mi .env-dot { margin: 0 2px; }
+.env-colors { display: flex; gap: 6px; }
+.env-c { width: 20px; height: 20px; border-radius: 50%; background: var(--env); box-shadow: inset 0 0 0 1px color-mix(in oklab, black 25%, transparent); transition: transform .15s var(--spring), box-shadow .15s; }
+.env-c[data-c=green] { --env: #3ecf8e; } .env-c[data-c=blue] { --env: #4c9dff; } .env-c[data-c=violet] { --env: #a68bff; }
+.env-c[data-c=amber] { --env: #f5b544; } .env-c[data-c=red] { --env: #ff5d6c; } .env-c[data-c=gray] { --env: #8b90a8; }
+.env-c:hover { transform: scale(1.12); }
+.env-c[aria-checked=true] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--env); }
+.env-card .toggle { padding: 2px 0; }
+/* The chip in the head of a session */
+.env-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--env);
+  background: color-mix(in oklab, var(--env) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--env) 35%, transparent); white-space: nowrap; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.env-chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+@media (max-width: 760px) { .env-head { flex-wrap: wrap; } .env-colors { order: 3; width: 100%; gap: 12px; } .env-c { width: 28px; height: 28px; } }
+@media (pointer: coarse) { .env-c { width: 32px; height: 32px; } }
