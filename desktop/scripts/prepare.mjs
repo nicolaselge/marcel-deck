@@ -2,6 +2,7 @@
 // Prepares what the desktop bundle embeds, for one target:
 //   src-tauri/binaries/marcel-deck-node-<triple>[.exe]   the official Node.js binary (checked against SHASUMS256.txt)
 //   src-tauri/resources/server/              server/ with its production dependencies for the target
+//   src-tauri/resources/server/vision/deck-vision   macOS only: the image helper compiled from vision/DeckVision.swift
 //   src-tauri/resources/web/                 web/ without web/dev/
 // Usage: node scripts/prepare.mjs [--target <rust triple>] [--if-missing] [--force]
 // Idempotent: a stamp file records what was prepared; nothing is redone when the inputs did not change.
@@ -94,6 +95,7 @@ const want = {
   deps: sha256(path.join(serverSrc, 'package-lock.json')),
   server: digest(listFiles(serverSrc, SERVER_SKIP), serverSrc),
   web: digest(listFiles(webSrc, WEB_SKIP), webSrc),
+  vision: target.os === 'darwin' ? sha256(path.join(desktop, 'vision', 'DeckVision.swift')) : null,
 };
 let have = {};
 try { have = JSON.parse(fs.readFileSync(stampFile, 'utf8')); } catch { /* first run */ }
@@ -172,6 +174,20 @@ function prepareServer() {
   fs.rmSync(path.join(dest, 'node_modules', '.bin'), { recursive: true, force: true });
 }
 
+// ---------- 3. Image helper (macOS) ----------
+// Compiled for the target architecture into the server folder, where server/vision/vision.mjs looks for it.
+// The signing step of the workflow signs every Mach-O file of resources/server, so this one is covered.
+function prepareVision() {
+  if (target.os !== 'darwin') return;
+  if (process.platform !== 'darwin') return log('vision: skipped (it needs a Mac to build)');
+  const dest = path.join(resDir, 'server', 'vision', 'deck-vision');
+  if (have.triple === triple && have.vision === want.vision && fs.existsSync(dest)) return log('vision: up to date');
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  const arch = target.cpu === 'arm64' ? 'arm64' : 'x86_64';
+  run('swiftc', ['-O', '-target', `${arch}-apple-macos13.0`, path.join(desktop, 'vision', 'DeckVision.swift'), '-o', dest], { shell: false });
+  log(`vision: compiled for ${arch}`);
+}
+
 function prepareWeb() {
   const dest = path.join(resDir, 'web');
   if (have.web === want.web && fs.existsSync(dest)) return log('web: up to date');
@@ -184,6 +200,7 @@ try {
   fs.rmSync(stampFile, { force: true });   // no stamp while the work is in progress
   await prepareNode();
   prepareServer();
+  prepareVision();
   prepareWeb();
   fs.writeFileSync(stampFile, JSON.stringify(want, null, 2));
   log('done');
