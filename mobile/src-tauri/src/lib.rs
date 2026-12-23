@@ -295,6 +295,23 @@ fn post(url: &str, body: Value, bearer: Option<&str>) -> Result<Value, String> {
     }
 }
 
+/// An address of a private network that follows the phone: Tailscale gives 100.64.0.0/10 and *.ts.net names.
+fn private_net(url: &str) -> bool {
+    let Some(host) = Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_owned)) else {
+        return false;
+    };
+    if host.ends_with(".ts.net") {
+        return true;
+    }
+    match host.parse::<std::net::Ipv4Addr>() {
+        Ok(ip) => {
+            let [a, b, ..] = ip.octets();
+            a == 100 && (64..128).contains(&b)
+        }
+        Err(_) => false,
+    }
+}
+
 /// The first address that answers as a Marcel Deck. All are tried at once: a phone on the
 /// home network and a phone on a private network do not reach the same one.
 ///
@@ -318,8 +335,33 @@ fn reach(urls: &[String]) -> Option<String> {
             });
         }
         drop(tx);
-        if let Some(url) = rx.iter().flatten().next() {
-            return Some(url);
+        // The private network (Tailscale: 100.64.0.0/10, *.ts.net) answers wherever the phone is: when the home Wi-Fi
+        // answers first, the private address still gets a short moment, so that leaving home does not cut the deck.
+        let mut first = None;
+        let mut wait_until: Option<Instant> = None;
+        loop {
+            let next = match wait_until {
+                Some(t) => match rx.recv_timeout(t.saturating_duration_since(Instant::now())) {
+                    Ok(v) => Some(v),
+                    Err(_) => None,
+                },
+                None => rx.recv().ok(),
+            };
+            let Some(answer) = next else { break };
+            let Some(url) = answer else { continue };
+            if private_net(&url) {
+                return Some(url);
+            }
+            if first.is_none() {
+                if !urls.iter().any(|u| private_net(u)) {
+                    return Some(url);
+                }
+                first = Some(url);
+                wait_until = Some(Instant::now() + Duration::from_millis(900));
+            }
+        }
+        if first.is_some() {
+            return first;
         }
         if Instant::now() >= until {
             return None;

@@ -297,6 +297,10 @@
     const link = await invoke('shell_pending');
     if (link) { offer(link); return; }
     show(computers.length ? 'list' : 'pair');
+    // The deck lost its computer (the phone changed network): go back to it, by whichever of its addresses answers now.
+    const again = new URLSearchParams(location.search).get('reconnect');
+    const back = again && computers.findIndex(c => c.id === again);
+    if (back >= 0) return connect(computers[back], $('computers').children[back]);
     // One computer: go straight to it, unless the user just signed out of it or asked for this page.
     if (computers.length === 1 && !['?out', '?switch'].includes(location.search)) connect(computers[0], $('computers').firstElementChild);
   }

@@ -1129,11 +1129,56 @@ function confirmBox({ title, text, ok = t('Confirmer'), danger = false, icon = '
 
 // ---------- WebSocket ----------
 
+// The link to the server must stay true on a phone that changes network: a socket can die without closing (Wi-Fi
+// left, app in the background). The page hears from the server at least every 25 s (it asks with a ping), else the
+// socket is dropped and made again. Back on screen or online, it checks at once.
+// In the mobile app, a server that stays out of reach sends the app back to its first page, which tries every
+// address of the computer again (the Wi-Fi one is gone, the private network one answers).
+const link = { heard: 0, opened: false, fails: 0, timer: 0 };
+function dropSocket(ws) {
+  if (!ws || state.ws !== ws) return;
+  ws.onopen = ws.onmessage = ws.onclose = null;
+  try { ws.close(); } catch { /* already closed */ }
+  socketClosed(ws);
+}
+function socketClosed(ws) {
+  if (state.ws !== ws) return;
+  state.ws = null;
+  clearTimeout(link.timer);
+  if (!ws._opened) link.fails++;
+  paintQuota();   // no server: the rings say their figures are old
+  if (onDevice()) api('GET', '/api/auth/me').catch(() => {});
+  if (signedOutShown) return;
+  if (inShell && link.fails >= 3 && state.info?.device?.id) return toShell(`reconnect=${encodeURIComponent(state.info.device.id)}`);
+  setTimeout(connect, link.fails ? 1500 : 300);
+}
+function checkLink() {
+  const ws = state.ws;
+  if (ws?.readyState !== 1) return;
+  const asked = Date.now();
+  try { ws.send('{"type":"ping"}'); } catch { return dropSocket(ws); }
+  setTimeout(() => { if (state.ws === ws && link.heard < asked) dropSocket(ws); }, 6000);
+}
+setInterval(() => {
+  const ws = state.ws;
+  if (ws?.readyState !== 1) return;
+  const quiet = Date.now() - link.heard;
+  if (quiet > 45e3) dropSocket(ws);
+  else if (quiet > 20e3) { try { ws.send('{"type":"ping"}'); } catch { dropSocket(ws); } }
+}, 10e3);
+for (const ev of ['online', 'focus']) window.addEventListener(ev, checkLink);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkLink(); });
+
 function connect() {
+  if (state.ws) return;
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   state.ws = ws;
+  // An address that no longer answers (the Wi-Fi of the house, from the street) can wait a minute before it fails.
+  link.timer = setTimeout(() => { if (state.ws === ws && ws.readyState !== 1) dropSocket(ws); }, 8000);
   ws.onmessage = e => {
+    link.heard = Date.now();
     const msg = JSON.parse(e.data);
+    if (msg.type === 'pong') return;
     if (msg.type === 'sessions') onSessions(msg.sessions);
     else if (msg.type === 'event') onEvent(msg.sessionId, msg.event);
     else if (msg.type === 'orgs') onOrgs(msg.orgs);
@@ -1151,8 +1196,38 @@ function connect() {
     else if (msg.type === 'term.show') { if (state.sessions.has(msg.sessionId) && !terminalOpen(msg.sessionId)) setTerminal(msg.sessionId, true); }   // Claude types in the terminal: show it
     else if (msg.type.startsWith('term.')) onTermMessage(msg);
   };
-  ws.onopen = () => { termSocket(); watchLimits(); paintQuota(); };   // open terminals join their shell again; the server learns which account is on screen
-  ws.onclose = () => { paintQuota(); if (onDevice()) api('GET', '/api/auth/me').catch(() => {}); if (!signedOutShown) setTimeout(connect, 1500); };   // no server: the rings say their figures are old
+  ws.onopen = () => {
+    clearTimeout(link.timer);
+    ws._opened = true; link.heard = Date.now(); link.fails = 0;
+    const again = link.opened; link.opened = true;
+    termSocket(); watchLimits(); paintQuota();   // open terminals join their shell again; the server learns which account is on screen
+    if (again) catchUp();   // what the sessions said while the link was down
+  };
+  ws.onclose = () => socketClosed(ws);
+}
+// After a cut, the conversations on screen get the events they missed. The server writes every event to the log of
+// its session before it sends it, so the log has them all: the page draws those after the last one it has.
+async function catchUp() {
+  for (const [id, log] of [...state.logs]) {
+    if (!state.sessions.has(id)) { state.logs.delete(id); continue; }
+    let fresh;
+    try { fresh = await api('GET', `/api/sessions/${id}/log`); } catch { continue; }
+    if (state.logs.get(id) !== log) continue;   // read again meanwhile
+    const last = log[log.length - 1];
+    const at = last ? fresh.findLastIndex(e => e.ts === last.ts && e.kind === last.kind) : -1;
+    if (last && at < 0) {   // not found (log rewritten): the panes of the session draw it again, the text being typed stays
+      state.logs.delete(id);
+      for (const pane of $$(`.pane[data-sid="${id}"]`)) {
+        const typed = $('.composer textarea', pane)?.value || '';
+        const next = buildPane(id, +pane.dataset.idx);
+        pane.replaceWith(next);
+        const ta = $('.composer textarea', next);
+        if (ta && typed) { ta.value = typed; ta.dispatchEvent(new Event('input')); }
+      }
+      continue;
+    }
+    for (const ev of fresh.slice(at + 1)) onEvent(id, ev);
+  }
 }
 const send = msg => state.ws?.readyState === 1 ? state.ws.send(JSON.stringify(msg)) : toast(t('Connexion au serveur perdue. Nouvelle tentative…'), 'error');
 
@@ -1555,7 +1630,7 @@ function renderOrgSwitch() {
     <span class="org-meta"><span class="org-name">${esc(o.name)}</span><span class="org-sub">${sessionsLabel(c.total)}${o.auth === 'api' ? sep() + t('clé API') : ''}</span></span>
     ${ico('caret-up-down')}${others ? `<span class="badge">${others}</span>` : ''}`;
   btn.dataset.tip = others ? (many(others) ? t("{n} sessions en attente dans d'autres organisations", { n: others }) : t("{n} session en attente dans d'autres organisations", { n: others })) : t("Changer d'organisation");
-  btn.dataset.kbd = 'alt+1…9';
+  btn.dataset.kbd = ORG_KEYS;
 }
 
 function openOrgMenu() {
@@ -4126,6 +4201,13 @@ function palette() {
 
 // ---------- Shortcuts ----------
 
+// Organization 1 to 9: Option+Command+digit on a Mac, Ctrl+Shift+digit elsewhere. Alt alone types characters on a
+// Mac (Option+1 is "¡"), and Ctrl+Alt is AltGr on many keyboards (AltGr+3 is "#" on a French one).
+const ORG_KEYS = isMac ? 'alt+mod+1…9' : 'mod+shift+1…9';
+const orgKey = e => /^Digit[1-9]$/.test(e.code) && (isMac
+  ? e.metaKey && e.altKey && !e.ctrlKey && !e.shiftKey
+  : e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey);
+
 document.addEventListener('keydown', e => {
   if (!state.ui) return;
   const mod = isMac ? e.metaKey : e.ctrlKey;
@@ -4145,7 +4227,7 @@ document.addEventListener('keydown', e => {
   else if (alt && e.code === 'KeyE') { const id = board().panes[orgUi().focus]; if (editorOpen()) { e.preventDefault(); requestClose(); } else if (id && state.sessions.get(id)) { e.preventDefault(); openEditor(id); } }
   else if (alt && e.code === 'KeyB') { const s = state.sessions.get(board().panes[orgUi().focus]); e.preventDefault(); openBrowserApp(s?.orgId || activeOrg().id, s ? s.spaceId : board().id); }
   else if (alt && e.code === 'KeyG') { const id = board().panes[orgUi().focus]; if (id && state.sessions.get(id)?.git) { e.preventDefault(); gitOpen() ? closeGitView() : openGitView(id); } }
-  else if (alt && /^Digit[1-9]$/.test(e.code)) { const o = state.orgs[+e.code.slice(5) - 1]; if (o) { e.preventDefault(); switchOrg(o.id); } }
+  else if (orgKey(e)) { const o = state.orgs[+e.code.slice(5) - 1]; if (o) { e.preventDefault(); switchOrg(o.id); } }
   else if (mod && /^[1-9]$/.test(e.key)) {
     const idx = +e.key - 1;
     if (idx < board().panes.length) { e.preventDefault(); focusPane(idx); $(`.pane[data-idx="${idx}"] .composer textarea`)?.focus(); }

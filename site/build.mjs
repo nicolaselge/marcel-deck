@@ -102,6 +102,11 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 // shows the one of the visitor's system (see the script in <head>).
 const MAC = { mod: ['⌘', 'Command'], ctrl: ['⌃', 'Control'], alt: ['⌥', 'Option'], shift: ['⇧', 'Shift'], enter: ['↩', 'Return'], esc: ['esc', 'Escape'] };
 function keys(combo, names) {
+  // "mod+shift+1|alt+mod+1": the first combination for Windows and Linux, the second for the Mac.
+  if (combo.includes('|')) {
+    const [pc, mac] = combo.split('|');
+    return keys(pc, names).replace(/<span class="keys k-mac"[\s\S]*$/, '') + keys(mac, names).replace(/^<span class="keys k-pc"[\s\S]*?<\/span>(?=<span class="keys k-mac")/, '');
+  }
   const parts = combo.split('+');
   const pc = parts.map(k => { const id = k.toLowerCase(); const cap = id === 'mod' ? names.ctrl : names[id] || (k.length === 1 ? k.toUpperCase() : k); return [cap, cap]; });
   const mac = parts.map(k => MAC[k.toLowerCase()] || [k.length === 1 ? k.toUpperCase() : k, k]);

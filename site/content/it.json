@@ -792,7 +792,7 @@
                   "Scambiare il pannello attivo con il precedente o il successivo"
                 ],
                 [
-                  "[[alt+1]] … [[alt+9]]",
+                  "[[mod+shift+1|alt+mod+1]] … [[mod+shift+9|alt+mod+9]]",
                   "Passa all'organizzazione da 1 a 9"
                 ],
                 [

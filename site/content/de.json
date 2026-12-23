@@ -792,7 +792,7 @@
                   "Das aktive Panel mit dem vorherigen oder nächsten tauschen"
                 ],
                 [
-                  "[[alt+1]] … [[alt+9]]",
+                  "[[mod+shift+1|alt+mod+1]] … [[mod+shift+9|alt+mod+9]]",
                   "Zu Organisation 1 bis 9 wechseln"
                 ],
                 [

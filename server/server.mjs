@@ -2261,7 +2261,19 @@ const wss = new WebSocketServer({ server, path: '/ws',
   // Same Host rule as HTTP, before the upgrade.
   verifyClient: (info, done) => { const who = whoAsks(info.req); info.req.who = who; who ? done(true) : done(false, REMOTE_AUTH && !isLocal(info.req) ? 401 : 403, 'Forbidden'); } });
 
+// A phone that changes network (Wi-Fi left for a VPN, app sent to the background) can lose its socket without a word:
+// every 30 s each socket must answer a ping, or it is closed. The page does the same on its side (connect() in app.js).
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.isAlive === false) { ws.terminate(); continue; }
+    ws.isAlive = false;
+    try { ws.ping(); } catch { /* closing */ }
+  }
+}, 30e3).unref();
+
 wss.on('connection', (ws, req) => {
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
   // Refuse pages from other sites: this server runs shell commands.
   const origin = req.headers.origin;
   // An opaque origin ("null": sandboxed frame, data: page) or a broken one is refused too.
@@ -2281,6 +2293,7 @@ wss.on('connection', (ws, req) => {
     if (!msg || typeof msg !== 'object') return;   // `null` or a number is valid JSON: nothing below may read a field of it
     const device = token ? auth.check(token) : null;
     if (token && !device) { ws.close(1008, 'Session ended'); return; }
+    if (msg.type === 'ping') { ws.send('{"type":"pong"}'); return; }   // the page checks that the link is alive
     if (device?.access === 'follow' && !followMaySay(msg.type)) { ws.send(JSON.stringify({ type: 'toast', level: 'error', text: FOLLOW_ONLY.error, key: FOLLOW_ONLY.key, code: FOLLOW_ONLY.code })); return; }
     try {
       if (msg.type === 'send') {
