@@ -1257,7 +1257,7 @@ export default {
   "Cet appareil pourra ouvrir un terminal, changer les réglages et modifier des fichiers sur cet ordinateur.": "Dit apparaat kan dan een terminal openen, instellingen wijzigen en bestanden op deze computer bewerken.",
   "Donner l'accès complet": "Volledige toegang geven",
   "Cet appareil suit seulement les sessions. Donnez-lui l'accès complet sur l'ordinateur : Réglages, Appareils.": "Dit apparaat volgt alleen de sessies. Geef het volledige toegang op de computer: Instellingen, Apparaten.",
-  "Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses demandes. L'accès complet se donne sur l'ordinateur.": "Toegang: Volgen. Je leest de sessies, schrijft Claude en beantwoordt zijn vragen. Volledige toegang geef je op de computer.",
+  "Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses questions. Les validations se font sur l'ordinateur.": "Toegang: Volgen. Je leest de sessies, schrijft Claude en beantwoordt zijn vragen. Goedkeuringen doe je op de computer.",
   "Accès complet": "Volledige toegang",
   // Cerebro view (web/cerebro.js)
   "Profil": "Profiel",
@@ -1727,4 +1727,7 @@ export default {
   "La fenêtre du navigateur n'a pas démarré.": "Het browservenster is niet gestart.",
   "Fenêtre fermée.": "Venster gesloten.",
   "La fenêtre est en mode connexion. Terminez la connexion dans Marcel Deck.": "Het venster staat in aanmeldmodus. Rond het aanmelden af in Marcel Deck.",
+  "À approuver sur l'ordinateur": "Goedkeuren op de computer",
+  "Fichier trop gros (100 Mo au plus).": "Bestand te groot (maximaal 100 MB).",
+  "Activez un verrouillage d'écran pour utiliser Marcel Deck sur cet appareil.": "Stel een schermvergrendeling in om Marcel Deck op dit apparaat te gebruiken.",
 };

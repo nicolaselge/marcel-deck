@@ -80,6 +80,7 @@ The deck shows each shortcut with the keys of your keyboard: symbols on a Mac, w
 
 - The deck runs commands on your files. Its port listens on `127.0.0.1` only. Remote access is off until you turn it on (Settings, Devices): it opens a second port to the network, where only a paired device is answered. That connection is plain HTTP: use it on a network you trust or through a private encrypted network (a VPN).
 - On the computer, the deck answers only to requests addressed to `localhost`, `127.0.0.1` or `[::1]` (the `Host` header). Other names get a 403 error: this stops a web page from reaching the deck through a DNS trick (DNS rebinding).
+- A program on the computer cannot use the deck just because it reaches the port: a request needs the launch key of the server (the app holds it; see [SECURITY.md](SECURITY.md)).
 - One server per data folder. A second server on the same folder stops with a message that says where the first one runs.
 - The deck stores tokens and keys unencrypted, in a file that only you can read (mode 600), in its data folder, `~/.marcel-deck`.
 - The file editor opens only files of its folder (a session, a workspace or an organisation); a link that leaves the folder is refused. A terminal is a real shell with your rights.

@@ -240,7 +240,7 @@ export function mountGraph(ctx) {
       let out = null;
       const { el: d, close } = x.dialog(`<header><h2>${ico(icon, 'duotone')} ${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}</header>
         <div class="body"><div class="field"><span class="field-label">${esc(label)}</span><input class="field-input" autocomplete="off" spellcheck="false" value="${esc(value)}" aria-label="${esc(label)}"></div><div data-slot="opt"></div></div>
-        <footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="yes">${esc(ok)}</button></footer>`, { className: 'small', onClose: () => resolve(out) });
+        <footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="yes">${esc(ok)}</button></footer>`, { html: true, className: 'small', onClose: () => resolve(out) });
       const input = $('input', d), yes = $('[data-a=yes]', d);
       let sw = null;
       if (option) { sw = x.toggle({ checked: true, label: option }); $('[data-slot=opt]', d).append(sw); }
@@ -306,7 +306,7 @@ export function mountGraph(ctx) {
       <div class="body"><div class="field"><span class="field-label">${t('Titre')}</span><input class="field-input" value="${esc(subject || head)}" aria-label="${t('Titre')}"></div>
         <div class="field"><span class="field-label">${t('Description')}</span><textarea class="field-input" rows="6" aria-label="${t('Description')}"></textarea></div>
         ${bases.length ? `<div class="field"><span class="field-label">${t('Fusionner dans')}</span><div data-slot="base"></div></div>` : ''}<div data-slot="draft"></div></div>
-      <footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="yes">${t('Pousser et créer')}</button></footer>`);
+      <footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="yes">${t('Pousser et créer')}</button></footer>`, { html: true });
     if (bases.length) $('[data-slot=base]', d).replaceWith(x.dropdown({ value: base, label: t('Fusionner dans'), options: bases.map(b => ({ value: b, label: b })), onChange: v => { base = v; } }));
     $('[data-slot=draft]', d).append(x.toggle({ checked: false, label: t('Brouillon'), onChange: v => { draft = v; } }));
     $('[data-a=no]', d).onclick = () => close();
@@ -333,6 +333,7 @@ export function mountGraph(ctx) {
     b.hidden = !forge;
     if (!forge) return;
     const who = forge.account || forge.name || '', p = PERMS[forge.perm];
+    // html-safe: perm is a key of PERMS (p is set)
     b.innerHTML = `${who ? avatar(who) : ico('user-circle')}<span class="gw-n">${esc(who || t('Identité'))}</span>${p ? `<em class="gw-p ${forge.perm}">${ico(p[0])}<span>${t(p[1])}</span></em>` : ''}`;
     b.dataset.tip = t('Identité et compte de ce dépôt');
     b.setAttribute('aria-label', `${t('Identité et compte de ce dépôt')} : ${who}`);
@@ -358,7 +359,7 @@ export function mountGraph(ctx) {
         ${pick ? `<div class="field"><span class="field-label">${t('Compte utilisé pour ce dépôt')}</span><div data-slot="acc"></div></div>` : ''}
         <p class="gw-hint">${esc(note)}</p>
       </div>
-      <footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="yes">${t('Enregistrer')}</button></footer>`, { className: 'small' });
+      <footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="yes">${t('Enregistrer')}</button></footer>`, { html: true, className: 'small' });
     if (pick) $('[data-slot=acc]', d).replaceWith(x.dropdown({ value: account, label: t('Compte utilisé pour ce dépôt'), onChange: v => { account = v; },
       options: [{ value: '', label: t('Compte actif de gh'), sub: f.active }, ...f.accounts.map(a => ({ value: a, label: a }))] }));
     $('[data-a=no]', d).onclick = () => close();
@@ -378,7 +379,7 @@ export function mountGraph(ctx) {
     const now = pinOf(name);
     const { el: d, close } = x.dialog(`<header><h2>${ico('palette', 'duotone')} ${t('Couleur de {b}', { b: esc(name) })}</h2><p>${t('La couleur choisie est réservée à cette branche, dans tous vos dépôts.')}</p></header>
       <div class="body"><div class="gsw" role="radiogroup" aria-label="${t('Couleur')}">${[...Array(COLORS).keys()].map(i => `<button type="button" role="radio" aria-checked="${now === i}" aria-label="${t('Couleur {n}', { n: i + 1 })}" data-c="${i}" style="--c:var(--g${i})">${ico('check')}</button>`).join('')}</div></div>
-      <footer><button class="btn ghost" data-c="-1">${ico('magic-wand')}<span>${t('Couleur automatique')}</span></button><button class="btn" data-a="no">${t('Fermer')}</button></footer>`, { className: 'small' });
+      <footer><button class="btn ghost" data-c="-1">${ico('magic-wand')}<span>${t('Couleur automatique')}</span></button><button class="btn" data-a="no">${t('Fermer')}</button></footer>`, { html: true, className: 'small' });
     $('[data-a=no]', d).onclick = () => close();
     for (const b of $$('[data-c]', d)) b.onclick = () => {
       ui.pins = { ...(ui.pins || {}), [name]: +b.dataset.c }; save(); close();
@@ -799,7 +800,7 @@ export function mountGraph(ctx) {
     side.dataset.sha = sha;
     side.innerHTML = `<div class="cd"><div class="cd-refs">${refsLine(c)}</div><h2>${ty ? `${badge(ty)} ` : ''}${esc(ty ? ty.rest : c.subject)}</h2><p class="cd-body" hidden></p>
       <div class="cd-by"><span>${c.author ? avatar(c.author) : ''}${esc(c.author || (c.stash ? t('Mise de côté') : ''))}</span><time>${when(c.date)}</time></div>
-      <div class="cd-id"><button type="button" class="gg-sha" data-a="copy" data-tip="${t('Copier le numéro du commit')}"><code>${short(sha)}</code>${ico('copy')}</button>${c.parents.map(p => `<button type="button" class="gg-sha" data-p="${p}" data-tip="${t('Aller au commit parent')}">${ico('arrow-down')}<code>${short(p)}</code></button>`).join('')}
+      <div class="cd-id"><button type="button" class="gg-sha" data-a="copy" data-tip="${t('Copier le numéro du commit')}"><code>${short(sha)}</code>${ico('copy')}</button>${c.parents.map(p => `<button type="button" class="gg-sha" data-p="${esc(p)}" data-tip="${t('Aller au commit parent')}">${ico('arrow-down')}<code>${short(p)}</code></button>`).join('')}
         <button type="button" class="ibtn sm" data-a="menu" aria-haspopup="menu" aria-label="${t('Actions sur ce commit')}" data-tip="${t('Actions sur ce commit')}">${ico('dots-three')}</button></div></div>
       <div class="cd-files"><p class="gv-note">${ico('circle-notch')} ${t('Lecture…')}</p></div>`;
     $('[data-a=copy]', side).onclick = () => copy(sha);

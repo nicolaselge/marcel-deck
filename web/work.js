@@ -299,7 +299,7 @@ export function openPromptLibrary(c, { insert = null, target = '', draft = '' } 
   const { el, close } = x.dialog(`
     <header><h2>${x.ico('books', 'duotone')} ${t('Bibliothèque de prompts')}</h2><p></p></header>
     <div class="body pl-body"></div>
-    <footer></footer>`, { className: 'pl-dlg' });
+    <footer></footer>`, { html: true, className: 'pl-dlg' });
   const body = $('.pl-body', el), foot = $('footer', el);
   $('header p', el).textContent = insert
     ? t('Un clic insère le prompt dans « {name} ». Dans une session, tapez aussi {sign} suivi de son nom court.', { name: target, sign: PROMPT_SIGN })
@@ -388,6 +388,7 @@ export function openPromptLibrary(c, { insert = null, target = '', draft = '' } 
   // The form: a new prompt (p null, text maybe from the composer) or a change to one. The shelf can change.
   const edit = (p, text = '') => {
     let scope = p?.scope || (hasSpace ? 'space' : 'org');
+    // html-safe: a constant
     body.innerHTML = `<div class="row2 pl-names">
         <div class="field"><span class="field-label">${t('Nom')}</span><input class="field-input" data-f="name" maxlength="80" autocomplete="off" placeholder="${t('Nom, ex. Relire avant commit')}"></div>
         <label class="field"><span class="field-label">${t('Nom court')}</span><span class="pl-short"><b aria-hidden="true">${PROMPT_SIGN}</b><input class="field-input mono" data-f="slug" maxlength="60" autocomplete="off" spellcheck="false" autocapitalize="off"></span></label>

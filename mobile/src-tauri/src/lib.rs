@@ -97,16 +97,53 @@ fn origin_of(url: &str) -> Option<String> {
     matches!(u.scheme(), "http" | "https").then(|| u.origin().ascii_serialization())
 }
 
-#[cfg(not(target_os = "android"))]
-fn key_entry(id: &str) -> Result<keyring::Entry, String> {
-    keyring::Entry::new(KEYCHAIN, id).map_err(|e| e.to_string())
+// A plain key (a phone without a secure chip) lives in the keychain of the system.
+// iPhone: written with the rule "only while the phone is unlocked, never copied to another device or a backup"
+// (kSecAttrAccessibleWhenUnlockedThisDeviceOnly). The default of the keychain crate is weaker: it allows backups.
+#[cfg(target_os = "ios")]
+mod plain {
+    use security_framework::{
+        access_control::{ProtectionMode, SecAccessControl},
+        passwords::{delete_generic_password, get_generic_password, set_generic_password_options},
+        passwords_options::PasswordOptions,
+    };
+
+    pub fn put(service: &str, id: &str, secret: &[u8]) -> Result<(), String> {
+        let access = SecAccessControl::create_with_protection(Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly), 0)
+            .map_err(|e| e.to_string())?;
+        let mut options = PasswordOptions::new_generic_password(service, id);
+        options.set_access_control(access);
+        set_generic_password_options(secret, options).map_err(|e| e.to_string())
+    }
+    pub fn get(service: &str, id: &str) -> Result<Vec<u8>, String> {
+        get_generic_password(service, id).map_err(|e| e.to_string())
+    }
+    pub fn delete(service: &str, id: &str) {
+        let _ = delete_generic_password(service, id);
+    }
+}
+
+#[cfg(all(not(target_os = "android"), not(target_os = "ios")))]
+mod plain {
+    fn entry(service: &str, id: &str) -> Result<keyring::Entry, String> {
+        keyring::Entry::new(service, id).map_err(|e| e.to_string())
+    }
+    pub fn put(service: &str, id: &str, secret: &[u8]) -> Result<(), String> {
+        entry(service, id)?.set_secret(secret).map_err(|e| e.to_string())
+    }
+    pub fn get(service: &str, id: &str) -> Result<Vec<u8>, String> {
+        entry(service, id)?.get_secret().map_err(|e| e.to_string())
+    }
+    pub fn delete(service: &str, id: &str) {
+        if let Ok(e) = entry(service, id) {
+            let _ = e.delete_credential();
+        }
+    }
 }
 
 #[cfg(not(target_os = "android"))]
 fn key_of(id: &str) -> Result<SigningKey, String> {
-    let secret = key_entry(id)?
-        .get_secret()
-        .map_err(|_| "refused".to_string())?;
+    let secret = plain::get(KEYCHAIN, id).map_err(|_| "refused".to_string())?;
     SigningKey::from_slice(&secret).map_err(|_| "refused".to_string())
 }
 
@@ -432,9 +469,7 @@ fn shell_pair(app: AppHandle, link: String, device_name: String) -> Result<Compu
     let id = text(&answer["device"], "id")?;
     #[cfg(not(target_os = "android"))]
     if let Some(key) = &key {
-        key_entry(&id)?
-            .set_secret(&key.to_bytes())
-            .map_err(|e| e.to_string())?;
+        plain::put(KEYCHAIN, &id, &key.to_bytes())?;
     }
     let computer = Computer {
         id,
@@ -498,9 +533,7 @@ fn shell_forget(app: AppHandle, id: String) -> Result<Vec<Computer>, String> {
         forget_key(&app, label);
     }
     #[cfg(not(target_os = "android"))]
-    if let Ok(entry) = key_entry(&id) {
-        let _ = entry.delete_credential();
-    }
+    plain::delete(KEYCHAIN, &id);
     Ok(list)
 }
 

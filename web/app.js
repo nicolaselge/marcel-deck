@@ -1102,11 +1102,12 @@ function rangeSlider({ value, min = 0, max = 100, step = 1, label = '', format =
 
 // ---------- Dialogs ----------
 
-function dialog(inner, { className = '', onClose, scrimClass = '' } = {}) {
+// `inner`: a node, or a string. A string is shown as plain text unless `html` is set: then the caller made it with esc() and t().
+function dialog(inner, { className = '', onClose, scrimClass = '', html = false } = {}) {
   hideTip(); closePopover();
   const scrim = h(`<div class="scrim ${scrimClass}"><div class="dialog ${className}" role="dialog" aria-modal="true"></div></div>`);
   const el = $('.dialog', scrim);
-  if (typeof inner === 'string') el.innerHTML = inner; else el.append(inner);
+  if (typeof inner === 'string' && html) el.innerHTML = inner; else el.append(inner);
   let closed = false;
   const close = () => {
     if (closed) return; closed = true;
@@ -1134,7 +1135,7 @@ function confirmBox({ title, text, ok = t('Confirmer'), danger = false, icon = '
     const { el, close } = dialog(`
       <header><h2>${ico(icon, 'duotone')} ${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}</header>
       <footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn ${danger ? 'danger solid' : 'accent'}" data-a="yes">${esc(ok)}</button></footer>`,
-      { className: 'small', onClose: () => { if (!answered) resolve(false); } });
+      { html: true, className: 'small', onClose: () => { if (!answered) resolve(false); } });
     if (detail) $('header', el).after(detail);   // a list under the text (the processes that a deletion stops)
     $('[data-a=no]', el).onclick = () => close();
     $('[data-a=yes]', el).onclick = () => { answered = true; resolve(true); close(); };
@@ -1533,7 +1534,7 @@ function branchGuard(procs) {
         <p>${esc(one ? t('Changer de branche maintenant modifie les fichiers sous ce processus : il peut relancer ses migrations et écraser sa base de données.') : t('Changer de branche maintenant modifie les fichiers sous ces processus : ils peuvent relancer leurs migrations et écraser leur base de données.'))}</p></header>
       <div class="pp-list in-dialog"></div>
       <footer class="stack"><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn" data-a="force">${t('Changer quand même')}</button><button class="btn accent" data-a="stop">${ico('stop')}<span>${t('Arrêter puis changer de branche')}</span></button></footer>`,
-      { className: 'guard', onClose: () => resolve(choice) });
+      { html: true, className: 'guard', onClose: () => resolve(choice) });
     const rows = procs.map(p => procRow(p, { where: true }));
     $('.pp-list', el).append(...rows);
     // "Afficher" leaves the question: the user goes to look, the branch does not move.
@@ -1746,6 +1747,7 @@ function renderOrgSwitch() {
   const btn = $('#orgSwitch');
   const others = state.orgs.filter(x => x.id !== o.id).reduce((n, x) => n + orgCounts(x.id).waiting, 0);
   const c = orgCounts(o.id);
+  // html-safe: a count
   btn.innerHTML = `<span class="org-tile">${ico(o.icon || 'planet', 'fill')}</span>
     <span class="org-meta"><span class="org-name">${esc(o.name)}</span><span class="org-sub">${sessionsLabel(c.total)}${o.auth === 'api' ? sep() + t('clé API') : ''}</span></span>
     ${ico('caret-up-down')}${others ? `<span class="badge">${others}</span>` : ''}`;
@@ -1994,6 +1996,7 @@ function openQuota() {
   const fill = () => {
     const cur = org(o.id) || o, l = quotaData(cur), held = box.contains(document.activeElement) ? document.activeElement.dataset.a : null;
     const note = l && !l.stale && state.ws?.readyState !== 1 ? `<p class="lim-note warn">${ico('warning')} ${t('Chiffres peut-être anciens : la dernière lecture a échoué.')}</p>` : '';
+    // html-safe: a note made two lines above, with t() and ico() only
     box.innerHTML = `${limitHead(cur, l)}${limitRows(l)}${note}
       <div class="quota-foot"><span>${l?.seen ? esc(t('Mis à jour {when}', { when: ago(l.seen) })) : ''}</span><button type="button" class="ibtn sm ${busy ? 'busy' : ''}" data-a="refresh" aria-label="${t('Actualiser les limites')}" data-tip="${t('Actualiser les limites')}" ${busy ? 'aria-busy="true"' : ''}>${ico('arrow-clockwise')}</button></div>
       <button type="button" class="linkish" data-a="stats">${ico('chart-line-up')}${t('Ouvrir les statistiques')}</button>`;
@@ -2112,7 +2115,7 @@ async function deleteBoard(b) {
 
 function renameBoard(el, b) {
   if (!el || innerWidth <= 760) {
-    const { el: d, close } = dialog(`<header><h2>${ico('pencil-simple', 'duotone')} ${t("Renommer l'espace")}</h2></header><div class="body"><input class="field-input" value="${esc(b.name)}" aria-label="${t("Nom de l'espace")}"></div><footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="ok">${t('Renommer')}</button></footer>`, { className: 'small' });
+    const { el: d, close } = dialog(`<header><h2>${ico('pencil-simple', 'duotone')} ${t("Renommer l'espace")}</h2></header><div class="body"><input class="field-input" value="${esc(b.name)}" aria-label="${t("Nom de l'espace")}"></div><footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="ok">${t('Renommer')}</button></footer>`, { html: true, className: 'small' });
     const input = $('input', d); setTimeout(() => { input.focus(); input.select(); }, 30);
     const ok = () => { b.name = input.value.trim() || b.name; saveUi(); syncSpaceName(b); renderTop(); renderRail(); close(); };
     $('[data-a=ok]', d).onclick = ok; $('[data-a=no]', d).onclick = close;
@@ -2477,7 +2480,7 @@ function renameSession(s) {
   if (pane && editPaneTitle(pane, s)) return;
   const row = railShown() && $(`.srow[data-id="${s.id}"] .title`);
   if (!row || !onScreen(row)) {
-    const { el: d, close } = dialog(`<header><h2>${ico('pencil-simple', 'duotone')} ${t('Renommer la session')}</h2></header><div class="body"><input class="field-input" value="${esc(s.title)}" aria-label="${t('Titre de la session')}"></div><footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="ok">${t('Renommer')}</button></footer>`, { className: 'small' });
+    const { el: d, close } = dialog(`<header><h2>${ico('pencil-simple', 'duotone')} ${t('Renommer la session')}</h2></header><div class="body"><input class="field-input" value="${esc(s.title)}" aria-label="${t('Titre de la session')}"></div><footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="ok">${t('Renommer')}</button></footer>`, { html: true, className: 'small' });
     const input = $('input', d); setTimeout(() => { input.focus(); input.select(); }, 30);
     const ok = () => { const t = input.value.trim(); if (t) api('PATCH', `/api/sessions/${s.id}`, { title: t }); close(); };
     $('[data-a=ok]', d).onclick = ok; $('[data-a=no]', d).onclick = close;
@@ -2777,6 +2780,7 @@ function updatePane(pane, s) {
   paintLight(pane, s);
   const ch = sessionChain(s), eff = valueOf(ch, 'effort') || '';
   const lv = Math.max(0, EFFORTS.findIndex(o => o.value === eff));
+  // html-safe: an index into the list of efforts
   $('.composer-meta .agent-pill', pane).innerHTML = `${ico('cpu')}<span class="m">${esc(modelName(s.orgId, valueOf(ch, 'model') || ''))}</span><span class="lv" role="img" aria-label="${esc(t('Effort {level}', { level: EFFORTS[lv].label }))}" style="--at:${lv}"><i></i></span>${s.ultracode ? `<span class="u">${ico('tree-structure')}Ultracode</span>` : ''}`;
   const body = $('.pane-body', pane);
   let typing = $('.typing', body);
@@ -2804,6 +2808,7 @@ function paintUsage(pane, s) {
   const sp = $('.composer-meta .subs-pill.agents', pane);
   sp.hidden = !sm.subs;
   if (sm.subs) {
+    // html-safe: a count
     sp.innerHTML = `${ico('users-three')}<span>${sm.subs}</span>${sm.subsRunning ? `<i class="live" aria-hidden="true"></i>` : ''}`;
     sp.setAttribute('aria-label', `${subsLabel(sm.subs, sm.subsRunning)}. ${t('Voir leurs modèles et leurs coûts.')}`);
     sp.dataset.tip = subsLabel(sm.subs, sm.subsRunning);
@@ -3011,6 +3016,8 @@ function approvalCard(pane, ev, live) {
       <button class="btn danger sm" data-d="deny">${ico('x')} ${t('Refuser')}</button>
     </div></div>`);
   $$('[data-d]', card).forEach(b => b.onclick = () => send({ type: 'answer', id: ev.id, decision: b.dataset.d }));
+  // A device that only follows answers questions, but approves nothing: the buttons give way to a note (the server refuses too).
+  if (following()) $('.actions', card).replaceChildren(h(`<span class="ask-desk">${ico('desktop')} ${t("À approuver sur l'ordinateur")}</span>`));
   // The processes the command would hit, as they were when Claude asked. Each one can be shown or stopped from here.
   if (ev.guard) $('.pp-list', card).append(...(ev.guard.procs || []).map(p => procRow(p, { where: true })));
   if (!live && !isPending(pane, ev.id)) closeCard(card, null);
@@ -3040,6 +3047,8 @@ function budgetCard(pane, ev, live) {
       <button class="btn danger sm" data-d="deny">${ico('x')} ${t('Refuser')}</button>
     </div></div>`);
   $$('[data-d]', card).forEach(b => b.onclick = () => send({ type: 'answer', id: ev.id, decision: b.dataset.d }));
+  // A device that only follows answers questions, but approves nothing: the buttons give way to a note (the server refuses too).
+  if (following()) $('.actions', card).replaceChildren(h(`<span class="ask-desk">${ico('desktop')} ${t("À approuver sur l'ordinateur")}</span>`));
   if (pane && !live && !isPending(pane, ev.id)) closeCard(card, null);
   return card;
 }
@@ -3193,6 +3202,7 @@ async function attachFiles(pane, files) {
   if (!sid || !ta || !files?.length) return;
   const pill = $('.upload-pill', pane);
   pane._uploads = (pane._uploads || 0) + files.length;
+  // html-safe: a count
   const paintPill = () => { pill.hidden = !pane._uploads; pill.innerHTML = `${ico('circle-notch')}<span>${many(pane._uploads) ? t('{n} fichiers en cours de copie', { n: pane._uploads }) : t('{n} fichier en cours de copie', { n: pane._uploads })}</span>`; };
   paintPill();
   const paths = [];
@@ -3245,6 +3255,7 @@ function buildComposer(s) {
     sel = Math.min(sel, Math.max(matches.length - 1, 0));
     if (!menu) { menu = h('<div class="slash-menu" role="listbox"></div>'); c.prepend(menu); }
     menu.setAttribute('aria-label', label);
+    // html-safe: built by the callers with t() and esc()
     menu.innerHTML = `<p class="slash-head">${spin ? ico('circle-notch') : ''}${head}</p>` + matches.map((x, i) => `
       <div role="option" class="slash-opt${i === sel ? ' sel' : ''}" aria-selected="${i === sel}" data-i="${i}">
         <span class="slash-name">${x.prompt ? PROMPT_SIGN : x.isVar ? '$' : '/'}${esc(x.name)}${x.hint ? ` <i>${esc(x.hint)}</i>` : ''}</span>
@@ -3555,7 +3566,7 @@ async function newSessionDialog(preset, paneIdx) {
       <div class="field"><span class="field-label">${t('Contexte de la session (facultatif)')}</span><textarea class="field-input context-input" id="ns-context" rows="3" placeholder="${t('Ce que Claude doit savoir pendant toute cette session')}"></textarea></div>
       <div class="field" id="ns-resume-f" hidden><span class="field-label">${t('Reprendre une conversation')}</span><div id="ns-resume"></div></div>
     </div>
-    <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="create">${ico('rocket-launch')} ${t('Lancer la session')}</button></footer>`);
+    <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="create">${ico('rocket-launch')} ${t('Lancer la session')}</button></footer>`, { html: true });
   const title = $('#ns-title', el);
   let resumeId = null;
   const loadResume = async () => {
@@ -3720,7 +3731,7 @@ function spaceDialog(b) {
       <h3 class="pl-sub">${ico('sparkle')}<span>${t('Claude')}</span></h3>
       <div data-slot="claude"></div>
     </div>
-    <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="save">${ico('floppy-disk')} ${t('Enregistrer')}</button></footer>`, { className: 'mid' });
+    <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="save">${ico('floppy-disk')} ${t('Enregistrer')}</button></footer>`, { html: true, className: 'mid' });
   $('.dn', el).textContent = t('Réglages de « {name} »', { name: b.name });
   // What the space sets for Claude, over the organization and the application.
   const lv = { model: sp.model, effort: sp.effort, permissionMode: sp.permissionMode, claudeLang: sp.claudeLang, answer: sp.answer, lightView: sp.lightView, tools: structuredClone(sp.tools || {}), vars: varsDraft(sp.vars) };
@@ -3765,7 +3776,7 @@ function sessionDialog(s0) {
       <h3 class="pl-sub">${ico('sparkle')}<span>${t('Claude')}</span></h3>
       <div data-slot="claude"></div>
     </div>
-    <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="save">${ico('floppy-disk')} ${t('Enregistrer')}</button></footer>`, { className: 'mid' });
+    <footer><button class="btn ghost" data-a="cancel">${t('Annuler')}</button><button class="btn accent" data-a="save">${ico('floppy-disk')} ${t('Enregistrer')}</button></footer>`, { html: true, className: 'mid' });
   // Language, answer style, view and tools of the session, over its space, its organization and the application.
   const lv = { claudeLang: s.claudeLang, answer: s.answer, lightView: s.lightView, tools: structuredClone(s.tools || {}), vars: varsDraft(s.vars) };
   let envId = s.envId || '';
@@ -3841,7 +3852,7 @@ function secretField({ label, placeholder, isSet, onInput, onClear }) {
 function askOtp() {
   return new Promise(resolve => {
     let given = null;
-    const { el, close } = dialog(`<header><h2>${ico('shield-check')} ${t('Code de vérification')}</h2></header><div class="body"><input class="field-input" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="000000" aria-label="${t('Code de vérification')}"></div><footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="ok">${t('Continuer')}</button></footer>`, { className: 'small', onClose: () => resolve(given) });
+    const { el, close } = dialog(`<header><h2>${ico('shield-check')} ${t('Code de vérification')}</h2></header><div class="body"><input class="field-input" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="000000" aria-label="${t('Code de vérification')}"></div><footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="ok">${t('Continuer')}</button></footer>`, { html: true, className: 'small', onClose: () => resolve(given) });
     const input = $('input', el);
     const ok = () => { if (!input.value.trim()) return input.focus(); given = input.value.trim(); close(); };
     $('[data-a=ok]', el).onclick = ok;
@@ -4367,7 +4378,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
           <div class="this-device-acts">${inShell ? `<button type="button" class="btn sm" data-a="switch">${ico('swap')} ${t("Changer d'ordinateur")}</button>` : ''}<button type="button" class="btn sm" data-a="signout">${ico('sign-out')} ${t('Se déconnecter')}</button></div>
         </div>`);
         $('.this-device b', p).textContent = state.info.device.name;
-        if (following()) $('.field', p).append(h(`<span class="help">${t("Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses demandes. L'accès complet se donne sur l'ordinateur.")}</span>`));
+        if (following()) $('.field', p).append(h(`<span class="help">${t("Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses questions. Les validations se font sur l'ordinateur.")}</span>`));
         if (inShell) $('[data-a=switch]', p).onclick = () => toShell('switch');
         $('[data-a=signout]', p).onclick = () => api('POST', '/api/auth/signout').catch(() => {}).then(() => { signedOutShown = true; if (inShell) toShell('out'); else location.reload(); });
         return p;

@@ -450,6 +450,7 @@ function rowHtml(n) {
 
 function paintTrash() {
   const el = $('.cb-trashv'), list = data.trash;
+  // html-safe: COLOR is a table of colors
   el.innerHTML = `<div class="cb-lbar"><span class="cb-lc">${t('Corbeille')} · ${countText(list.length)}</span><button type="button" class="btn danger" data-a="empty" ${list.length ? '' : 'disabled'}>${x.ico('trash')}<span>${t('Vider la corbeille')}</span></button></div>
     <div class="cb-rows" role="list">${list.length ? list.map(e => `<div class="cb-row trash" role="listitem" data-id="${x.esc(e.id)}" style="--bc:${COLOR[e.branche]}"><i class="cb-dot"></i>
       <span class="cb-rm"><b class="cb-rt">${x.esc(e.titre || e.noteId)}</b><span class="cb-rs">${x.esc(e.resume)}</span><span class="cb-rtags"><span class="cb-rb">${x.esc(fullName(e.branche))}</span>${e.raison ? `<span class="cb-why">${x.ico('info')}${x.esc(e.raison)}</span>` : ''}<span class="cb-rd">${x.esc(dateOf(e.supprime))}</span></span></span>
@@ -559,6 +560,7 @@ function buildMap() {
     const tw = i % 3 === 0 ? ` tw" style="--bc:${COLOR[n.branche]};--o:${p.o.toFixed(2)};--tw:${(-(i * 0.73) % 5).toFixed(2)}s` : `" style="--bc:${COLOR[n.branche]};--o:${p.o.toFixed(2)}`;
     return `<g class="star${tw}" data-id="${x.esc(n.id)}" data-i="${i}" tabindex="-1" role="button" aria-pressed="false" aria-label="${x.esc(n.titre)} — ${x.esc(fullName(n.branche))}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"><circle class="hit" r="${Math.max(p.r + 6, 12).toFixed(1)}"/><circle class="glow" r="${(p.r * 2.6).toFixed(1)}"/>${warn ? `<circle class="halo" r="${(p.r + 5.5).toFixed(1)}"/>` : ''}<circle class="ring" r="${(p.r + 4).toFixed(1)}"/><circle class="dot" r="${p.r.toFixed(1)}"/></g>`;
   }).join('');
+  // html-safe: svg built from numbers and the COLOR table, names go through esc()
   svg.innerHTML = `${defs}<g class="cb-world"><g class="cb-nebs">${nebs}</g><circle class="cb-core" r="${core.r.toFixed(0)}"/><path class="e-tag" d="${edgesD(geo.shared, pos, .12)}"/><path class="e-link" d="${edgesD(geo.links, pos, .2)}"/><path class="e-hi"/><g class="cb-syn"></g><g class="cb-labs">${labels}</g><g class="cb-stars">${stars}</g></g>`;
   svg.classList.toggle('bang', boom);
   svg.classList.toggle('skeleton', skeleton);
@@ -818,6 +820,7 @@ function nearest(id, [dx, dy]) {
 function showTipFor(s, autoHide) {
   const n = byId.get(s.dataset.id), p = geo?.pos.get(s.dataset.id), tip = $('.cb-tip');
   if (!n || !p) return;
+  // html-safe: COLOR is a table of colors
   tip.innerHTML = `<b>${x.esc(n.titre)}</b><span style="--bc:${COLOR[n.branche]}"><i class="cb-dot"></i>${x.esc(fullName(n.branche))} · ${x.ico('eye')}${fmtN(n.vues)}</span>`;
   tip.hidden = false;
   const W = $('.cb-map').clientWidth, sx = p.x * view.k + view.tx, sy = p.y * view.k + view.ty - (p.r + 5) * Math.min(view.k, 3);
@@ -943,6 +946,7 @@ function renderPanel(d = draft) {
   if (!d) { el.innerHTML = `<div class="cb-grip" aria-hidden="true"></div><div class="cb-n-load">${x.ico('circle-notch')}</div>`; return; }
   const isNew = !d.id, color = COLOR[d.branche] || 'var(--accent)';
   const out = d.id ? byId.get(d.id)?.liens || [] : [], inn = d.id ? back.get(d.id) || [] : [];
+  // html-safe: COLOR is a table of colors
   el.innerHTML = `<div class="cb-grip" data-a="grip" aria-hidden="true"></div>
     <header class="cb-n-head" style="--bc:${color}"><i class="cb-dot"></i><code class="cb-id">${x.esc(d.id || t('Nouvelle note'))}</code>${d.commun && d.id ? `<span class="cb-flag shared" data-tip="${x.esc(t('Commune à toutes les organisations'))}">${x.ico('globe-hemisphere-west')}</span>` : ''}<button type="button" class="ibtn" data-a="closepanel" aria-label="${x.esc(t('Fermer la note'))}" data-tip="${x.esc(t('Fermer la note'))}" data-kbd="esc">${x.ico('x')}</button></header>
     <div class="cb-banner" hidden role="status"></div>
@@ -1186,7 +1190,7 @@ function openMaint(kind) {
   maint?.close();
   const titles = { review: [t('À revoir'), 'magnifying-glass-plus'], dups: [t('Doublons'), 'copy'], purge: [t('Purger une branche'), 'broom'] };
   const [title, icon] = titles[kind];
-  const { el, close } = x.dialog(`<header><h2>${x.ico(icon, 'duotone')} ${x.esc(title)}</h2><p data-slot="sub"></p></header><div class="body cb-dbody"></div><footer><button class="btn ghost" data-a="ok">${t('Fermer')}</button></footer>`, { className: 'cb-dlg', onClose: () => { if (maint?.el === el) maint = null; } });
+  const { el, close } = x.dialog(`<header><h2>${x.ico(icon, 'duotone')} ${x.esc(title)}</h2><p data-slot="sub"></p></header><div class="body cb-dbody"></div><footer><button class="btn ghost" data-a="ok">${t('Fermer')}</button></footer>`, { html: true, className: 'cb-dlg', onClose: () => { if (maint?.el === el) maint = null; } });
   const body = el.querySelector('.cb-dbody'), sub = el.querySelector('[data-slot=sub]');
   el.querySelector('[data-a=ok]').onclick = () => close();
   const open = id => { close(); selectNote(id, { focus: true }); };

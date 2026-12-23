@@ -117,8 +117,8 @@ export function skillRoots(home, orgs) {
 
 function writeManifest(root) {
   const dir = path.join(root, '.claude-plugin');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'plugin.json'), JSON.stringify({ name: 'organisation', version: '1.0.0', description: 'Skills added to this organization in Marcel Deck.' }, null, 2) + '\n');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(dir, 'plugin.json'), JSON.stringify({ name: 'organisation', version: '1.0.0', description: 'Skills added to this organization in Marcel Deck.' }, null, 2) + '\n', { mode: 0o600 });
 }
 
 function copyInto(dest, files) {

@@ -155,7 +155,7 @@ function openBox() {
       <p class="up-error" role="alert" hidden></p>
     </div>
     <footer><button type="button" class="btn ghost" data-a="later"></button><button type="button" class="btn accent" data-a="install">${x.ico('download-simple')}<span></span></button></footer>`,
-    { className: 'small update-box', onClose: () => { box = null; clearInterval(poll); poll = 0; } });
+    { html: true, className: 'small update-box', onClose: () => { box = null; clearInterval(poll); poll = 0; } });
   box = d;
   $('[data-a=later]', d.el).onclick = () => d.close();
   $('[data-a=install]', d.el).onclick = install;

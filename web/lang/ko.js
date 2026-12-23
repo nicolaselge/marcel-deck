@@ -1257,7 +1257,7 @@ export default {
   "Cet appareil pourra ouvrir un terminal, changer les réglages et modifier des fichiers sur cet ordinateur.": "이 기기는 이 컴퓨터에서 터미널을 열고, 설정을 바꾸고, 파일을 수정할 수 있게 됩니다.",
   "Donner l'accès complet": "전체 액세스 부여",
   "Cet appareil suit seulement les sessions. Donnez-lui l'accès complet sur l'ordinateur : Réglages, Appareils.": "이 기기는 세션만 팔로우합니다. 컴퓨터의 설정, 기기에서 전체 액세스를 부여하세요.",
-  "Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses demandes. L'accès complet se donne sur l'ordinateur.": "액세스: 팔로우. 세션을 읽고, Claude에게 쓰고, 요청에 답할 수 있습니다. 전체 액세스는 컴퓨터에서 부여합니다.",
+  "Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses questions. Les validations se font sur l'ordinateur.": "액세스: 팔로우. 세션을 읽고, Claude에게 쓰고, 질문에 답할 수 있습니다. 승인은 컴퓨터에서 합니다.",
   "Accès complet": "전체 액세스",
   // Cerebro view (web/cerebro.js)
   "Profil": "프로필",
@@ -1727,4 +1727,7 @@ export default {
   "La fenêtre du navigateur n'a pas démarré.": "브라우저 창이 시작되지 않았습니다.",
   "Fenêtre fermée.": "창이 닫혔습니다.",
   "La fenêtre est en mode connexion. Terminez la connexion dans Marcel Deck.": "창이 로그인 모드입니다. Marcel Deck에서 로그인을 완료하세요.",
+  "À approuver sur l'ordinateur": "컴퓨터에서 승인",
+  "Fichier trop gros (100 Mo au plus).": "파일이 너무 큽니다(최대 100MB).",
+  "Activez un verrouillage d'écran pour utiliser Marcel Deck sur cet appareil.": "이 기기에서 Marcel Deck을 쓰려면 화면 잠금을 설정하세요.",
 };

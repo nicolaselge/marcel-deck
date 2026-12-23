@@ -13,13 +13,14 @@ cd ..
 WORKSPACE=~/code DATA_DIR=./test-data PORT=3739 node server/server.mjs
 ```
 
-Then open http://localhost:3739.
+The server prints a link like `http://127.0.0.1:3739/api/auth/local?once=…`. Open it: it works once, for 10 minutes, and sets the cookie that tells the server the browser is yours. The bare address `http://localhost:3739` shows a page that asks to open the deck from the app (see "The local key" below).
 
 - `WORKSPACE` is the folder that holds your projects.
 - `DATA_DIR` keeps the test data apart from your real deck (`~/.marcel-deck`).
 - `ALLOWED_HOSTS` lists more host names the server answers to, separated by commas. Without it the server answers to `localhost`, `127.0.0.1` and `[::1]` only.
 - A request from another machine, or one relayed by a proxy (it carries `X-Forwarded-For`, `Forwarded` or `X-Real-IP`), needs a paired device: see `server/auth.mjs` and [SECURITY.md](SECURITY.md). `REMOTE_AUTH=off` turns that off.
 - `npm test` in `server/` runs the tests of this access rule.
+- **The local key.** A request from the computer itself needs the launch key of the server, because any program can reach `127.0.0.1`. Scripts and headless browsers choose the key themselves: start the server with `MARCEL_DECK_LOCAL_KEY=<secret>`, then call the API with `Authorization: Bearer <secret>`, or open `http://127.0.0.1:<port>/api/auth/local?k=<secret>` in the browser once (it sets the cookie and redirects to `/`). Without the variable, the server makes a random key and writes it to `local.key` in the data folder (mode 600); only `/api/health`, `/api/auth/hello` and `/api/auth/local` answer without it. The server removes the variable from its environment, so Claude and the terminals do not see it.
 - The interface in `web/` has no build step. Reload the page to see a change.
 
 To build the desktop app you also need Rust 1.95 or newer, CMake, Ninja and the Tauri system dependencies; the first build downloads about 1 GB for Chromium. See [desktop/README.md](desktop/README.md).

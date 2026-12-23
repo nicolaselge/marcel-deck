@@ -1257,7 +1257,7 @@ export default {
   "Cet appareil pourra ouvrir un terminal, changer les réglages et modifier des fichiers sur cet ordinateur.": "このデバイスは、このコンピュータでターミナルを開き、設定を変更し、ファイルを編集できるようになります。",
   "Donner l'accès complet": "フルアクセスを与える",
   "Cet appareil suit seulement les sessions. Donnez-lui l'accès complet sur l'ordinateur : Réglages, Appareils.": "このデバイスはセッションのフォローのみできます。コンピュータの「設定」→「デバイス」でフルアクセスを与えてください。",
-  "Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses demandes. L'accès complet se donne sur l'ordinateur.": "アクセス：フォロー。セッションを読み、Claude に書き込み、その依頼に答えられます。フルアクセスはコンピュータで与えます。",
+  "Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses questions. Les validations se font sur l'ordinateur.": "アクセス：フォロー。セッションを読み、Claude に書き込み、その質問に答えられます。承認はコンピュータで行います。",
   "Accès complet": "フルアクセス",
   // Cerebro view (web/cerebro.js)
   "Profil": "プロフィール",
@@ -1727,4 +1727,7 @@ export default {
   "La fenêtre du navigateur n'a pas démarré.": "ブラウザーのウィンドウが起動しませんでした。",
   "Fenêtre fermée.": "ウィンドウが閉じられました。",
   "La fenêtre est en mode connexion. Terminez la connexion dans Marcel Deck.": "ウィンドウはログインモードです。Marcel Deck でログインを完了してください。",
+  "À approuver sur l'ordinateur": "コンピュータで承認",
+  "Fichier trop gros (100 Mo au plus).": "ファイルが大きすぎます（最大 100 MB）。",
+  "Activez un verrouillage d'écran pour utiliser Marcel Deck sur cet appareil.": "このデバイスで Marcel Deck を使うには、画面ロックを設定してください。",
 };

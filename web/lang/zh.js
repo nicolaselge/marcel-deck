@@ -1257,7 +1257,7 @@ export default {
   "Cet appareil pourra ouvrir un terminal, changer les réglages et modifier des fichiers sur cet ordinateur.": "此设备将可以在这台电脑上打开终端、更改设置和修改文件。",
   "Donner l'accès complet": "授予完整访问权限",
   "Cet appareil suit seulement les sessions. Donnez-lui l'accès complet sur l'ordinateur : Réglages, Appareils.": "此设备只能跟随会话。请在电脑上授予完整访问权限：设置、设备。",
-  "Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses demandes. L'accès complet se donne sur l'ordinateur.": "访问权限：跟随。你可以阅读会话、给 Claude 写消息并回答它的请求。完整访问权限需在电脑上授予。",
+  "Accès : Suivi. Vous lisez les sessions, écrivez à Claude et répondez à ses questions. Les validations se font sur l'ordinateur.": "访问权限：跟随。你可以阅读会话、给 Claude 写消息并回答它的问题。批准需在电脑上进行。",
   "Accès complet": "完整访问",
   // Cerebro view (web/cerebro.js)
   "Profil": "档案",
@@ -1727,4 +1727,7 @@ export default {
   "La fenêtre du navigateur n'a pas démarré.": "浏览器窗口未能启动。",
   "Fenêtre fermée.": "窗口已关闭。",
   "La fenêtre est en mode connexion. Terminez la connexion dans Marcel Deck.": "窗口处于登录模式。请在 Marcel Deck 中完成登录。",
+  "À approuver sur l'ordinateur": "在电脑上批准",
+  "Fichier trop gros (100 Mo au plus).": "文件太大（最大 100 MB）。",
+  "Activez un verrouillage d'écran pour utiliser Marcel Deck sur cet appareil.": "请设置屏幕锁定，以便在此设备上使用 Marcel Deck。",
 };

@@ -441,7 +441,7 @@ function budgetDialog(o) {
   const cur = o.budget?.currency || x.currency();
   const { el, close } = x.dialog(`<header><h2>${x.ico('wallet')} ${t('Budget mensuel')}</h2><p>${t('{name} : le deck vous prévient à 80 % du budget.', { name: x.esc(o.name) })}</p></header>
     <div class="body"><div class="row2"><div class="field"><span class="field-label">${t('Montant')}</span><input class="field-input" id="bd-amt" inputmode="decimal" placeholder="${t('Par exemple : 50')}" value="${o.budget ? (comma() ? String(o.budget.amount).replace('.', ',') : String(o.budget.amount)) : ''}"></div><div class="field"><span class="field-label">${t('Monnaie')}</span><div data-slot="c"></div></div></div></div>
-    <footer>${o.budget ? `<button class="btn danger iconable" data-a="rm" aria-label="${t('Retirer le budget')}">${x.ico('trash')}<span class="lbl">${t('Retirer')}</span></button><span class="grow"></span>` : ''}<button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="ok">${x.ico('check')} ${t('Enregistrer')}</button></footer>`);
+    <footer>${o.budget ? `<button class="btn danger iconable" data-a="rm" aria-label="${t('Retirer le budget')}">${x.ico('trash')}<span class="lbl">${t('Retirer')}</span></button><span class="grow"></span>` : ''}<button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="ok">${x.ico('check')} ${t('Enregistrer')}</button></footer>`, { html: true });
   const dd = x.dropdown({ value: cur, label: t('Monnaie'), className: 'full', options: x.CURRENCIES.map(([c, n]) => ({ value: c, label: `${c}, ${n}` })) });
   el.querySelector('[data-slot=c]').replaceWith(dd);
   const save = async budget => { try { await x.api('PATCH', `/api/orgs/${o.id}`, { budget }); close(); setTimeout(paintLimits, 200); } catch (e) { x.toast(e.message, 'error'); } };
@@ -490,6 +490,7 @@ function paintChart() {
   // The history holds the sessions deleted since, and it is converted at the rate of today.
   const notes = [t('Sessions supprimées comprises.')];
   if (cur !== 'USD' && stats.rates?.date && stats.rates.rates?.[cur]) notes.push(t('Converti au taux de la BCE du {date}.', { date: new Date(stats.rates.date + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) }));
+  // html-safe: numbers, and tables of colors and names
   box.innerHTML = `<div class="ch-total"><b>${x.money(total)}</b><span>${range === '24h' ? t('sur 24 heures') : t('sur 30 jours')}${allPlan() ? sep() + t('en équivalent API') : ''}</span></div>
     <div class="ch-bars" role="img" aria-label="${plan ? (range === '24h' ? t('Consommation par heure') : t('Consommation par jour')) : (range === '24h' ? t('Dépenses par heure') : t('Dépenses par jour'))}">${cols.map(c => {
       const hgt = c.v ? Math.max(3, c.v / max * 100) : 0;
@@ -550,6 +551,7 @@ function paintDetail() {
   const agentName = a => a.kind === 'main' ? t('Agent principal') : (AGENT_NAMES[a.type] || a.type);
   const modelOf = m => m ? x.modelLabel(s.orgId, m) : '—';
 
+  // html-safe: numbers and the tables of families
   aside.innerHTML = `
     <header class="dt-head">
       <button class="ibtn sm" data-a="back" aria-label="${t('Fermer le détail')}" data-tip="${t('Fermer le détail')}">${x.ico(wide() ? 'x' : 'arrow-left')}</button>

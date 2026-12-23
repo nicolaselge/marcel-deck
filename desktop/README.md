@@ -4,7 +4,7 @@ A [Tauri 2](https://tauri.app) app for macOS 13 or later, Windows and Linux. It 
 
 The Rust side only launches, shows and stops. Web pages open in the user's own browser: the server finds the installed browsers and starts the one the organization or the space chose (`../server/browsers.mjs`).
 
-- **Start.** It reads the environment of your login shell (macOS and Linux), starts the bundled Node.js with `server.mjs` on a free local port, waits for `GET /api/health`, then loads `http://127.0.0.1:<port>` in the window.
+- **Start.** It reads the environment of your login shell (macOS and Linux), starts the bundled Node.js with `server.mjs` on a free local port, waits for `GET /api/health`, then loads `http://127.0.0.1:<port>/api/auth/local?k=<key>` in the window. The key is random, made at each start and given to the server in `MARCEL_DECK_LOCAL_KEY`; the server trades it for a cookie of this window (see SECURITY.md). To open a server that already runs, the app reads its key from `local.key` in the data folder.
 - **One app at a time** (`src/instance.rs`, all platforms). At start, the app locks `instance.lock` in the data folder and listens on a local port, written in `instance.port`. A second launch finds the file locked, asks the first one through that port to show its window, and leaves.
 - **Window closed.** The app stays behind its tray icon (menu bar on macOS). The sessions keep running. The tray icon, the Dock icon or a second launch show the window again.
 - **Quit.** The server stops its turns and removes its lock. Then the app kills what is left: the process group on macOS and Linux, a job object on Windows.

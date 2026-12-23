@@ -116,7 +116,7 @@ export function checkUpdate(dataDir, { fetchImpl = fetch, extract = extractTgz, 
       fs.renameSync(tmp, dir);
     } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); throw e; }
     const exe = path.join(dir, 'package', binName());
-    fs.writeFileSync(currentFile(dataDir), JSON.stringify({ sdk: latest.version, cc: latest.claudeCodeVersion, exe, at: Date.now() }, null, 1));
+    fs.writeFileSync(currentFile(dataDir), JSON.stringify({ sdk: latest.version, cc: latest.claudeCodeVersion, exe, at: Date.now() }, null, 1), { mode: 0o600 });
     // Older downloads go (a session started a moment ago keeps its process: the file is unlinked, not in use by name).
     for (const name of fs.readdirSync(root(dataDir))) {
       if (name !== latest.version && name !== 'current.json') { try { fs.rmSync(path.join(root(dataDir), name), { recursive: true, force: true }); } catch {} }

@@ -18,6 +18,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
+import { Transform } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { gitInfo, gitBrief, gitBranches, gitCheckout, gitDiff, gitFilePatch, gitReflog, gitRepoOf, userError } from './git.mjs';
 import { gitHost, hostBrief, gitForge, setIdentity, openPullRequest } from './forge.mjs';
@@ -27,12 +28,17 @@ import { commandRisks } from './guard.mjs';
 import * as cerebro from './cerebro.mjs';
 import * as orgskills from './orgskills.mjs';
 import qrcode from 'qrcode-generator';
-import { createAuth, isLocal, tokenOf, sessionCookie, COOKIE, followMay, followMaySay } from './auth.mjs';
+import { createAuth, createLocalAuth, newLocalKey, localCookie, mentionsKeyFile, isLocal, tokenOf, sessionCookie, COOKIE, followMay, followMaySay, mayAnswer } from './auth.mjs';
 import { fsTree, fsFind, fsRead, fsWrite, watchSession, unwatchSession, closeWatch, cleanEditor } from './files.mjs';
 import { initUsage, ledgerSeed, repairStats, repairLedger, flushLedger, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, deckAgents, cerebroOn, CEREBRO_POLICY, family, TZ, priceOf, units } from './usage.mjs';
 import * as council from './council.mjs';
 import * as levels from './levels.mjs';
 import { createLock } from './lock.mjs';
+
+// The local launch key. Read it first and take it out of the environment: Claude Code, the terminals and every
+// child process copy process.env, and none of them may know the key.
+const LOCAL_KEY = process.env.MARCEL_DECK_LOCAL_KEY || newLocalKey();
+delete process.env.MARCEL_DECK_LOCAL_KEY;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3737);
@@ -57,7 +63,14 @@ const { MODES, EFFORTS } = levels;
 const DEFAULT_TITLE = 'Nouvelle session';
 // '' = the model's own default effort. 'max' is session-only in Claude Code.
 
-fs.mkdirSync(LOG_DIR, { recursive: true });
+// The data folder holds the sessions, the keys of the organizations and the launch key: this user only.
+fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+try { fs.chmodSync(DATA_DIR, 0o700); } catch { /* a system without modes */ }
+fs.mkdirSync(LOG_DIR, { recursive: true, mode: 0o700 });
+// Files written by an older version were open to other users of the computer: close them.
+for (const dir of [DATA_DIR, LOG_DIR]) {
+  try { for (const f of fs.readdirSync(dir)) if (/\.jsonl?$/.test(f)) fs.chmodSync(path.join(dir, f), 0o600); } catch { /* a system without modes */ }
+}
 
 // ---------- One server per data folder ----------
 
@@ -110,6 +123,10 @@ async function lockOwner() {
   }
   writeLock();
   process.on('exit', releaseLock);
+  // Only the server that owns the folder writes the key: the desktop app reads it to open a server that already runs.
+  const keyFile = path.join(DATA_DIR, 'local.key');
+  fs.rmSync(keyFile, { force: true });
+  fs.writeFileSync(keyFile, LOCAL_KEY, { mode: 0o600 });
 }
 const usageInit = initUsage(DATA_DIR);
 // Session ids are UUIDs made by the server; keep only safe characters anyway.
@@ -144,7 +161,7 @@ if (usageInit.fresh) ledgerSeed([...sessions.values()]);
 /** Writes all session records. Temp file + rename: a crash never leaves a half-written file. */
 function saveSessions() {
   const tmp = SESSIONS_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify([...sessions.values()], null, 2));
+  fs.writeFileSync(tmp, JSON.stringify([...sessions.values()], null, 2), { mode: 0o600 });
   fs.renameSync(tmp, SESSIONS_FILE);
 }
 if (repaired) { saveSessions(); console.log(`Usage figures put right for ${repaired} session(s). Copies of the files before: sessions.json.before-repair, ledger.json.before-repair.`); }
@@ -319,7 +336,7 @@ function update(s, patch) {
 function emit(s, event) {
   event.ts ??= Date.now();
   if (event.kind === 'approval' || event.kind === 'question' || event.kind === 'budget') { const p = pending.get(event.id); if (p) p.event = event; }   // for the inbox
-  fs.appendFile(logPath(s.id), JSON.stringify(event) + '\n', () => {});
+  fs.appendFile(logPath(s.id), JSON.stringify(event) + '\n', { mode: 0o600 }, () => {});
   broadcast({ type: 'event', sessionId: s.id, event });
 }
 
@@ -514,6 +531,12 @@ function procNote(s) {
 // Claude is about to run a command that changes the files of a working tree where processes run: the user decides first,
 // in every permission mode. A PreToolUse hook runs before the permission step, also when the mode asks nothing
 // and inside sub-agents; `canUseTool` does not. The hook itself waits for the answer, on an approval card that shows the processes.
+// The launch key lives in DATA_DIR/local.key (see whoAsks). Claude never reads it: a tool call that names the file is refused.
+// A program Claude starts reaches the server on 127.0.0.1, and only this key tells the user from such a program.
+function guardKeyFile(input) {
+  if (!mentionsKeyFile(input?.tool_input)) return {};
+  return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Marcel Deck: this file holds the key of the application. It is not for Claude. Do not try to read it another way.' } };
+}
 const GUARD_WAIT = 55 * 60e3;   // under the hook's own timeout: no answer is a refusal, never a pass
 async function guardTool(s, input, signal) {
   let risks, hit;
@@ -862,7 +885,8 @@ async function runTurn(s, text) {
       // Before a command that changes the files of a working tree where processes run, in every permission mode (see guardTool).
       // The timeout is in seconds: the user has time to answer. A hook that fails blocks the command instead of letting it pass.
       // Cerebro: a second expert in the same turn is a council, and needs a budget first (guardCouncil).
-      hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell|Monitor|mcp__deck__terminal_run', timeout: 3600, onFailure: 'block', hooks: [(input, toolUseID, { signal }) => guardTool(s, input, signal)] },
+      hooks: { PreToolUse: [{ matcher: 'Read|Grep|Glob|Bash|PowerShell|Monitor|mcp__deck__terminal_run', hooks: [async input => guardKeyFile(input)] },
+        { matcher: 'Bash|PowerShell|Monitor|mcp__deck__terminal_run', timeout: 3600, onFailure: 'block', hooks: [(input, toolUseID, { signal }) => guardTool(s, input, signal)] },
         ...(cerebroOn(org) ? [{ matcher: 'Agent|Task', hooks: [async input => guardCouncil(s, input)] }] : []),
         // The window of the organization starts (reduced) before the first browser tool, and comes back if it was closed.
         ...(win ? [{ matcher: 'mcp__browser__.*', timeout: 60, hooks: [async () => guardBrowser(win, s)] }] : [])] },
@@ -1061,9 +1085,12 @@ async function stopTurn(s, ws, { keepQueue = false } = {}) {
   if (running.has(s.id)) r.abort.abort();
 }
 
-function answer(id, { decision, answers }) {
+// `device`: the paired device that answers, or undefined for this computer. A device that only follows may answer
+// the questions of Claude, not approve anything (mayAnswer in auth.mjs).
+function answer(id, { decision, answers }, device) {
   const p = pending.get(id);
   if (!p) return;
+  if (!mayAnswer(device, p.kind)) throw Object.assign(new Error('Approve this on the computer.'), { key: 'À approuver sur l\'ordinateur' });
   pending.delete(id);
   const s = sessions.get(p.sessionId);
   if (p.kind === 'question') {
@@ -1085,6 +1112,17 @@ function answer(id, { decision, answers }) {
 // ---------- HTTP API ----------
 
 const app = express();
+app.disable('x-powered-by');
+// Headers on every answer. The policy keeps the page to its own files: a script that slipped into a message or a file
+// could not load code from outside nor send data out. `ipc:` is the bridge of the desktop app (Tauri).
+const CSP = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self' data:",
+  "connect-src 'self' ws: wss: ipc: http://ipc.localhost", "worker-src 'self' blob:", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'"].join('; ');
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy', CSP);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
 // DNS rebinding guard: a page of another site can point its own name to 127.0.0.1 and call this server.
 // Only requests addressed to this machine by a local name pass. ALLOWED_HOSTS adds names (reverse proxy).
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]',
@@ -1095,10 +1133,13 @@ const hostAllowed = host => typeof host === 'string' && LOCAL_HOSTS.has(host.tri
 // A request made on this machine passes as before. A request from another machine must come from a paired device
 // (auth.mjs). REMOTE_AUTH=off gives back the old rule (the Host name only), for a server behind a proxy that signs in itself.
 const REMOTE_AUTH = !/^(off|0|false|no)$/i.test(process.env.REMOTE_AUTH || '');
+const localAuth = createLocalAuth({ key: LOCAL_KEY });
 const auth = createAuth({ file: path.join(DATA_DIR, 'devices.json'), onRevoke: id => { for (const ws of clients) if (ws.deviceId === id) ws.close(1008, 'Device removed'); if (/^[\w-]+$/.test(id)) fs.rm(path.join(DATA_DIR, `ui-${id}.json`), { force: true }, () => {}); } });
 /** { local: true }, { device, token } or null (refused). */
 function whoAsks(req) {
-  if (!REMOTE_AUTH || isLocal(req)) return hostAllowed(req.headers.host) ? { local: true } : null;
+  if (!REMOTE_AUTH) return hostAllowed(req.headers.host) ? { local: true } : null;
+  // A program on this machine reaches 127.0.0.1 as well as the person does: only the launch key tells them apart.
+  if (isLocal(req)) return hostAllowed(req.headers.host) && localAuth.valid(req) ? { local: true } : null;
   const token = tokenOf(req), device = auth.check(token);
   return device ? { device, token } : null;
 }
@@ -1115,6 +1156,16 @@ const slow = (req, res, next) => {
   next();
 };
 const small = express.json({ limit: '8kb' });
+// The launch key, or a one-time code (the link printed in a terminal), is traded for a cookie that scripts cannot read.
+app.get('/api/auth/local', slow, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store'); res.setHeader('Referrer-Policy', 'no-referrer');
+  if (!REMOTE_AUTH || !isLocal(req) || !hostAllowed(req.headers.host)) return res.status(403).type('text/plain').send('Marcel Deck: this door is for the computer itself.\n');
+  const q = x => typeof x === 'string' ? x : undefined;
+  const token = localAuth.login({ k: q(req.query.k), once: q(req.query.once) });
+  if (!token) return res.status(401).type('text/plain').send('Marcel Deck: this link is not valid, or already used.\n');
+  res.setHeader('Set-Cookie', localCookie(token));
+  res.redirect(303, '/');
+});
 app.get('/api/auth/hello', slow, (req, res) => res.json({ app: 'marcel-deck', version: VERSION, auth: REMOTE_AUTH }));
 app.post('/api/auth/pair', slow, small, authRoute(req => ({ device: auth.pair(req.body || {}) })));
 app.post('/api/auth/challenge', slow, small, authRoute(req => auth.challenge(req.body?.deviceId)));
@@ -1131,9 +1182,16 @@ app.get('/api/auth/enter', slow, (req, res) => {
   } catch (e) { res.status(e.status || 401).type('text/plain').send(`${e.message}\n`); }
 });
 
+// The page a program or another browser gets on this machine: no key, no data.
+const NEEDS_APP = `<!doctype html><meta charset="utf-8"><title>Marcel Deck</title><style>html{background:#0d0f24;color:#c9cbe0;font:16px system-ui}body{margin:20vh auto;max-width:28em;text-align:center}</style><p>Ouvrez Marcel Deck depuis l'application.${RUNTIME === 'desktop' ? '' : '<p>Ou avec le lien affiché dans le terminal.'}\n`;
 app.use((req, res, next) => {
   const who = whoAsks(req);
   if (who) { req.who = who; return next(); }
+  if (REMOTE_AUTH && isLocal(req) && hostAllowed(req.headers.host)) {
+    if (req.path === '/api/health') { req.who = {}; return next(); }   // the desktop app asks it before it has a key to show
+    res.setHeader('Cache-Control', 'no-store');
+    return req.path.startsWith('/api/') ? res.status(401).json({ error: 'Open Marcel Deck from the application.', key: 'local' }) : res.status(401).type('html').send(NEEDS_APP);
+  }
   if (REMOTE_AUTH && !isLocal(req)) return req.path.startsWith('/api/') ? res.status(401).json({ error: 'Sign in with a paired device.', key: 'auth' }) : res.status(401).type('text/plain').send('Marcel Deck: sign in with a paired device.\n');
   res.status(403).type('text/plain').send('Forbidden: unknown Host header. See ALLOWED_HOSTS in CONTRIBUTING.md.\n');
 });
@@ -1279,7 +1337,7 @@ app.use('/vendor/monaco', express.static(path.join(NM, 'monaco-editor/min')));
 app.use('/vendor/xterm', express.static(path.join(NM, '@xterm/xterm')));
 app.use('/vendor/xterm-fit', express.static(path.join(NM, '@xterm/addon-fit/lib')));
 
-const wrap = fn => (req, res) => Promise.resolve(fn(req, res)).catch(e => res.status(400).json({ error: e.message, key: e.key, vars: e.vars }));
+const wrap = fn => (req, res) => Promise.resolve(fn(req, res)).catch(e => res.status(e.status === 413 ? 413 : 400).json({ error: e.message, key: e.key, vars: e.vars }));
 const REPORT_LANGS = ['French', 'English', 'Spanish', 'German', 'Italian', 'Portuguese', 'Dutch', 'Japanese', 'Chinese', 'Korean'];
 const getSession = id => { const s = sessions.get(id); if (!s) throw new Error('Unknown session'); return s; };
 
@@ -1982,7 +2040,7 @@ app.post('/api/orgs/:id/browser-window', wrap(async (req, res) => {
   else throw userError('Action inconnue.');
   res.json({ ok: true, ...(shown !== undefined ? { shown } : {}), state: await browserWin.windowState(w.profile) });
 }));
-app.put('/api/ui', wrap(async (req, res) => { await fsp.writeFile(uiFile(req), JSON.stringify(req.body)); res.json({ ok: true }); }));
+app.put('/api/ui', wrap(async (req, res) => { await fsp.writeFile(uiFile(req), JSON.stringify(req.body), { mode: 0o600 }); res.json({ ok: true }); }));
 
 app.get('/api/orgs/:id/projects', wrap(async (req, res) => res.json(await listProjects(getOrg(req.params.id)))));
 // New folder inside an organization's folder. `parent`: absolute, or relative to the organization folder.
@@ -2049,7 +2107,7 @@ app.post('/api/sessions', wrap(async (req, res) => {
     // Import the transcript so the history shows in the deck.
     const msgs = await withConfigDir(org, () => getSessionMessages(resumeId, { dir: cwd })).catch(() => []);
     const lines = msgs.flatMap(toEvents).map(e => JSON.stringify({ ...e, imported: true }));
-    if (lines.length) await fsp.writeFile(logPath(s.id), lines.join('\n') + '\n');
+    if (lines.length) await fsp.writeFile(logPath(s.id), lines.join('\n') + '\n', { mode: 0o600 });
   }
   sessions.set(s.id, s);
   saveSessions(); pushSessions();
@@ -2083,7 +2141,7 @@ app.post('/api/sessions/:id/fork', wrap(async (req, res) => {
     lines.push(JSON.stringify(ev));
     if (last) break;
   }
-  if (lines.length) await fsp.writeFile(logPath(s.id), lines.join('\n') + '\n');
+  if (lines.length) await fsp.writeFile(logPath(s.id), lines.join('\n') + '\n', { mode: 0o600 });
   sessions.set(s.id, s);
   saveSessions(); pushSessions();
   refreshGit(s, { quiet: true });
@@ -2279,16 +2337,21 @@ app.post('/api/sessions/:id/commands', wrap(async (req, res) => {
   res.json({ commands: await loadCommands(s) });
 }));
 
+const MAX_UPLOAD = 100 * 1024 * 1024;
+/** A stream that fails once more than `max` bytes went through (the length a client announces can be false). */
+const capBytes = max => { let n = 0; return new Transform({ transform(chunk, _enc, cb) { n += chunk.length; cb(n > max ? Object.assign(userError('Fichier trop gros (100 Mo au plus).'), { status: 413 }) : null, chunk); } }); };
 app.post('/api/sessions/:id/upload', wrap(async (req, res) => {
   const s = getSession(req.params.id);
   const raw = path.basename(String(req.query.name || 'file')).replace(/[\u0000-\u001f<>:"/\\|?*]/g, '_').trim() || 'file';
   const name = raw.length > 120 ? raw.slice(0, 60) + '…' + raw.slice(-59) : raw;
   const dir = uploadDir(s.id);
-  await fsp.mkdir(dir, { recursive: true });
+  const size = Number(req.headers['content-length'] || 0);
+  if (size > MAX_UPLOAD) throw Object.assign(userError('Fichier trop gros (100 Mo au plus).'), { status: 413 });
+  await fsp.mkdir(dir, { recursive: true, mode: 0o700 });
   const ext = path.extname(name), stem = name.slice(0, name.length - ext.length);
   let file = path.join(dir, name);
   for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${stem} (${n})${ext}`);
-  try { await pipeline(req, fs.createWriteStream(file, { flags: 'wx' })); }
+  try { await pipeline(req, capBytes(MAX_UPLOAD), fs.createWriteStream(file, { flags: 'wx', mode: 0o600 })); }
   catch (e) { await fsp.rm(file, { force: true }); throw e; }
   res.json({ path: file });
 }));
@@ -2506,7 +2569,7 @@ function termTarget(id) {
 }
 
 const server = createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws',
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4 * 1024 * 1024,
   // Same Host rule as HTTP, before the upgrade.
   verifyClient: (info, done) => { const who = whoAsks(info.req); info.req.who = who; lock.isLocked() ? done(false, 423, 'Locked') : who ? done(true) : done(false, REMOTE_AUTH && !isLocal(info.req) ? 401 : 403, 'Forbidden'); } });
 
@@ -2561,7 +2624,7 @@ wss.on('connection', (ws, req) => {
         const s = getSession(msg.sessionId);
         s.queuePaused = false; saveSessions(); pushSessions(); drainQueue(s);
       }
-      else if (msg.type === 'answer') answer(msg.id, msg);
+      else if (msg.type === 'answer') answer(msg.id, msg, device);
       else if (msg.type === 'limits.watch') {
         // The organization this page shows (none when the page is hidden): its account is read every minute.
         // `now`: the user opened the detail, a read older than 10 s is done again.
@@ -2626,7 +2689,9 @@ server.listen(PORT, HOST, () => {
   writeLock(PORT);
   openRemote().then(() => { if (remoteWanted().enabled) console.log(remoteError ? `Remote access →  off (${remoteError})` : `Remote access →  ${lanAddresses().join(', ') || 'on'}`); });
   machineLine('MARCEL_DECK_READY', { port: PORT, pid: process.pid, runtime: RUNTIME, version: VERSION });
-  console.log(`Marcel Deck  →  http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
+  // The bare address would show a page that asks for the key: the one-time link opens the interface (valid ten minutes).
+  if (RUNTIME === 'desktop' || !REMOTE_AUTH) console.log(`Marcel Deck  →  http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
+  else console.log(`Marcel Deck  →  http://127.0.0.1:${PORT}/api/auth/local?once=${localAuth.once()}`);
   console.log(`Projects     →  ${WORKSPACE}`);
   console.log(`Organizations →  ${store.orgs.map(o => `${o.name} (${o.auth === 'api' ? 'API key' : 'Claude account'})`).join(', ')}  [${RUNTIME}]`);
   // Browser profiles of organizations deleted while the app could not delete them go now.

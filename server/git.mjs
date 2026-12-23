@@ -23,8 +23,8 @@ const MAX_PATCH = 600 * 1024;
 /** Runs git in `cwd`. Resolves { code, out, err }; never rejects on a non-zero exit. */
 export function git(cwd, args, { max = 8 * 1024 * 1024, timeout = 15000 } = {}) {
   return new Promise(resolve => {
-    // safe.directory: a repo (on a shared or external disk) can belong to another user. No pager, no prompts, no optional locks.
-    execFile('git', ['-c', 'safe.directory=*', '-c', 'core.quotepath=off', '--no-pager', '--no-optional-locks', ...args],
+    // safe.directory: a repo (on a shared or external disk) can belong to another user. No pager, no prompts, no optional locks, and no fsmonitor (a repo can name a program to run there).
+    execFile('git', ['-c', 'safe.directory=*', '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=off', '--no-pager', '--no-optional-locks', ...args],
       { cwd, maxBuffer: max, timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' } },
       (error, stdout, stderr) => resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, out: stdout || '', err: (stderr || '').trim(), overflow: error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' }));
   });

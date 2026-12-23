@@ -23,7 +23,7 @@ function load(dataDir) {
 export function flushCounters() {
   if (!counters || !countersFile) return;
   clearTimeout(saveTimer); saveTimer = null;
-  try { fs.mkdirSync(path.dirname(countersFile), { recursive: true }); fs.writeFileSync(countersFile, JSON.stringify(counters, null, 1)); } catch { /* folder gone */ }
+  try { fs.mkdirSync(path.dirname(countersFile), { recursive: true, mode: 0o700 }); fs.writeFileSync(countersFile, JSON.stringify(counters, null, 1), { mode: 0o600 }); } catch { /* folder gone */ }
 }
 const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(flushCounters, 800); saveTimer.unref?.(); };
 

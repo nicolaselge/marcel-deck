@@ -220,7 +220,7 @@ export function driveServer(choice, dataDir, orgId) {
   const w = windowOf(choice, dataDir, orgId);
   const script = devtoolsScript();
   if (!w || !script) return null;
-  try { fs.mkdirSync(w.profile, { recursive: true }); } catch {}
+  try { fs.mkdirSync(w.profile, { recursive: true, mode: 0o700 }); } catch {}
   return {
     type: 'stdio',
     command: process.execPath,

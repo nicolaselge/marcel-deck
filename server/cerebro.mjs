@@ -190,7 +190,7 @@ export function readQuiet(dataDir, orgId, id) {
 export function read(dataDir, orgId, id) {
   const n = readQuiet(dataDir, orgId, id);
   const { id: _id, ...rest } = n;
-  fs.writeFileSync(fileOf(dataDir, orgId, id), formatNote({ ...rest, vues: rest.vues + 1 }));
+  fs.writeFileSync(fileOf(dataDir, orgId, id), formatNote({ ...rest, vues: rest.vues + 1 }), { mode: 0o600 });
   return { ...n, vues: n.vues + 1 };
 }
 
@@ -244,8 +244,8 @@ export function write(dataDir, orgId, note) {
     a_verifier: typeof note.a_verifier === 'boolean' ? note.a_verifier : old?.a_verifier || false,
     cree: old?.cree || day, maj: day, vues: old?.vues || 0, body,
   };
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, formatNote(out));
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, formatNote(out), { mode: 0o600 });
 
   const mine = tokenize(titre);
   const proches = allNotes(dataDir, orgId).filter(n => n.id !== finalId && isClose(mine, out.tags, tokenize(n.titre), n.tags))
@@ -261,9 +261,9 @@ export function forget(dataDir, orgId, id, raison) {
   let text;
   try { text = fs.readFileSync(file, 'utf8'); } catch { throw new Error(`No note "${oneLine(id, 80)}"`); }
   const dir = trashDir(dataDir, orgId, branche, commun);
-  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const dest = path.join(dir, `${branche.replace(/\//g, '__')}__${slug}__${Date.now()}.md`);
-  fs.writeFileSync(dest, `${text.replace(/\s+$/, '')}\n\n---\nOubliée le ${today()} : ${oneLine(raison, 300) || 'sans raison donnée'}\n`);
+  fs.writeFileSync(dest, `${text.replace(/\s+$/, '')}\n\n---\nOubliée le ${today()} : ${oneLine(raison, 300) || 'sans raison donnée'}\n`, { mode: 0o600 });
   fs.unlinkSync(file);
   writeIndex(dataDir, orgId);
   return { id: String(id).trim(), trash: path.relative(rootOf(dataDir), dest) };
@@ -278,8 +278,8 @@ function writeIndex(dataDir, orgId) {
     '', '## Notes les plus utiles', ''];
   const top = notes.filter(n => n.vues > 0).sort((a, b) => b.vues - a.vues || String(b.maj).localeCompare(String(a.maj))).slice(0, 10);
   lines.push(...(top.length ? top.map(n => `- ${n.id} : ${n.titre} (${n.vues} vue${n.vues > 1 ? 's' : ''})`) : ['(aucune note lue pour l’instant)']));
-  fs.mkdirSync(brainDir(dataDir, orgId), { recursive: true });
-  fs.writeFileSync(path.join(brainDir(dataDir, orgId), 'index.md'), lines.join('\n') + '\n');
+  fs.mkdirSync(brainDir(dataDir, orgId), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(brainDir(dataDir, orgId), 'index.md'), lines.join('\n') + '\n', { mode: 0o600 });
 }
 
 /** The profil notes as one text for the system prompt: most read and most recent first, cut at maxChars. '' when none. */
@@ -384,9 +384,9 @@ export function move(dataDir, orgId, id, newBranche, commun) {
   if (from === branche && shared === wasCommun) return { id: n.id };
   const to = freeId(dataDir, orgId, branche, slug, shared);
   const file = fileOf(dataDir, orgId, to);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const { id: _id, commun: _c, ...rest } = n;
-  fs.writeFileSync(file, formatNote({ ...rest, branche, maj: today() }));
+  fs.writeFileSync(file, formatNote({ ...rest, branche, maj: today() }), { mode: 0o600 });
   fs.unlinkSync(fileOf(dataDir, orgId, id));
   writeIndex(dataDir, orgId);
   return { id: to };
@@ -401,8 +401,8 @@ export function restore(dataDir, orgId, trashId) {
   const n = parseNote(tail ? text.slice(0, tail.index) : text);
   const id = freeId(dataDir, orgId, e.branche, e.noteId.slice(e.noteId.lastIndexOf('/') + 1), !!e.commun);
   const dest = fileOf(dataDir, orgId, id);
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, formatNote({ ...n, branche: e.branche, maj: today() }));
+  fs.mkdirSync(path.dirname(dest), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(dest, formatNote({ ...n, branche: e.branche, maj: today() }), { mode: 0o600 });
   fs.unlinkSync(file);
   writeIndex(dataDir, orgId);
   return { id };
@@ -420,7 +420,7 @@ export function merge(dataDir, orgId, keepId, dropId) {
     ...rest, body, tags: [...new Set([...keep.tags, ...drop.tags])].slice(0, 12), source: keep.source || drop.source,
     confiance: RANK[drop.confiance] > RANK[keep.confiance] ? drop.confiance : keep.confiance,
     a_verifier: keep.a_verifier || drop.a_verifier, vues: keep.vues + drop.vues, maj: today(),
-  }));
+  }), { mode: 0o600 });
   forget(dataDir, orgId, dropId, `fusionnée dans ${keep.id}`);
   return { id: keep.id };
 }
@@ -490,7 +490,7 @@ export function upkeep(dataDir, orgId, { now = Date.now(), trashDays = 90 } = {}
     if (!keep) { seen.set(k, n); continue; }
     try {
       const file = fileOf(dataDir, orgId, keep.id), cur = parseNote(fs.readFileSync(file, 'utf8'));
-      fs.writeFileSync(file, formatNote({ ...cur, branche: keep.branche, tags: [...new Set([...cur.tags, ...n.tags])].slice(0, 12), vues: cur.vues + n.vues, source: cur.source || n.source }));
+      fs.writeFileSync(file, formatNote({ ...cur, branche: keep.branche, tags: [...new Set([...cur.tags, ...n.tags])].slice(0, 12), vues: cur.vues + n.vues, source: cur.source || n.source }), { mode: 0o600 });
       forget(dataDir, orgId, n.id, `doublon exact de ${keep.id}`);
       merged++;
     } catch { /* left as it is */ }
@@ -530,14 +530,14 @@ export function importBundle(dataDir, orgId, bundle) {
       const day = /^\d{4}-\d\d-\d\d$/;
       const fresh = { ...n, titre, body, branche, tags, cree: day.test(n.cree) ? n.cree : today(), maj: day.test(n.maj) ? n.maj : today() };
       if (!old) {
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, formatNote(fresh)); out.created++; continue;
+        fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+        fs.writeFileSync(file, formatNote(fresh), { mode: 0o600 }); out.created++; continue;
       }
       const newer = String(fresh.maj) > String(old.maj);
       const next = { ...(newer ? fresh : old), branche, tags: [...new Set([...old.tags, ...tags])].slice(0, 12), vues: Math.max(old.vues, n.vues),
         cree: [old.cree, fresh.cree].filter(Boolean).sort()[0] || today() };
       if (formatNote(next) === formatNote({ ...old, branche })) { out.same++; continue; }
-      fs.writeFileSync(file, formatNote(next)); out.updated++;
+      fs.writeFileSync(file, formatNote(next), { mode: 0o600 }); out.updated++;
     } catch { out.refused++; }
   }
   writeIndex(dataDir, orgId);
@@ -602,6 +602,6 @@ export function importClaudeMemory(dataDir, orgId, memDir) {
       imported++;
     } catch { skipped++; }
   }
-  if (changed) { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(state, null, 1)); }
+  if (changed) { fs.mkdirSync(path.dirname(stateFile), { recursive: true, mode: 0o700 }); fs.writeFileSync(stateFile, JSON.stringify(state, null, 1), { mode: 0o600 }); }
   return { imported, skipped };
 }

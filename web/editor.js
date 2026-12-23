@@ -529,6 +529,7 @@ async function find(q, keep = false) {
 
 function showMessage(icon, title, text, actions = '') {
   const v = view, box = $('.ed-msg', v.el);
+  // html-safe: the callers give a button made with ico() and esc()
   box.innerHTML = `<div class="ed-card">${x.ico(icon, 'duotone')}<h3>${x.esc(title)}</h3><p>${x.esc(text)}</p>${actions ? `<div class="ed-acts">${actions}</div>` : ''}</div>`;
   box.hidden = false;
   $('.ed-code', v.el).hidden = true;

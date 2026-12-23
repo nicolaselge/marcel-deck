@@ -83,6 +83,9 @@ struct Deck {
     log: Arc<Log>,
     tail: Tail,
     data_dir: PathBuf,
+    /// The launch key of the server this app started: it proves to the server that the window is ours, and not a
+    /// program that reaches 127.0.0.1 (see `local_url`). A new one for each start of the server.
+    local_key: Mutex<String>,
 }
 
 impl Deck {
@@ -172,6 +175,8 @@ fn server_env(app: &AppHandle, paths: &Paths) -> HashMap<OsString, OsString> {
     env.insert("HOST".into(), "127.0.0.1".into());
     env.insert("DECK_RUNTIME".into(), "desktop".into());
     env.insert("DATA_DIR".into(), deck.data_dir.clone().into());
+    // The server takes the key out of its environment at once: Claude and the terminals never see it.
+    env.insert("MARCEL_DECK_LOCAL_KEY".into(), deck.local_key.lock().unwrap().clone().into());
     env.insert("PUBLIC_DIR".into(), paths.web.clone().into());
     // Default projects folder of a first start. Later the folder of each organization is in the settings.
     if env.get(&OsString::from("WORKSPACE")).map(|v| v.is_empty()).unwrap_or(true) {
@@ -195,8 +200,29 @@ fn show_window(app: &AppHandle) {
     }
 }
 
-fn local_url(port: u16) -> Url {
-    Url::parse(&format!("http://127.0.0.1:{port}/")).expect("valid local url")
+/// The address that opens the deck in the window. The server trades the key for a cookie of this window, then
+/// sends it to "/". Without a key (a server whose key file cannot be read), the bare address: the server then asks to open the deck from the app.
+fn local_url(port: u16, key: &str) -> Url {
+    let mut url = Url::parse(&format!("http://127.0.0.1:{port}/")).expect("valid local url");
+    if !key.is_empty() {
+        url.set_path("/api/auth/local");
+        url.query_pairs_mut().append_pair("k", key);
+    }
+    url
+}
+
+/// 32 random bytes from the system, in hex.
+fn new_local_key() -> Result<String, String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// The key of a server that was not started by this app: it writes it in its data folder, for this user only.
+fn key_of_running_server(data_dir: &Path) -> String {
+    std::fs::read_to_string(data_dir.join("local.key")).map(|s| s.trim().to_string()).ok()
+        .filter(|k| !k.is_empty() && k.len() <= 200 && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .unwrap_or_default()
 }
 
 fn launch(app: &AppHandle) {
@@ -226,6 +252,10 @@ fn supervise(app: &AppHandle) {
         Err(e) => return fail(e, false),
     };
     deck.tail.lock().unwrap().clear();
+    match new_local_key() {
+        Ok(key) => *deck.local_key.lock().unwrap() = key,
+        Err(e) => return fail(format!("no random key: {e}"), false),
+    }
     let env = server_env(app, &paths);
     let (server, events) = match Server::spawn(&paths.node, &paths.script, &env, deck.log.clone(), deck.tail.clone()) {
         Ok(s) => s,
@@ -267,7 +297,8 @@ fn supervise(app: &AppHandle) {
                 *deck.ports.lock().unwrap() = vec![port];
                 deck.set_phase(Phase::Ready { port });
                 if let Some(w) = main_window(app) {
-                    let _ = w.navigate(local_url(port));
+                    let key = deck.local_key.lock().unwrap().clone();
+                    let _ = w.navigate(local_url(port, &key));
                 }
             }
             Some(Event::Locked(info)) => locked = Some(info),
@@ -319,7 +350,8 @@ fn startup_retry(app: AppHandle) {
 #[tauri::command]
 fn startup_open_ready(app: AppHandle, deck: State<Deck>) -> Result<(), String> {
     let Phase::Ready { port } = deck.phase.lock().unwrap().clone() else { return Err("not ready".into()) };
-    main_window(&app).ok_or("no window")?.navigate(local_url(port)).map_err(|e| e.to_string())
+    let key = deck.local_key.lock().unwrap().clone();
+    main_window(&app).ok_or("no window")?.navigate(local_url(port, &key)).map_err(|e| e.to_string())
 }
 
 /// Shows the server that already owns the data folder in this window.
@@ -330,7 +362,8 @@ fn startup_open_existing(app: AppHandle, deck: State<Deck>) -> Result<(), String
         return Err("the other server has no port yet".into());
     }
     *deck.ports.lock().unwrap() = vec![port];
-    main_window(&app).ok_or("no window")?.navigate(local_url(port)).map_err(|e| e.to_string())
+    let key = key_of_running_server(&deck.data_dir);
+    main_window(&app).ok_or("no window")?.navigate(local_url(port, &key)).map_err(|e| e.to_string())
 }
 
 /// How this computer can unlock the deck: "touchid", "password" (the session password), or nothing (the app code only).
@@ -392,12 +425,70 @@ fn scheme_allowed(deck: &Deck, url: &Url) -> bool {
     OPEN_SCHEMES.contains(&url.scheme()) || deck.extra_schemes.lock().unwrap().iter().any(|s| s == url.scheme())
 }
 
+/// Decodes %XX in a link. Bytes that are not UTF-8 are replaced.
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            let hex = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok());
+            if let Some(v) = hex {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The file or folder a link of a code editor points to, when it exists on this computer. An editor link looks like
+/// "scheme://file/<absolute path>:<line>" (the template of the organization can put the path in a query too).
+/// Any link that names no existing path is refused: a link to another application is not a link to an editor.
+fn editor_path_exists(url: &Url) -> bool {
+    let rest = url.as_str().split_once("://").map(|(_, r)| r).unwrap_or("");
+    let rest = percent_decode(rest);
+    // Without the fragment, the line ("#L12") and the column.
+    let rest = rest.split('#').next().unwrap_or("");
+    let strip_line = |s: &str| -> String {
+        let mut s = s.to_string();
+        for _ in 0..2 {
+            if let Some(i) = s.rfind(':') {
+                if i + 1 < s.len() && s[i + 1..].chars().all(|c| c.is_ascii_digit()) && i > 1 {
+                    s.truncate(i);
+                }
+            }
+        }
+        s
+    };
+    // Each place that can start a path: after a "/", after "=" (a query value).
+    let mut starts: Vec<usize> = rest.match_indices('/').map(|(i, _)| i + 1).collect();
+    starts.extend(rest.match_indices('=').map(|(i, _)| i + 1));
+    starts.into_iter().any(|i| {
+        let tail = &rest[i..];
+        let tail = tail.split('&').next().unwrap_or("");
+        let cand = strip_line(tail);
+        // Absolute path of this system: "/Users/me/x" (the slash before it is the one we cut at) or "C:/dir/x".
+        let abs = if cfg!(windows) { cand.clone() } else { format!("/{cand}") };
+        let looks_absolute = if cfg!(windows) { cand.len() > 2 && cand.as_bytes()[1] == b':' } else { i > 0 && !cand.is_empty() };
+        looks_absolute && !cand.contains("..") && Path::new(&abs).exists()
+    })
+}
+
 #[tauri::command]
 fn desktop_open(app: AppHandle, deck: State<Deck>, url: String) -> Result<(), String> {
     let parsed = Url::parse(&url).map_err(|e| e.to_string())?;
     if !scheme_allowed(&deck, &parsed) {
         deck.log.line(&format!("refused to open a \"{}:\" link", parsed.scheme()));
         return Err(format!("Links of type \"{}:\" are not opened by the app.", parsed.scheme()));
+    }
+    // A web link goes to the browser as it is. Any other link is an editor link: it must name a path that exists.
+    if !matches!(parsed.scheme(), "http" | "https" | "mailto") && !editor_path_exists(&parsed) {
+        deck.log.line(&format!("refused a \"{}:\" link: no path of this computer in it", parsed.scheme()));
+        return Err("This link does not name a file or a folder of this computer.".into());
     }
     app.opener().open_url(parsed.as_str(), None::<&str>).map_err(|e| e.to_string())
 }
@@ -775,6 +866,7 @@ pub fn run() {
                 log: log.clone(),
                 tail: Arc::new(Mutex::new(VecDeque::new())),
                 data_dir: data_dir.clone(),
+                local_key: Mutex::new(String::new()),
             });
             match build_tray(&handle) {
                 Ok(()) => app.state::<Deck>().has_tray.store(true, Ordering::SeqCst),
@@ -802,4 +894,30 @@ pub fn run() {
         }
         _ => {}
     });
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    fn exists(link: &str) -> bool {
+        editor_path_exists(&Url::parse(link).unwrap())
+    }
+
+    #[test]
+    fn editor_links_must_name_a_path_that_exists() {
+        assert!(exists("vscode://file/tmp:1"));
+        assert!(exists("vscode://file/tmp"));
+        assert!(exists("zed://file/tmp:12:3"));
+        assert!(exists("jetbrains://open?file=/tmp&line=3"));
+        assert!(!exists("vscode://file/no/such/folder-zz:1"));
+        assert!(!exists("vscode://vscode.git/clone?url=https://example.com/repo.git"));
+    }
+
+    #[test]
+    fn the_local_address_carries_the_key_only_when_there_is_one() {
+        assert_eq!(local_url(3737, "").as_str(), "http://127.0.0.1:3737/");
+        assert_eq!(local_url(3737, "ab12").as_str(), "http://127.0.0.1:3737/api/auth/local?k=ab12");
+        assert_eq!(new_local_key().unwrap().len(), 64);
+    }
 }

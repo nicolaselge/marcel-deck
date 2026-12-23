@@ -181,7 +181,7 @@ export async function ensureWindow({ exe, app, profile, show = false }) {
   if (live) return { pid: live.pid, started: false };
   const entry = { usedAt: cur?.usedAt || 0 };
   entry.starting = (async () => {
-    fs.mkdirSync(profile, { recursive: true });
+    fs.mkdirSync(profile, { recursive: true, mode: 0o700 });
     copyClaudeHosts(profile);
     const first = !fs.existsSync(path.join(profile, 'Local State'));
     const offer = !hasExtension(profile) && (first || show);
@@ -234,7 +234,7 @@ export const SIGNIN_URL = 'https://accounts.google.com/';
 export async function signInWindow({ exe, profile }) {
   if (signingIn(profile)) return;
   await closeWindow(profile);
-  fs.mkdirSync(profile, { recursive: true });
+  fs.mkdirSync(profile, { recursive: true, mode: 0o700 });
   copyClaudeHosts(profile);
   try { fs.rmSync(path.join(profile, 'DevToolsActivePort'), { force: true }); } catch {}
   const url = hasExtension(profile) ? SIGNIN_URL : EXTENSION_URL;

@@ -127,6 +127,7 @@ body.moving, body.moving * { cursor: grabbing !important; user-select: none; -we
 .dev-access { flex: none; }
 /* A device that only follows: what the server would refuse is not offered. */
 html[data-follow] :is(#newSession, #orgTools, button.add, .composer-box .attach, .pane-acts > .ibtn, .dialog:has(.settings) footer :is([data-a=save], [data-a=delete])) { display: none; }
+.ask-desk { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.06); font-size: 12px; opacity: .85; }
 html[data-follow] :is(.composer-meta > .dd.compact, .composer-meta .agent-pill) { pointer-events: none; }
 html[data-follow] .composer-meta > .dd.compact .dd-c { display: none; }
 .dev-main { flex: 1; min-width: 0; display: grid; gap: 2px; }

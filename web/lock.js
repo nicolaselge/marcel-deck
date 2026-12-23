@@ -174,6 +174,7 @@ export function securityPane() {
     if (st.totp) twofa.querySelector('button').onclick = () => askCodes({ title: t('Désactiver la double authentification'), fields: [['otp', t('Code de vérification')]] }, v => act(() => raw('POST', '/api/lock/totp/off', { otp: v.otp }), t('Double authentification désactivée')));
     else twofa.onclick = setupTotp;
     const tr = row('shield-check', t('Double authentification'), twofa);
+    // html-safe: a count
     if (st.totp) tr.querySelector('.sec-t').insertAdjacentHTML('beforeend', `<small>${t('{n} codes de secours', { n: st.backups })}</small>`);
     box.append(tr);
     // Off
@@ -188,7 +189,7 @@ export function securityPane() {
   function askCodes({ title, fields, danger = false }, run) {
     const d = x.dialog(`<header><h2>${x.ico(danger ? 'lock-simple-open' : 'password')} ${title}</h2></header>
       <form class="body sec-ask" autocomplete="off">${fields.map(([k, l]) => `<input class="field-input" type="${k === 'otp' ? 'text' : 'password'}" name="${k}" placeholder="${l}" aria-label="${l}" ${k === 'otp' ? 'inputmode="numeric" autocomplete="one-time-code" maxlength="11"' : 'autocomplete="off" maxlength="64"'}>`).join('')}</form>
-      <footer><button type="button" class="btn ghost" data-a="no">${t('Annuler')}</button><button type="button" class="btn ${danger ? 'danger' : 'accent'}" data-a="ok">${t('Confirmer')}</button></footer>`, { className: 'small' });
+      <footer><button type="button" class="btn ghost" data-a="no">${t('Annuler')}</button><button type="button" class="btn ${danger ? 'danger' : 'accent'}" data-a="ok">${t('Confirmer')}</button></footer>`, { html: true, className: 'small' });
     const form = d.el.querySelector('form');
     const ok = async () => {
       const empty = [...form.elements].find(i => i.name && !i.value.trim());
@@ -213,7 +214,7 @@ export function securityPane() {
         <button type="button" class="totp-key" data-tip="${t('Copier la clé')}">${p.secret.replace(/(.{4})/g, '$1 ').trim()}</button>
         <input name="otp" class="field-input totp-otp" placeholder="000000" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="${t('Code de vérification')}">
       </div>
-      <footer><button type="button" class="btn ghost" data-a="no">${t('Annuler')}</button><button type="button" class="btn accent" data-a="ok">${t('Vérifier')}</button></footer>`, { className: 'small' });
+      <footer><button type="button" class="btn ghost" data-a="no">${t('Annuler')}</button><button type="button" class="btn accent" data-a="ok">${t('Vérifier')}</button></footer>`, { html: true, className: 'small' });
     const otp = d.el.querySelector('.totp-otp');
     d.el.querySelector('.totp-key').onclick = () => x.copyText(p.secret);
     d.el.querySelector('[data-a=no]').onclick = () => d.close();
@@ -231,7 +232,7 @@ export function securityPane() {
   function showBackups(codes) {
     const d = x.dialog(`<header><h2>${x.ico('key')} ${t('Codes de secours')}</h2><p>${t('Gardez-les en lieu sûr. Chacun sert une seule fois.')}</p></header>
       <div class="body"><ol class="backup-codes">${codes.map(c => `<li><code>${c}</code></li>`).join('')}</ol></div>
-      <footer><button type="button" class="btn" data-a="copy">${x.ico('copy')} <span>${t('Copier')}</span></button><button type="button" class="btn accent" data-a="ok">${t("C'est noté")}</button></footer>`, { className: 'small' });
+      <footer><button type="button" class="btn" data-a="copy">${x.ico('copy')} <span>${t('Copier')}</span></button><button type="button" class="btn accent" data-a="ok">${t("C'est noté")}</button></footer>`, { html: true, className: 'small' });
     d.el.querySelector('[data-a=copy]').onclick = () => x.copyText(codes.join('\n'));
     d.el.querySelector('[data-a=ok]').onclick = () => d.close();
   }

@@ -35,7 +35,7 @@ export function initUsage(dataDir) {
 }
 const savePrices = () => writeJson(path.join(DATA_DIR, 'prices.json'), { unit: Object.fromEntries(unitPrice), window: Object.fromEntries(ctxWindow) });
 const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } };
-const writeJson = (file, data) => { const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, file); };
+const writeJson = (file, data) => { const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 }); fs.renameSync(tmp, file); };
 
 // ---------- Tokens and prices ----------
 

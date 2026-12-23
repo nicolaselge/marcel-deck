@@ -172,10 +172,11 @@ test('a new device follows; the computer gives full access, and takes it back', 
 
 // ---------- The real server ----------
 
+const KEY = 'test-launch-key';
 function startServer(env = {}) {
   const dir = tmp();
   const child = spawn(process.execPath, [path.join(HERE, '..', 'server.mjs')], {
-    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', DATA_DIR: path.join(dir, 'data'), WORKSPACE: dir, HOME: dir, ALLOWED_HOSTS: '', REMOTE_AUTH: '', ...env },
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', DATA_DIR: path.join(dir, 'data'), WORKSPACE: dir, HOME: dir, ALLOWED_HOSTS: '', REMOTE_AUTH: '', DECK_RUNTIME: '', MARCEL_DECK_LOCAL_KEY: KEY, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   return new Promise((resolve, reject) => {
@@ -192,7 +193,10 @@ function startServer(env = {}) {
 }
 const REMOTE = { 'x-forwarded-for': '203.0.113.9' };
 // node:http, not fetch: fetch does not let a test choose the Host header.
-const call = (url, { method = 'GET', headers = {}, body } = {}) => new Promise((resolve, reject) => {
+// A call from this machine carries the launch key, as the interface does with its cookie; `{ keyless: true }` leaves it out.
+const withKey = (headers, keyless) => keyless || headers.authorization || headers['x-forwarded-for'] ? headers : { ...headers, authorization: `Bearer ${KEY}` };
+const call = (url, { method = 'GET', headers = {}, body, keyless } = {}) => new Promise((resolve, reject) => {
+  headers = withKey(headers, keyless);
   const data = body ? JSON.stringify(body) : null;
   const req = http.request(url, { method, headers: { ...(data ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) } : {}), ...headers } }, res => {
     let text = ''; res.setEncoding('utf8'); res.on('data', c => { text += c; });
@@ -201,7 +205,7 @@ const call = (url, { method = 'GET', headers = {}, body } = {}) => new Promise((
   req.on('error', reject); req.end(data || undefined);
 });
 const socket = (port, headers, host = '127.0.0.1') => new Promise(resolve => {
-  const ws = new WebSocket(`ws://${host}:${port}/ws`, { headers });
+  const ws = new WebSocket(`ws://${host}:${port}/ws`, { headers: withKey(headers || {}) });
   ws.once('message', () => resolve({ ok: true, ws }));
   ws.once('unexpected-response', (req, res) => resolve({ ok: false, status: res.statusCode }));
   ws.once('error', () => resolve({ ok: false, status: 0 }));

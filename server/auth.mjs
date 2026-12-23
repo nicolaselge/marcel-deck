@@ -15,6 +15,7 @@ const PAIR_TTL = 5 * 60e3, CHALLENGE_TTL = 60e3, SESSION_TTL = 24 * 3600e3, TICK
 const MAX_DEVICES = 20, MAX_PENDING = 200;
 const CONTEXT = 'marcel-deck-auth-v1';
 export const COOKIE = 'deck_session';
+export const LOCAL_COOKIE = 'deck_local';
 
 const b64u = buf => Buffer.from(buf).toString('base64url');
 const rand = (n = 32) => b64u(crypto.randomBytes(n));
@@ -68,6 +69,13 @@ export function followMay(method, pathname, body) {
 }
 /** The same for a message of the live connection. */
 export const followMaySay = type => FOLLOW_SOCKET.has(type);
+
+/**
+ * True when this device may answer a pending item of Claude. A device that only follows may answer a question
+ * (kind 'question'), never approve a tool, answer "always" or approve a plan: that stays with the computer.
+ * `device`: the paired device, or a falsy value for the computer itself.
+ */
+export const mayAnswer = (device, kind) => !device || accessOf(device) !== 'follow' || kind === 'question';
 
 const cleanName = name => String(name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 60) || 'Device';
 
@@ -199,6 +207,66 @@ export function createAuth({ file, now = () => Date.now(), onRevoke = () => {} }
   };
 }
 
+// ---------- The local launch key ----------
+
+const ONCE_TTL = 10 * 60e3, MAX_LOCAL_SESSIONS = 50;
+
+/** A random key for the launch key of the server. */
+export const newLocalKey = () => rand(32);
+
+/** True when two strings are equal, in a time that does not depend on where they differ. */
+export function sameSecret(a, b) {
+  const x = crypto.createHash('sha256').update(String(a ?? '')).digest(), y = crypto.createHash('sha256').update(String(b ?? '')).digest();
+  return crypto.timingSafeEqual(x, y) && typeof a === 'string' && typeof b === 'string';
+}
+
+/**
+ * What proves that a request on this machine comes from the person who started the server, not from a program that
+ * only reaches 127.0.0.1. The key is known to the app that launched the server. It is traded for a cookie (a local
+ * session, in memory), or for one-time codes that can be shown in a link.
+ */
+export function createLocalAuth({ key, now = () => Date.now() }) {
+  const onces = new Map();      // sha(code) -> { exp }
+  const sessions = new Set();   // tokens of the cookie
+  const sweep = () => { const t = now(); for (const [k, v] of onces) if (v.exp <= t) onces.delete(k); };
+  const open = () => {
+    const token = rand(32);
+    if (sessions.size >= MAX_LOCAL_SESSIONS) sessions.delete(sessions.values().next().value);
+    sessions.add(token);
+    return token;
+  };
+  return {
+    /** A code that opens the interface once, for ten minutes. */
+    once() {
+      sweep();
+      if (onces.size >= MAX_PENDING) onces.delete(onces.keys().next().value);
+      const code = rand(24);
+      onces.set(sha(code), { exp: now() + ONCE_TTL });
+      return code;
+    },
+    /** Trades the key, or a one-time code, for a local session token. Null when neither is right. */
+    login({ k, once } = {}) {
+      if (k !== undefined && sameSecret(k, key)) return open();
+      if (once !== undefined) {
+        sweep();
+        const h = sha(String(once));
+        if (onces.delete(h)) return open();   // one use
+      }
+      return null;
+    },
+    /** True when the request carries a live local session cookie, or the key as a Bearer token. */
+    valid(req) {
+      const h = req.headers.authorization;
+      if (typeof h === 'string' && /^Bearer\s+\S+$/i.test(h) && sameSecret(h.replace(/^Bearer\s+/i, '').trim(), key)) return true;
+      const c = cookieOf(req, LOCAL_COOKIE);
+      return !!c && sessions.has(c);
+    },
+  };
+}
+/** True when a tool call of Claude names the file of the launch key (see guardKeyFile in server.mjs). */
+export const mentionsKeyFile = toolInput => /local\\*\.key/i.test(JSON.stringify(toolInput ?? {}));
+export const localCookie = (token) => `${LOCAL_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict`;
+
 // ---------- Reading a request ----------
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -213,9 +281,14 @@ export const isLocal = req => LOOPBACK.has(req.socket?.remoteAddress || '') && !
 export function tokenOf(req) {
   const h = req.headers.authorization;
   if (typeof h === 'string' && /^Bearer\s+\S+$/i.test(h)) return h.replace(/^Bearer\s+/i, '').trim();
+  return cookieOf(req, COOKIE);
+}
+
+/** The value of one cookie of a request, or null. */
+export function cookieOf(req, name) {
   for (const part of String(req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === COOKIE) return part.slice(i + 1).trim();
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
   }
   return null;
 }

@@ -83,7 +83,7 @@ export function gitEvent(ev, sid) {
       : ev.from ? t('Branche {to}, depuis {from}', { to: `<b>${x.esc(ev.branch)}</b>`, from: `<b>${x.esc(ev.from)}</b>` })
       : t('Branche {to}', { to: `<b>${x.esc(ev.branch)}</b>` });
   } else text = `${t(ACTIONS[ev.action] || 'Commit')} ${short} <span class="gs">${x.esc(ev.subject || '')}</span>`;
-  const el = x.h(`<button type="button" class="ev-git" data-a="${ev.action}">${x.ico(actIcon(ev.action))}<span class="gt">${text}</span>${ev.action === 'branch' ? short : ''}</button>`);
+  const el = x.h(`<button type="button" class="ev-git" data-a="${x.esc(ev.action)}">${x.ico(actIcon(ev.action))}<span class="gt">${text}</span>${ev.action === 'branch' ? short : ''}</button>`);
   el.dataset.tip = ev.action === 'commit' || ev.action === 'amend' ? t('Voir ce commit') : t('Voir les modifications de la branche');
   const one = ev.action === 'commit' || ev.action === 'amend';
   el.onclick = () => one ? openGitView(sid, { scope: 'commit', ref: ev.head }) : openGitView(sid, { scope: 'branch' });
@@ -119,7 +119,7 @@ async function gitPanel(anchor, sid) {
       <button type="button" class="btn sm accent" data-a="diff">${x.ico('git-diff')}<span>${t('Voir les modifications')}</span></button>
     </div>
     ${trail.length || d.start ? `<div class="gp-trail"><h4>${t('Parcours de la session')}</h4><ol>
-      ${trail.map(m => `<li data-a="${m.action}">${x.ico(actIcon(m.action))}<span class="gt">${m.action === 'branch' ? `<b>${x.esc(m.detached ? t('HEAD détachée') : m.branch)}</b>` : x.esc(m.action === 'commit' ? (m.subject || '') : `${t(ACTIONS[m.action] || 'Commit')} ${m.subject || ''}`)}</span><code>${x.esc(m.head)}</code><time>${new Date(m.ts).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</time></li>`).join('')}
+      ${trail.map(m => `<li data-a="${x.esc(m.action)}">${x.ico(actIcon(m.action))}<span class="gt">${m.action === 'branch' ? `<b>${x.esc(m.detached ? t('HEAD détachée') : m.branch)}</b>` : x.esc(m.action === 'commit' ? (m.subject || '') : `${t(ACTIONS[m.action] || 'Commit')} ${m.subject || ''}`)}</span><code>${x.esc(m.head)}</code><time>${new Date(m.ts).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</time></li>`).join('')}
       ${d.start ? `<li data-a="start">${x.ico('flag')}<span class="gt">${t('Début de la session')}${d.start.branch ? ` : <b>${x.esc(d.start.branch)}</b>` : ''}</span><code>${x.esc((d.start.head || '').slice(0, 7))}</code><time>${new Date(d.start.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</time></li>` : ''}
     </ol></div>` : ''}`;
   $('[data-a=diff]', box).onclick = () => { pop.close(); openGitView(sid, { scope: g.changed ? 'work' : 'branch' }); };
@@ -330,6 +330,7 @@ function paintSummary() {
     : view.scope === 'commit' ? `${t('Commit')} <code>${x.esc(d.to)}</code>`
     : d.noBase ? t('Aucune branche de référence trouvée : seul le travail en cours est affiché.')
     : t('Tout ce que la branche apporte par rapport à {base}, travail en cours compris', { base: `<b>${x.esc(d.base)}</b>` });
+  // html-safe: built above from t() and esc()
   el.innerHTML = `<span class="gv-what">${what}</span>
     <span class="gv-tot"><b>${plural(d.files.length, '{n} fichier', '{n} fichiers')}</b><span class="pm"><b class="a">+${num(d.add)}</b><b class="d">−${num(d.del)}</b></span>${d.commits.length ? `<span>${plural(d.commits.length, '{n} commit', '{n} commits')}</span>` : ''}</span>`;
 }
@@ -495,6 +496,7 @@ function renderPatch(body, text) {
     }
   }
   const first = hunks.flatMap(hk => hk.lines).find(l => l.k === '+') || hunks[0]?.lines.find(l => l.n);
+  // html-safe: each line goes through codeHtml(), which escapes
   body.innerHTML = `<div class="dp" tabindex="0" role="group" aria-label="${t('Diff du fichier')}"><div class="dp-in">${html}</div></div>${cut ? `<p class="gv-note">${t('Diff coupé après {n} lignes.', { n: num(MAX_LINES) })}</p>` : ''}`;
   return first?.n;   // first changed line, for "open in editor"
 }

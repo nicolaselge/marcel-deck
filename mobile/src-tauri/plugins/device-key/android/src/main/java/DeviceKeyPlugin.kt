@@ -41,8 +41,8 @@ class SignArgs {
  * The key of this phone in the Android Keystore. The private key never leaves it.
  *
  * A key asks for the fingerprint, the face or the screen lock before each signature. A phone
- * without a screen lock cannot hold such a key: it gets a key that the keystore still keeps,
- * without the prompt.
+ * without a screen lock cannot hold such a key, and gets none: the app asks to set a screen lock
+ * first (a key without the prompt would let anyone who holds the phone open the computer).
  */
 @TauriPlugin
 class DeviceKeyPlugin(private val activity: Activity) : Plugin(activity) {
@@ -66,7 +66,8 @@ class DeviceKeyPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun create(invoke: Invoke) {
         val label = invoke.parseArgs(LabelArgs::class.java).label
-        val tries = listOf(true to true, true to false, false to true, false to false)
+        // Always with the unlock prompt. The secure chip (StrongBox) first, then the plain keystore.
+        val tries = listOf(true to true, true to false)
         for ((unlock, strongBox) in tries) {
             try {
                 val gen = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
@@ -80,6 +81,7 @@ class DeviceKeyPlugin(private val activity: Activity) : Plugin(activity) {
                 runCatching { store.deleteEntry(label) }
             }
         }
+        // Most often: the phone has no screen lock (the keystore refuses a key that needs the owner to unlock it).
         invoke.reject("no-key")
     }
 
