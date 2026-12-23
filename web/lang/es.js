@@ -1730,4 +1730,8 @@ export default {
   "À approuver sur l'ordinateur": "Aprobar en el equipo",
   "Fichier trop gros (100 Mo au plus).": "Archivo demasiado grande (100 MB como máximo).",
   "Activez un verrouillage d'écran pour utiliser Marcel Deck sur cet appareil.": "Activa un bloqueo de pantalla para usar Marcel Deck en este dispositivo.",
+  "Nouvel appareil": "Nuevo dispositivo",
+  "Le même code s’affiche sur l’appareil.": "El mismo código aparece en el dispositivo.",
+  "Stocké dans un fichier, pas dans le trousseau.": "Guardado en un archivo, no en el llavero.",
+  "Confirmation annulée.": "Confirmación cancelada.",
 };

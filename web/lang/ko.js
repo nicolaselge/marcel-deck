@@ -1730,4 +1730,8 @@ export default {
   "À approuver sur l'ordinateur": "컴퓨터에서 승인",
   "Fichier trop gros (100 Mo au plus).": "파일이 너무 큽니다(최대 100MB).",
   "Activez un verrouillage d'écran pour utiliser Marcel Deck sur cet appareil.": "이 기기에서 Marcel Deck을 쓰려면 화면 잠금을 설정하세요.",
+  "Nouvel appareil": "새 기기",
+  "Le même code s’affiche sur l’appareil.": "같은 코드가 기기에도 표시됩니다.",
+  "Stocké dans un fichier, pas dans le trousseau.": "키체인이 아닌 파일에 저장되어 있습니다.",
+  "Confirmation annulée.": "확인이 취소되었습니다.",
 };

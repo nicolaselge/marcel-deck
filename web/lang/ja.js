@@ -1730,4 +1730,8 @@ export default {
   "À approuver sur l'ordinateur": "コンピュータで承認",
   "Fichier trop gros (100 Mo au plus).": "ファイルが大きすぎます（最大 100 MB）。",
   "Activez un verrouillage d'écran pour utiliser Marcel Deck sur cet appareil.": "このデバイスで Marcel Deck を使うには、画面ロックを設定してください。",
+  "Nouvel appareil": "新しいデバイス",
+  "Le même code s’affiche sur l’appareil.": "同じコードがデバイスにも表示されます。",
+  "Stocké dans un fichier, pas dans le trousseau.": "キーチェーンではなくファイルに保存されています。",
+  "Confirmation annulée.": "確認をキャンセルしました。",
 };

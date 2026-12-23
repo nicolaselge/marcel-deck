@@ -294,6 +294,8 @@ fn supervise(app: &AppHandle) {
                 }
                 ready = true;
                 deck.log.line(&format!("server ready on port {port}"));
+                // What the system can ask for a presence check (Touch ID, the password of the session, or nothing).
+                server.say(&format!("os-kind {}", lock::kind().unwrap_or("none")));
                 *deck.ports.lock().unwrap() = vec![port];
                 deck.set_phase(Phase::Ready { port });
                 if let Some(w) = main_window(app) {
@@ -302,6 +304,11 @@ fn supervise(app: &AppHandle) {
                 }
             }
             Some(Event::Locked(info)) => locked = Some(info),
+            Some(Event::Confirm(ask)) => {
+                // The system dialog waits for the person: not on this thread, which reads the events of the server.
+                let (server, app) = (server.clone(), app.clone());
+                thread::spawn(move || confirm_presence(&app, &server, &ask));
+            }
             Some(Event::Exited(code)) => {
                 deck.server.lock().unwrap().take();
                 if deck.quitting.load(Ordering::SeqCst) {
@@ -364,6 +371,27 @@ fn startup_open_existing(app: AppHandle, deck: State<Deck>) -> Result<(), String
     *deck.ports.lock().unwrap() = vec![port];
     let key = key_of_running_server(&deck.data_dir);
     main_window(&app).ok_or("no window")?.navigate(local_url(port, &key)).map_err(|e| e.to_string())
+}
+
+/// A presence check asked by the server (a critical action): the system dialog, then the answer on the server's stdin.
+/// Anything but a clear yes is a no. `ask`: `{ id, reason, who }`, the reason being an index of `Strings::confirm`.
+fn confirm_presence(app: &AppHandle, server: &Server, ask: &serde_json::Value) {
+    const REASONS: [&str; 6] = ["bypass", "full", "pair", "secret", "lock", "privacy"];
+    let id: String = ask["id"].as_str().unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric()).take(32).collect();
+    if id.is_empty() {
+        return;
+    }
+    let strings = app.state::<Deck>().strings();
+    let reason = REASONS.iter().position(|r| Some(*r) == ask["reason"].as_str()).map(|i| strings.confirm[i]);
+    let yes = match reason {
+        Some(text) => {
+            let who: String = ask["who"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(60).collect();
+            let text = if who.is_empty() { text.to_string() } else { format!("{text} ({who})") };
+            lock::ask(&text).unwrap_or(false)
+        }
+        None => false,
+    };
+    server.say(&format!("confirm {id} {}", if yes { "yes" } else { "no" }));
 }
 
 /// How this computer can unlock the deck: "touchid", "password" (the session password), or nothing (the app code only).

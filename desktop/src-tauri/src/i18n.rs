@@ -39,6 +39,9 @@ pub struct Strings {
     pub cancel: &'static str,
     /// The description of the helper extension, shown in chrome://extensions.
     pub bridge_description: &'static str,
+    /// What the system dialog says for a presence check, completing "Marcel Deck wants to …". The order is the one of
+    /// REASONS in server/presence.mjs: bypass, full, pair, secret, lock, privacy.
+    pub confirm: [&'static str; 6],
 }
 
 const EN: Strings = Strings {
@@ -68,6 +71,7 @@ const EN: Strings = Strings {
     update_failed: "The update check failed.",
     cancel: "Cancel",
     bridge_description: "Opens the pages that ask for a window of their own as tabs of Marcel Deck, and gives it the bookmarks.",
+    confirm: ["allow everything without asking", "give a device full access", "pair a new device", "change a key or a token", "turn off the lock", "lower a privacy level"],
 };
 
 const FR: Strings = Strings {
@@ -97,6 +101,7 @@ const FR: Strings = Strings {
     update_failed: "La recherche de mise à jour a échoué.",
     cancel: "Annuler",
     bridge_description: "Ouvre en onglets de Marcel Deck les pages qui demandent une fenêtre à elles, et lui donne les favoris.",
+    confirm: ["tout autoriser sans demander", "donner l'accès complet à un appareil", "appairer un nouvel appareil", "changer une clé ou un jeton", "désactiver le verrouillage", "baisser un niveau de confidentialité"],
 };
 
 const ES: Strings = Strings {
@@ -126,6 +131,7 @@ const ES: Strings = Strings {
     update_failed: "No se pudo buscar actualizaciones.",
     cancel: "Cancelar",
     bridge_description: "Abre como pestañas de Marcel Deck las páginas que piden una ventana propia, y le da los marcadores.",
+    confirm: ["permitir todo sin preguntar", "dar acceso completo a un dispositivo", "vincular un dispositivo nuevo", "cambiar una clave o un token", "desactivar el bloqueo", "bajar un nivel de privacidad"],
 };
 
 const DE: Strings = Strings {
@@ -155,6 +161,7 @@ const DE: Strings = Strings {
     update_failed: "Die Suche nach Updates ist fehlgeschlagen.",
     cancel: "Abbrechen",
     bridge_description: "Öffnet Seiten, die ein eigenes Fenster verlangen, als Tabs von Marcel Deck und gibt ihm die Lesezeichen.",
+    confirm: ["alles ohne Nachfrage erlauben", "einem Gerät Vollzugriff geben", "ein neues Gerät koppeln", "einen Schlüssel oder ein Token ändern", "die Sperre ausschalten", "eine Datenschutzstufe senken"],
 };
 
 const IT: Strings = Strings {
@@ -184,6 +191,7 @@ const IT: Strings = Strings {
     update_failed: "La ricerca di aggiornamenti non è riuscita.",
     cancel: "Annulla",
     bridge_description: "Apre come schede di Marcel Deck le pagine che chiedono una finestra propria, e gli fornisce i segnalibri.",
+    confirm: ["consentire tutto senza chiedere", "dare accesso completo a un dispositivo", "associare un nuovo dispositivo", "cambiare una chiave o un token", "disattivare il blocco", "abbassare un livello di privacy"],
 };
 
 const PT: Strings = Strings {
@@ -213,6 +221,7 @@ const PT: Strings = Strings {
     update_failed: "A procura de atualizações falhou.",
     cancel: "Cancelar",
     bridge_description: "Abre como separadores do Marcel Deck as páginas que pedem uma janela própria, e dá-lhe os marcadores.",
+    confirm: ["permitir tudo sem perguntar", "dar acesso total a um dispositivo", "parear um novo dispositivo", "alterar uma chave ou um token", "desativar o bloqueio", "baixar um nível de privacidade"],
 };
 
 const NL: Strings = Strings {
@@ -242,6 +251,7 @@ const NL: Strings = Strings {
     update_failed: "Het zoeken naar updates is mislukt.",
     cancel: "Annuleren",
     bridge_description: "Opent pagina's die om een eigen venster vragen als tabbladen van Marcel Deck, en geeft het de bladwijzers.",
+    confirm: ["alles toestaan zonder te vragen", "een apparaat volledige toegang geven", "een nieuw apparaat koppelen", "een sleutel of token wijzigen", "de vergrendeling uitschakelen", "een privacyniveau verlagen"],
 };
 
 const JA: Strings = Strings {
@@ -271,6 +281,7 @@ const JA: Strings = Strings {
     update_failed: "アップデートの確認に失敗しました。",
     cancel: "キャンセル",
     bridge_description: "専用のウィンドウを求めるページを Marcel Deck のタブとして開き、ブックマークを Marcel Deck に渡します。",
+    confirm: ["確認なしですべてを許可", "デバイスにフルアクセスを与える", "新しいデバイスをペアリング", "キーまたはトークンを変更", "ロックを解除", "プライバシーレベルを下げる"],
 };
 
 const ZH: Strings = Strings {
@@ -300,6 +311,7 @@ const ZH: Strings = Strings {
     update_failed: "检查更新失败。",
     cancel: "取消",
     bridge_description: "将需要独立窗口的页面作为 Marcel Deck 的标签页打开,并向其提供书签。",
+    confirm: ["无需询问即允许所有操作", "授予设备完全访问权限", "配对新设备", "更改密钥或令牌", "关闭锁定", "降低隐私级别"],
 };
 
 const KO: Strings = Strings {
@@ -329,6 +341,7 @@ const KO: Strings = Strings {
     update_failed: "업데이트 확인에 실패했습니다.",
     cancel: "취소",
     bridge_description: "자체 창을 요청하는 페이지를 Marcel Deck의 탭으로 열고, 북마크를 Marcel Deck에 전달합니다.",
+    confirm: ["묻지 않고 모두 허용", "기기에 전체 접근 권한 부여", "새 기기 페어링", "키 또는 토큰 변경", "잠금 해제", "개인정보 보호 수준 낮추기"],
 };
 
 /// Texts for a locale tag such as "fr-FR" or "pt_BR". Unknown languages get English.

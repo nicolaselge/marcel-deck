@@ -5,6 +5,9 @@
 //   1. Pairing. The computer shows a one-time code (a QR code). The device sends it with a P-256 public key; its private
 //      key stays in the device (Secure Enclave, Android Keystore, or a non-extractable WebCrypto key).
 //      A new device may only follow the sessions (see followMay below); the computer can give it full access.
+//      The device then waits: the computer shows its name and a short code (pairDigits), the device shows the same digits,
+//      and the person accepts on the computer. Someone who read the pairing code on the same network can send a key
+//      first, but cannot make the digits match what the person's own device shows, and the person refuses.
 //   2. Sign-in. The device asks for a challenge, signs it, and gets a session token that lives for a day.
 // No password and no secret of a device is stored here: only public keys, and the hash of live session tokens in memory.
 import crypto from 'node:crypto';
@@ -12,8 +15,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const PAIR_TTL = 5 * 60e3, CHALLENGE_TTL = 60e3, SESSION_TTL = 24 * 3600e3, TICKET_TTL = 30e3;
-const MAX_DEVICES = 20, MAX_PENDING = 200;
+const MAX_DEVICES = 20, MAX_PENDING = 200, DECIDED_TTL = 60e3;
 const CONTEXT = 'marcel-deck-auth-v1';
+const PAIR_CONTEXT = 'marcel-deck-pair-v1';
 export const COOKIE = 'deck_session';
 export const LOCAL_COOKIE = 'deck_local';
 
@@ -23,6 +27,16 @@ const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 
 class AuthError extends Error {
   constructor(message, status = 401) { super(message); this.status = status; }
+}
+
+/**
+ * The six digits the computer and the device both show while a pairing waits for the person: the first four bytes of
+ * SHA-256("marcel-deck-pair-v1\n" + pairing code + "\n" + public key as sent), as a number, modulo 10^6.
+ * The device computes them from its own key; the computer from the key it received.
+ */
+export function pairDigits(code, publicKey) {
+  const h = crypto.createHash('sha256').update(`${PAIR_CONTEXT}\n${code}\n${publicKey}`).digest();
+  return String(h.readUInt32BE(0) % 1e6).padStart(6, '0');
 }
 
 /** The text a device signs to sign in. */
@@ -79,10 +93,11 @@ export const mayAnswer = (device, kind) => !device || accessOf(device) !== 'foll
 
 const cleanName = name => String(name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 60) || 'Device';
 
-export function createAuth({ file, now = () => Date.now(), onRevoke = () => {} }) {
+export function createAuth({ file, now = () => Date.now(), onRevoke = () => {}, onWaiting = () => {} }) {
   let devices = [];
   try { devices = JSON.parse(fs.readFileSync(file, 'utf8')).devices || []; } catch { /* first start, or a broken file: no device */ }
   const pairings = new Map();     // sha(code) -> { exp }
+  const waiting = new Map();      // poll id -> { device, digits, state: 'pending'|'accepted'|'refused', exp }
   const challenges = new Map();   // nonce -> { deviceId, exp }
   const sessions = new Map();     // sha(token) -> { deviceId, exp }
   const tickets = new Map();      // sha(ticket) -> { token, exp }
@@ -95,7 +110,7 @@ export function createAuth({ file, now = () => Date.now(), onRevoke = () => {} }
   };
   const sweep = () => {
     const t = now();
-    for (const m of [pairings, challenges, sessions, tickets]) for (const [k, v] of m) if (v.exp <= t) m.delete(k);
+    for (const m of [pairings, challenges, sessions, tickets, waiting]) for (const [k, v] of m) if (v.exp <= t) m.delete(k);
   };
   const room = (m, what) => { sweep(); if (m.size >= MAX_PENDING) throw new AuthError(`Too many ${what} at once. Try again in a minute.`, 429); };
   const view = d => ({ id: d.id, name: d.name, access: accessOf(d), createdAt: d.createdAt, lastSeen: d.lastSeen || null, online: [...sessions.values()].some(s => s.deviceId === d.id && s.exp > now()) });
@@ -109,20 +124,55 @@ export function createAuth({ file, now = () => Date.now(), onRevoke = () => {} }
       pairings.set(sha(code), { exp: now() + PAIR_TTL });
       return { code, expiresAt: now() + PAIR_TTL };
     },
-    cancelPairings() { pairings.clear(); },
+    cancelPairings() { pairings.clear(); },   // the codes not used yet; a device that already waits stays
 
-    /** A device answers a pairing code with its name and its public key. */
+    /**
+     * A device answers a pairing code with its name and its public key. It is not paired yet: it waits, five minutes at most,
+     * for the person to accept on the computer. Returns { id, expiresAt }: the id is how the device asks where it stands.
+     */
     pair({ code, name, publicKey }) {
-      sweep();
+      room(waiting, 'pairings');   // before the code is spent: a full list must not burn it
       const k = sha(String(code || ''));
       if (!pairings.has(k)) throw new AuthError('This pairing code is unknown or too old. Show a new one on the computer.');
       pairings.delete(k);   // one use, whatever comes next
       readKey(publicKey);
       if (devices.some(d => d.publicKey === publicKey)) throw new AuthError('This device is already paired.', 409);
       if (devices.length >= MAX_DEVICES) throw new AuthError('Too many paired devices. Remove one on the computer first.', 409);
-      const d = { id: rand(9), name: cleanName(name), publicKey: String(publicKey), access: 'follow', createdAt: now(), lastSeen: null };
-      devices.push(d); save();
-      return view(d);
+      const id = rand(18);
+      const device = { id: rand(9), name: cleanName(name), publicKey: String(publicKey), access: 'follow', createdAt: now(), lastSeen: null };
+      waiting.set(id, { device, digits: pairDigits(String(code), String(publicKey)), state: 'pending', exp: now() + PAIR_TTL });
+      onWaiting();
+      return { id, expiresAt: now() + PAIR_TTL };
+    },
+    /** What a device that waits is told: 'pending', 'accepted' (with its device id), 'refused', or 'gone' (too old, or unknown). */
+    pairState(id) {
+      sweep();
+      const w = waiting.get(String(id || ''));
+      if (!w) return { state: 'gone' };
+      return w.state === 'accepted' ? { state: 'accepted', device: { id: w.device.id } } : { state: w.state };
+    },
+    /** The pairings that wait for the person, for the computer: the name and the six digits. */
+    waiting() {
+      sweep();
+      return [...waiting].filter(([, w]) => w.state === 'pending').map(([id, w]) => ({ id, name: w.device.name, digits: w.digits, expiresAt: w.exp }));
+    },
+    /** The person accepts on the computer: the device is paired (it only follows, until the computer says more). */
+    accept(id) {
+      sweep();
+      const w = waiting.get(String(id || ''));
+      if (!w || w.state !== 'pending') throw new AuthError('This pairing is too old.', 404);
+      if (devices.some(d => d.publicKey === w.device.publicKey)) throw new AuthError('This device is already paired.', 409);
+      if (devices.length >= MAX_DEVICES) throw new AuthError('Too many paired devices. Remove one on the computer first.', 409);
+      devices.push(w.device); save();
+      w.state = 'accepted'; w.exp = now() + DECIDED_TTL;
+      onWaiting();
+      return view(w.device);
+    },
+    refuse(id) {
+      const w = waiting.get(String(id || ''));
+      if (!w || w.state !== 'pending') throw new AuthError('This pairing is too old.', 404);
+      w.state = 'refused'; w.exp = now() + DECIDED_TTL;
+      onWaiting();
     },
 
     /** First half of a sign-in. An unknown device gets a challenge too: the answer never says which ids exist. */

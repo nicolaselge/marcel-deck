@@ -5,7 +5,8 @@
 // (Touch ID or the password of the Mac session) in the desktop app, which tells the server on its own stdin.
 // Second factor, optional: a TOTP code from an authenticator app, asked when the application opens and before a new
 // device is paired. 8 backup codes, each usable once, replace the app when it is lost.
-// Only hashes are stored, except the TOTP secret, which the server needs to check a code.
+// Only hashes are stored, except the TOTP secret, which the server needs to check a code: it goes to `secret` (the
+// keychain, see secrets.mjs). Without a `secret` store it stays in the settings, as in older versions.
 import crypto from 'node:crypto';
 
 /** Minutes without activity before the lock closes. 0: never. */
@@ -72,8 +73,9 @@ export const otpUri = (secret, label = 'Marcel Deck') =>
 /**
  * get(): the security settings ({ on, code: {salt, hash}, onOpen, idleMin, awayMin, totp: {secret, backups, last} }).
  * save(next): keeps them. os: true when a desktop app can unlock with the system (it runs the server).
+ * secret: { get(): string|null, set(value), del() } for the TOTP secret. set and del may be asynchronous: the caller waits for them.
  */
-export function createLock({ get, save, now = () => Date.now(), os = false, onChange = () => {} }) {
+export function createLock({ get, save, now = () => Date.now(), os = false, onChange = () => {}, secret = null }) {
   const cfg = () => get() || {};
   const ready = () => !!(cfg().on && cfg().code?.hash);
   let locked = ready() && !!cfg().onOpen;
@@ -82,7 +84,8 @@ export function createLock({ get, save, now = () => Date.now(), os = false, onCh
   let pending = null;                // a TOTP secret shown but not confirmed yet
 
   const set = patch => { const next = { ...cfg(), ...patch }; save(next); return next; };
-  const totpOn = () => !!cfg().totp?.secret;
+  const secretOf = () => secret ? secret.get() : cfg().totp?.secret || null;
+  const totpOn = () => !!secretOf();
   const change = () => onChange(status());
 
   function status() {
@@ -106,11 +109,11 @@ export function createLock({ get, save, now = () => Date.now(), os = false, onCh
   /** A second factor: a TOTP code of a step not used yet, or a backup code (spent). */
   function checkOtp(otp) {
     const c = cfg(), tp = c.totp;
-    const step = totpStep(tp.secret, otp, now());
-    if (step >= 0 && step > (tp.last ?? -1)) { set({ totp: { ...tp, last: step } }); return true; }
+    const step = totpStep(secretOf(), otp, now());
+    if (step >= 0 && step > (tp?.last ?? -1)) { set({ totp: { ...tp, last: step } }); return true; }
     const b = String(otp || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     if (b.length === 10) {
-      const h = sha(b), i = (tp.backups || []).findIndex(x => same(x, h));
+      const h = sha(b), i = (tp?.backups || []).findIndex(x => same(x, h));
       if (i >= 0) { set({ totp: { ...tp, backups: tp.backups.filter((_, k) => k !== i) } }); return true; }
     }
     return false;
@@ -165,6 +168,7 @@ export function createLock({ get, save, now = () => Date.now(), os = false, onCh
     if (cfg().code?.hash && !codeOk(code)) failed('code');
     fails = 0;
     save({ idleMin: cfg().idleMin || 0, awayMin: cfg().awayMin || 0, onOpen: !!cfg().onOpen });
+    secret?.del();
     locked = false; opening = false; pending = null; change();
     return status();
   }
@@ -183,7 +187,8 @@ export function createLock({ get, save, now = () => Date.now(), os = false, onCh
     if (step < 0) failed('otp');
     fails = 0;
     const codes = Array.from({ length: BACKUPS }, () => Array.from(crypto.randomBytes(10), b => ALNUM[b % ALNUM.length]).join(''));
-    set({ totp: { secret: pending.secret, last: step, backups: codes.map(sha) } });
+    if (secret) secret.set(pending.secret);
+    set({ totp: { ...(secret ? {} : { secret: pending.secret }), last: step, backups: codes.map(sha) } });
     pending = null; change();
     return { ...status(), backupCodes: codes.map(c => `${c.slice(0, 5)}-${c.slice(5)}`) };
   }
@@ -192,7 +197,7 @@ export function createLock({ get, save, now = () => Date.now(), os = false, onCh
     throttle();
     if (!checkOtp(otp)) failed('otp');
     fails = 0;
-    const c = { ...cfg() }; delete c.totp; save(c); change();
+    const c = { ...cfg() }; delete c.totp; save(c); secret?.del(); change();
     return status();
   }
   /** Before a new device is paired: the second factor, when it is on. */
@@ -204,5 +209,14 @@ export function createLock({ get, save, now = () => Date.now(), os = false, onCh
     return true;
   }
 
-  return { status, lock, unlock, active, tick, setCode, settings, turnOff, totpStart, totpConfirm, totpOff, pairing, isLocked: () => locked };
+  /** The code of the application, checked with the same limits as a sign-in (a wrong one counts). Throws LockError. */
+  function checkCode(code) {
+    if (!ready()) return true;
+    throttle();
+    if (!codeOk(code)) failed('code');
+    fails = 0;
+    return true;
+  }
+
+  return { status, lock, unlock, checkCode, active, tick, setCode, settings, turnOff, totpStart, totpConfirm, totpOff, pairing, isLocked: () => locked };
 }

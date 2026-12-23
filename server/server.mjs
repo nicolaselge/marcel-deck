@@ -34,6 +34,8 @@ import { initUsage, ledgerSeed, repairStats, repairLedger, flushLedger, ensureSt
 import * as council from './council.mjs';
 import * as levels from './levels.mjs';
 import { createLock } from './lock.mjs';
+import { createSecrets } from './secrets.mjs';
+import { createPresence, presenceMode, turnsOnBypass, PresenceError, REASONS } from './presence.mjs';
 
 // The local launch key. Read it first and take it out of the environment: Claude Code, the terminals and every
 // child process copy process.env, and none of them may know the key.
@@ -186,9 +188,37 @@ if (!store.app || typeof store.app !== 'object') store.app = {};
 // The MCP servers an organization turned off (older versions): now its tools.
 for (const o of store.orgs) if (o.mcpOff) { levels.applyLevel(o, { tools: { mcp: Object.fromEntries(o.mcpOff.map(n => [n, false])) } }); delete o.mcpOff; }
 saveSettings();
+// Secrets live in the keychain of the system (secrets.mjs), not in settings.json. An older settings file still holds them:
+// each one is stored, read back, and only then removed from the file.
+// Another data folder than the usual one (a test, a second profile) has its own name in the keychain.
+const secrets = createSecrets({
+  dir: DATA_DIR,
+  service: [DEFAULT_DATA, LEGACY_DATA].includes(DATA_DIR) ? 'Marcel Deck' : `Marcel Deck ${crypto.createHash('sha256').update(DATA_DIR).digest('hex').slice(0, 8)}`,
+  ...(process.env.DECK_SECRETS === 'file' ? { primary: null } : {}),   // tests: never touch the real keychain
+});
+const ORG_SECRETS = ['apiKey', 'oauthToken', 'openrouterKey'];
+const secretName = (org, kind) => `org:${org.id}:${kind}`;
+const orgSecret = (org, kind) => secrets.peek(secretName(org, kind));
+await secrets.init([...store.orgs.flatMap(o => ORG_SECRETS.map(k => secretName(o, k))), 'lock:totp']);
+{
+  let moved = false;
+  const keep = async (name, value) => {
+    if (!secrets.peek(name)) await secrets.set(name, value);
+    return !!secrets.peek(name);
+  };
+  try {
+    for (const o of store.orgs) for (const k of ORG_SECRETS) {
+      if (typeof o[k] === 'string' && o[k]) { if (await keep(secretName(o, k), o[k])) { delete o[k]; moved = true; } }
+      else if (k in o) { delete o[k]; moved = true; }
+    }
+    if (typeof store.security?.totp?.secret === 'string' && await keep('lock:totp', store.security.totp.secret)) { delete store.security.totp.secret; moved = true; }
+  } catch (e) { console.error(`Secrets: the move out of settings.json stopped (${e.message}). They stay there for now.`); }
+  if (moved) saveSettings();
+}
 // The lock of the application (lock.mjs). Its settings live apart from store.app, which every page receives.
 // The desktop app runs this server: it may unlock with the system (Touch ID, password of the session), see the end of this file.
-const lock = createLock({ get: () => store.security, save: v => { store.security = v; saveSettings(); }, os: RUNTIME === 'desktop', onChange: st => onLock(st) });
+const lock = createLock({ get: () => store.security, save: v => { store.security = v; saveSettings(); }, os: RUNTIME === 'desktop', onChange: st => onLock(st),
+  secret: { get: () => secrets.peek('lock:totp'), set: v => secrets.set('lock:totp', v).catch(() => {}), del: () => secrets.del('lock:totp').catch(() => {}) } });
 setInterval(() => lock.tick(), 15e3).unref();
 // The brain folder the user chose (app settings, Cerebro). Kept apart from store.app: the pages do not need the path.
 if (store.cerebro?.dir) cerebro.setRoot(store.cerebro.dir);
@@ -238,10 +268,10 @@ function claudeEnv(org) {
   const env = { ...process.env };
   if (org.auth === 'api') {
     delete env.CLAUDE_CODE_OAUTH_TOKEN;
-    if (org.apiKey) env.ANTHROPIC_API_KEY = cleanSecret(org.apiKey);
+    if (orgSecret(org, 'apiKey')) env.ANTHROPIC_API_KEY = cleanSecret(orgSecret(org, 'apiKey'));
   } else {
     delete env.ANTHROPIC_API_KEY;
-    if (org.oauthToken) env.CLAUDE_CODE_OAUTH_TOKEN = cleanSecret(org.oauthToken);
+    if (orgSecret(org, 'oauthToken')) env.CLAUDE_CODE_OAUTH_TOKEN = cleanSecret(orgSecret(org, 'oauthToken'));
   }
   if (org.configDir) env.CLAUDE_CONFIG_DIR = org.configDir;
   return env;
@@ -279,9 +309,9 @@ function publicOrg(o) {
     ...rest,
     ...(o.spaces ? { spaces: o.spaces.map(levels.masked) } : {}),
     ...(o.envs ? { envs: o.envs.map(levels.masked) } : {}),
-    openrouterKeySet: !!openrouterKey,
-    apiKeySet: !!(apiKey || process.env.ANTHROPIC_API_KEY),
-    oauthTokenSet: !!(oauthToken || process.env.CLAUDE_CODE_OAUTH_TOKEN),
+    openrouterKeySet: !!orgSecret(o, 'openrouterKey'),
+    apiKeySet: !!(orgSecret(o, 'apiKey') || process.env.ANTHROPIC_API_KEY),
+    oauthTokenSet: !!(orgSecret(o, 'oauthToken') || process.env.CLAUDE_CODE_OAUTH_TOKEN),
     rootOk: fs.existsSync(o.root),
   };
 }
@@ -608,13 +638,13 @@ async function councilBudget(s, a) {
   const org = getOrg(s.orgId), c = councilOf(s);
   if (!c) throw new Error('No turn in progress.');
   if (c.budget) return { approved: true, budget_id: c.budget.id, external_models: c.budget.models, note: 'A budget is already approved in this turn: use it.' };
-  const models = a.external ? await council.councilModels(org, org.openrouterKey) : [];
+  const models = a.external ? await council.councilModels(org, orgSecret(org, 'openrouterKey')) : [];
   const estimate = Math.round(Number(a.estimate_usd || 0) * 10000) / 10000;
   const dec = council.autoDecision(DATA_DIR, org, estimate, await getRates());
   let approved = dec.auto;
   if (!approved) {
     approved = await askUser(s, { kind: 'budget', purpose: a.purpose, participants: a.participants, models, estimate,
-      shared: models.length ? String(a.shared_text || '').slice(0, 2000) : '', external: !!a.external, keySet: !!org.openrouterKey,
+      shared: models.length ? String(a.shared_text || '').slice(0, 2000) : '', external: !!a.external, keySet: !!orgSecret(org, 'openrouterKey'),
       why: dec.reason, ...(dec.reason === 'cap' ? { used: dec.used, cap: dec.cap } : {}) }, running.get(s.id)?.abort.signal);
   } else emit(s, { kind: 'info', text: 'Conseil 360 accepté automatiquement, sous le plafond du mois.' });
   council.noteBudget(DATA_DIR, org.id, { approved, auto: dec.auto, estimate });
@@ -622,7 +652,7 @@ async function councilBudget(s, a) {
   c.budget = { id: crypto.randomUUID(), estimate, spent: 0, models };
   return { approved: true, auto: dec.auto, budget_id: c.budget.id, external_models: models,
     note: models.length ? 'Run the experts in parallel, each with its role, and ask each external model with ask_model.'
-      : a.external && !org.openrouterKey ? 'No OpenRouter key in this organization: the council runs with Claude experts only.' : 'Run the experts in parallel, each with its role.' };
+      : a.external && !orgSecret(org, 'openrouterKey') ? 'No OpenRouter key in this organization: the council runs with Claude experts only.' : 'Run the experts in parallel, each with its role.' };
 }
 
 /** ask_model: one OpenRouter call inside an approved budget. Its real cost goes to the budget, the month and the ledger. */
@@ -631,7 +661,7 @@ async function councilAsk(s, a) {
   if (!b || b.id !== a.budget_id) throw new Error('No approved budget with this id in this turn: call cerebro_budget first.');
   if (!b.models.includes(a.model)) throw new Error(`This model is not in the approved council. Approved: ${b.models.join(', ') || 'none'}.`);
   if (b.spent >= b.estimate) throw new Error(`The approved budget is spent (${b.spent.toFixed(4)} of ${b.estimate} USD). Write the synthesis with what you have.`);
-  const r = await council.askModel(org.openrouterKey, { model: a.model, system: a.system, prompt: a.prompt, maxTokens: a.max_tokens });
+  const r = await council.askModel(orgSecret(org, 'openrouterKey'), { model: a.model, system: a.system, prompt: a.prompt, maxTokens: a.max_tokens });
   b.spent += r.cost;
   council.noteExternal(DATA_DIR, org.id, a.model, r.cost);
   if (r.cost || r.tokens) ledgerAdd(org.id, { cost: r.cost, tokens: r.tokens, byFamily: { openrouter: r.cost } });
@@ -1134,7 +1164,7 @@ const hostAllowed = host => typeof host === 'string' && LOCAL_HOSTS.has(host.tri
 // (auth.mjs). REMOTE_AUTH=off gives back the old rule (the Host name only), for a server behind a proxy that signs in itself.
 const REMOTE_AUTH = !/^(off|0|false|no)$/i.test(process.env.REMOTE_AUTH || '');
 const localAuth = createLocalAuth({ key: LOCAL_KEY });
-const auth = createAuth({ file: path.join(DATA_DIR, 'devices.json'), onRevoke: id => { for (const ws of clients) if (ws.deviceId === id) ws.close(1008, 'Device removed'); if (/^[\w-]+$/.test(id)) fs.rm(path.join(DATA_DIR, `ui-${id}.json`), { force: true }, () => {}); } });
+const auth = createAuth({ file: path.join(DATA_DIR, 'devices.json'), onWaiting: () => tellComputer({ type: 'pairing', waiting: auth.waiting() }), onRevoke: id => { for (const ws of clients) if (ws.deviceId === id) ws.close(1008, 'Device removed'); if (/^[\w-]+$/.test(id)) fs.rm(path.join(DATA_DIR, `ui-${id}.json`), { force: true }, () => {}); } });
 /** { local: true }, { device, token } or null (refused). */
 function whoAsks(req) {
   if (!REMOTE_AUTH) return hostAllowed(req.headers.host) ? { local: true } : null;
@@ -1145,16 +1175,24 @@ function whoAsks(req) {
 }
 // A socket of a device ends with its session, even when the device only listens (a message is checked when it comes).
 setInterval(() => { for (const ws of clients) if (ws.token && !auth.check(ws.token)) ws.close(1008, 'Session ended'); }, 60e3).unref();
-const authFail = (res, e) => res.status(e.status || 400).json({ error: e.message });
-const authRoute = fn => (req, res) => { try { res.json(fn(req, res) ?? { ok: true }); } catch (e) { authFail(res, e); } };
+// A presence check that failed: the page reads `mode` and `reason`, asks, and sends the request again (see presence.mjs).
+const presenceBody = e => ({ error: e.message, key: 'presence', mode: e.mode, reason: e.reason, ...(e.wrong ? { wrong: true } : {}) });
+const authFail = (res, e) => res.status(e.status || 400).json(e instanceof PresenceError ? presenceBody(e) : { error: e.message });
+const authRoute = fn => async (req, res) => { try { const r = await fn(req, res); await secrets.settled(); res.json(r ?? { ok: true }); } catch (e) { authFail(res, e); } };
 // The doors a device without a session may knock at: few, small, and slowed down for each address.
 const knocks = new Map();
-const slow = (req, res, next) => {
-  const t = Date.now(), ip = req.socket.remoteAddress || '', k = knocks.get(ip);
-  if (!k || t - k.at > 60e3) knocks.set(ip, { at: t, n: 1 }); else if (++k.n > 30) return res.status(429).json({ error: 'Too many tries. Wait a minute.' });
-  if (knocks.size > 5000) knocks.clear();
+const slowAt = (max, bag = knocks) => (req, res, next) => {
+  const t = Date.now(), ip = req.socket.remoteAddress || '', k = bag.get(ip);
+  if (!k || t - k.at > 60e3) bag.set(ip, { at: t, n: 1 }); else if (++k.n > max) return res.status(429).json({ error: 'Too many tries. Wait a minute.' });
+  if (bag.size > 5000) bag.clear();
   next();
 };
+const slow = slowAt(30);
+// A device that waits for the person to accept asks every few seconds.
+const polls = new Map();
+const slowPoll = slowAt(60, polls);
+/** A message for the pages on the computer itself, not for the paired devices (it can hold what a device must not read). */
+const tellComputer = msg => { const data = JSON.stringify(msg); for (const ws of clients) if (!ws.deviceId && ws.readyState === 1) ws.send(data); };
 const small = express.json({ limit: '8kb' });
 // The launch key, or a one-time code (the link printed in a terminal), is traded for a cookie that scripts cannot read.
 app.get('/api/auth/local', slow, (req, res) => {
@@ -1167,7 +1205,9 @@ app.get('/api/auth/local', slow, (req, res) => {
   res.redirect(303, '/');
 });
 app.get('/api/auth/hello', slow, (req, res) => res.json({ app: 'marcel-deck', version: VERSION, auth: REMOTE_AUTH }));
-app.post('/api/auth/pair', slow, small, authRoute(req => ({ device: auth.pair(req.body || {}) })));
+// The device waits here for the person to accept on the computer (see auth.mjs). It learns where it stands with its id.
+app.post('/api/auth/pair', slow, small, authRoute(req => ({ pairing: auth.pair(req.body || {}) })));
+app.post('/api/auth/pair/state', slowPoll, small, authRoute(req => auth.pairState(req.body?.id)));
 app.post('/api/auth/challenge', slow, small, authRoute(req => auth.challenge(req.body?.deviceId)));
 app.post('/api/auth/session', slow, small, authRoute(req => auth.signIn(req.body || {})));
 // The web view of a device opens the interface with a one-time ticket: it gets the session as a cookie that scripts cannot read.
@@ -1220,16 +1260,38 @@ app.post('/api/auth/ticket', authRoute(req => auth.ticket(req.who.token)));
 app.post('/api/auth/signout', authRoute((req, res) => { auth.signOut(req.who.token); if (req.who.device) res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`); }));
 // Pairing and the list of devices: on the computer only. A device cannot add or remove a device.
 const localOnly = (req, res, next) => req.who.local ? next() : res.status(403).json({ error: 'Do this on the computer.' });
+// ---------- Presence ----------
+// Before a critical action the person must be at the computer (presence.mjs). The desktop app says on stdin what the
+// system can ask: 'touchid', 'password' or 'none'.
+let osKind = null;
+const presence = createPresence({
+  mode: () => presenceMode({ os: RUNTIME === 'desktop' && !!osKind && osKind !== 'none', code: lock.status().on }),
+  emit: data => machineLine('MARCEL_DECK_CONFIRM', data),
+  checkCode: code => lock.checkCode(code),
+});
+const proofOf = req => ({ grant: req.get('x-presence-grant') || undefined, code: req.get('x-presence-code') });
+/** Throws a 428 when the request has not proved presence. Call it before the action, and again when the page sends the request anew. */
+const needPresence = (req, reason) => presence.require(reason, proofOf(req));
+/** The page asks for the system dialog (Touch ID, password), and gets a one-time grant to send with the request. */
+app.post('/api/presence/os', async (req, res) => {
+  const reason = String(req.body?.reason || '');
+  if (presence.mode() !== 'os' || !REASONS.includes(reason)) return res.status(400).json({ error: 'No system check here.' });
+  const yes = await presence.confirmPresence({ reason, who: req.who?.device?.name || '' });
+  yes ? res.json({ grant: presence.issue(reason) }) : res.status(403).json({ error: 'Refused.', key: 'Refusé.' });
+});
 // ---------- Lock ----------
 // `code` of an error: 'code' or 'otp' (wrong), 'wait' (too many tries), 'short', 'nocode', 'expired'.
-const lockRoute = fn => (req, res) => { try { res.json(fn(req) ?? lock.status()); } catch (e) { res.status(e.status || 400).json({ error: e.message, code: e.key || undefined }); } };
+const lockRoute = fn => async (req, res) => {
+  try { const r = await fn(req); await secrets.settled(); res.json(r ?? lock.status()); }
+  catch (e) { e instanceof PresenceError ? res.status(428).json(presenceBody(e)) : res.status(e.status || 400).json({ error: e.message, code: e.key || undefined }); }
+};
 app.get('/api/lock', (req, res) => res.json(lock.status()));
 app.post('/api/lock/unlock', slow, lockRoute(req => lock.unlock({ code: req.body?.code, otp: req.body?.otp })));   // the system unlocks through the desktop app only
 app.post('/api/lock/lock', lockRoute(() => { lock.lock(); }));
 // The settings: on the computer, unlocked.
 app.put('/api/lock', localOnly, lockRoute(req => lock.settings(req.body || {})));
 app.put('/api/lock/code', localOnly, lockRoute(req => lock.setCode(req.body || {})));
-app.post('/api/lock/off', localOnly, lockRoute(req => lock.turnOff(req.body || {})));
+app.post('/api/lock/off', localOnly, lockRoute(req => { if (presence.mode() === 'os') needPresence(req, 'lock'); return lock.turnOff(req.body || {}); }));   // with a code only, turnOff asks that code itself
 app.post('/api/lock/totp', localOnly, lockRoute(() => { const p = lock.totpStart(); return { ...p, qr: qrPath(p.uri) }; }));
 app.post('/api/lock/totp/confirm', localOnly, lockRoute(req => lock.totpConfirm(req.body || {})));
 app.post('/api/lock/totp/off', localOnly, lockRoute(req => lock.totpOff(req.body || {})));
@@ -1298,7 +1360,12 @@ function qrPath(text) {
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
   return { size: n, path: d };
 }
-app.get('/api/auth/devices', localOnly, authRoute(() => ({ devices: auth.list(), remote: remoteState() })));
+app.get('/api/auth/devices', localOnly, authRoute(() => ({ devices: auth.list(), waiting: auth.waiting(), remote: remoteState() })));
+// A device that waits: the person compares the digits with those on the device, then accepts or refuses. Presence is not asked:
+// the person is at the computer, looking at the card.
+app.get('/api/auth/waiting', localOnly, authRoute(() => ({ waiting: auth.waiting() })));
+app.post('/api/auth/waiting/:id/accept', localOnly, authRoute(req => ({ device: auth.accept(req.params.id) })));
+app.post('/api/auth/waiting/:id/refuse', localOnly, authRoute(req => auth.refuse(req.params.id)));
 app.put('/api/auth/remote', localOnly, async (req, res) => {
   try {
     const b = req.body || {}, cur = remoteWanted();
@@ -1311,12 +1378,13 @@ app.put('/api/auth/remote', localOnly, async (req, res) => {
     res.json({ remote: remoteState() });
   } catch (e) { authFail(res, e); }
 });
-app.post('/api/auth/pairings', localOnly, lockRoute(req => { lock.pairing({ otp: req.body?.otp }); const p = auth.startPairing(); return { ...p, ...pairingCard(p.code), addresses: lanAddresses() }; }));
+app.post('/api/auth/pairings', localOnly, lockRoute(req => { needPresence(req, 'pair'); lock.pairing({ otp: req.body?.otp }); const p = auth.startPairing(); return { ...p, ...pairingCard(p.code), addresses: lanAddresses() }; }));
 app.delete('/api/auth/pairings', localOnly, authRoute(() => auth.cancelPairings()));
 app.patch('/api/auth/devices/:id', localOnly, authRoute(req => {
   const { name, access } = req.body || {};
   let device;
   if (access !== undefined) {
+    if (access === 'full') needPresence(req, 'full');
     device = auth.setAccess(req.params.id, access);
     // Fewer rights: what the device had opened (a terminal) must not go on. Its page connects again, with the new rights.
     if (device.access === 'follow') for (const ws of clients) if (ws.deviceId === device.id) ws.close(1012, 'Access changed');
@@ -1337,13 +1405,14 @@ app.use('/vendor/monaco', express.static(path.join(NM, 'monaco-editor/min')));
 app.use('/vendor/xterm', express.static(path.join(NM, '@xterm/xterm')));
 app.use('/vendor/xterm-fit', express.static(path.join(NM, '@xterm/addon-fit/lib')));
 
-const wrap = fn => (req, res) => Promise.resolve(fn(req, res)).catch(e => res.status(e.status === 413 ? 413 : 400).json({ error: e.message, key: e.key, vars: e.vars }));
+const wrap = fn => (req, res) => Promise.resolve(fn(req, res)).catch(e => e instanceof PresenceError ? res.status(428).json(presenceBody(e)) : res.status(e.status === 413 ? 413 : 400).json({ error: e.message, key: e.key, vars: e.vars }));
 const REPORT_LANGS = ['French', 'English', 'Spanish', 'German', 'Italian', 'Portuguese', 'Dutch', 'Japanese', 'Chinese', 'Korean'];
 const getSession = id => { const s = sessions.get(id); if (!s) throw new Error('Unknown session'); return s; };
 
 app.get('/api/info', (req, res) => res.json({
   runtime: RUNTIME, browsers: installedBrowsers(), modes: MODES, defaultRoot: WORKSPACE, home: os.homedir(), sep: path.sep, orgs: store.orgs.map(publicOrg), prompts: store.prompts || [], app: levels.masked(store.app), version: VERSION,
   device: req.who?.device || null,   // set when a paired device asks, not this computer
+  secrets: secrets.status(),         // where keys and tokens live: { store, fallback }
 }));
 
 // Per-organization sounds, synthesized in the browser. Orgs saved before this have no `sound`:
@@ -1384,7 +1453,18 @@ function cleanWorktree(w) {
   for (const k of ['dir', 'name']) if (text(w[k])) out[k] = text(w[k]);
   return Object.keys(out).length ? out : undefined;
 }
+/** True when a list of environments (sent whole) turns "allow everything" on in one of them. */
+const bypassInEnvs = (list, before) => Array.isArray(list) && list.some(e => turnsOnBypass((before || []).find(x => x.id === e?.id)?.permissionMode, e?.permissionMode));
 const worktreeOf = (org, sp) => ({ on: false, ...WORKTREE_DEFAULT, ...org.worktree, ...sp?.worktree });
+
+/** API key, account token, OpenRouter key: null removes one, a string replaces it. They go to the keychain (secrets.mjs). */
+function patchSecrets(o, body) {
+  for (const k of ORG_SECRETS) {
+    if (body[k] === null) secrets.del(secretName(o, k));
+    else if (typeof body[k] === 'string' && cleanSecret(body[k])) secrets.set(secretName(o, k), cleanSecret(body[k]));
+  }
+}
+const touchesSecrets = body => ORG_SECRETS.some(k => body?.[k] === null || (typeof body?.[k] === 'string' && cleanSecret(body[k])));
 
 function applyOrgPatch(o, body) {
   if (typeof body.name === 'string' && body.name.trim()) o.name = body.name.trim().slice(0, 40);
@@ -1399,8 +1479,7 @@ function applyOrgPatch(o, body) {
     if (moved) for (const sp of o.spaces || []) if (sp.dir && !(insideReal(root, path.resolve(root, sp.dir)) && isDir(path.resolve(root, sp.dir)))) sp.dir = '';
   }
   if (body.auth) { if (!['account', 'api'].includes(body.auth)) throw new Error('Unknown auth mode'); o.auth = body.auth; }
-  if (body.apiKey === null) delete o.apiKey; else if (typeof body.apiKey === 'string' && cleanSecret(body.apiKey)) o.apiKey = cleanSecret(body.apiKey);
-  if (body.oauthToken === null) delete o.oauthToken; else if (typeof body.oauthToken === 'string' && cleanSecret(body.oauthToken)) o.oauthToken = cleanSecret(body.oauthToken);
+  patchSecrets(o, body);
   if (body.configDir !== undefined) o.configDir = body.configDir ? path.resolve(expandHome(body.configDir)) : undefined;
   if (body.theme && typeof body.theme === 'object') {
     // A key set to null goes back to the default of the theme (no custom accent, the ambiance of the preset).
@@ -1416,8 +1495,7 @@ function applyOrgPatch(o, body) {
     delete o.cerebro.domains;   // the expert picker is gone: Claude picks the expert a question needs
     if (o.cerebro.monthlyCap === null) delete o.cerebro.monthlyCap;
   }
-  // OpenRouter key: a secret, like the API key (never sent back, only openrouterKeySet). null removes it.
-  if (body.openrouterKey === null) delete o.openrouterKey; else if (typeof body.openrouterKey === 'string' && cleanSecret(body.openrouterKey)) o.openrouterKey = cleanSecret(body.openrouterKey);
+  // The OpenRouter key is a secret like the API key (never sent back, only openrouterKeySet): see patchSecrets.
   if (typeof body.context === 'string') o.context = cleanContext(body.context) || undefined;
   // Code editor that "Open in editor" links target. The link is opened by the browser: no command runs here.
   if (body.editor !== undefined) o.editor = cleanEditor(body.editor);
@@ -1478,6 +1556,7 @@ app.post('/api/prompts/export', wrap(async (req, res) => {
 
 // Settings of the application: every organization, space and session inherits them, unless it sets its own (levels.mjs).
 app.put('/api/app', wrap(async (req, res) => {
+  if (turnsOnBypass(store.app.permissionMode, req.body?.permissionMode)) needPresence(req, 'bypass');
   levels.applyLevel(store.app, { ...req.body, ...(req.body?.claudeLang === '' ? { claudeLang: null } : {}) });
   if (typeof req.body?.context === 'string') { store.app.context = cleanContext(req.body.context); if (!store.app.context) delete store.app.context; }
   // Keyboard shortcuts the user changed: { id: keys }, '' turns one off, null puts every default back (web/shortcuts.js).
@@ -1493,15 +1572,20 @@ app.put('/api/app', wrap(async (req, res) => {
 }));
 
 app.post('/api/orgs', wrap(async (req, res) => {
+  if (touchesSecrets(req.body)) needPresence(req, 'secret');
+  if (turnsOnBypass(undefined, req.body?.permissionMode) || bypassInEnvs(req.body?.envs, [])) needPresence(req, 'bypass');
   const o = { id: crypto.randomUUID().slice(0, 8), name: 'Nouvelle organisation', icon: 'briefcase', root: WORKSPACE, auth: 'account', theme: { preset: 'aurora' }, sound: defaultSound() };
   applyOrgPatch(o, req.body);
+  await secrets.settled();
   store.orgs.push(o); saveSettings(); pushOrgs();
   limitsFor(o);
   res.json(publicOrg(o));
 }));
 app.patch('/api/orgs/:id', wrap(async (req, res) => {
   const o = getOrg(req.params.id), account = limitSig(o);
-  applyOrgPatch(o, req.body); saveSettings(); pushOrgs();
+  if (touchesSecrets(req.body)) needPresence(req, 'secret');
+  if (turnsOnBypass(o.permissionMode, req.body?.permissionMode) || bypassInEnvs(req.body?.envs, o.envs)) needPresence(req, 'bypass');
+  applyOrgPatch(o, req.body); await secrets.settled(); saveSettings(); pushOrgs();
   modelCache.delete(o.id);
   // Another login, key or token: the rings of the old account must not stay.
   if (limitSig(o) !== account) { limitsFor(o); pruneLimits(); }
@@ -1517,6 +1601,7 @@ app.delete('/api/orgs/:id', wrap(async (req, res) => {
   for (const s of mine) await removeSession(s);
   if (n) { saveSessions(); pushSessions(); }
   store.orgs = store.orgs.filter(x => x !== o); saveSettings(); pushOrgs();
+  for (const k of ORG_SECRETS) secrets.del(secretName(o, k));
   pruneLimits();
   // Its sign-ins, cookies and history in the browser Claude drives go with it.
   await closeOrgWindows(o.id);
@@ -1531,6 +1616,7 @@ app.put('/api/orgs/:id/spaces/:space', wrap(async (req, res) => {
   const o = getOrg(req.params.id);
   const id = String(req.params.space).replace(/[^\w-]/g, '').slice(0, 40);
   if (!id) throw new Error('Invalid space id');
+  if (turnsOnBypass(getSpace(o, id)?.permissionMode, req.body.permissionMode)) needPresence(req, 'bypass');
   o.spaces ||= [];
   let sp = getSpace(o, id);
   if (!sp) { sp = { id }; o.spaces.push(sp); }
@@ -1618,7 +1704,7 @@ const LIMIT_LIVE = 60e3;    // age that asks for a new read: account on screen, 
 const LIMIT_IDLE = 300e3;   // same, for the other accounts
 const LIMIT_TICK = 10e3;
 const limitsState = new Map();   // account signature -> state
-const limitSig = org => org.auth === 'api' ? null : crypto.createHash('sha256').update(`${org.configDir || ''}\n${cleanSecret(org.oauthToken)}`).digest('hex').slice(0, 16);
+const limitSig = org => org.auth === 'api' ? null : crypto.createHash('sha256').update(`${org.configDir || ''}\n${cleanSecret(orgSecret(org, 'oauthToken'))}`).digest('hex').slice(0, 16);
 const limitOrgs = st => store.orgs.filter(o => limitSig(o) === st.sig);
 function limitState(org) {
   const sig = limitSig(org);
@@ -1857,16 +1943,16 @@ const brainOrg = req => getOrg(req.params.id).id;
 app.get('/api/orgs/:id/openrouter/models', wrap(async (req, res) => {
   const o = getOrg(req.params.id);
   let models = [];
-  try { models = await council.listModels({ force: req.query.force === '1' }); } catch (e) { return res.json({ models: [], auto: [], keySet: !!o.openrouterKey, error: e.message }); }
+  try { models = await council.listModels({ force: req.query.force === '1' }); } catch (e) { return res.json({ models: [], auto: [], keySet: !!orgSecret(o, 'openrouterKey'), error: e.message }); }
   // A free account gets free models in the automatic choice (a paid model would be refused).
-  const info = o.openrouterKey ? await council.keyInfoCached(o.openrouterKey) : null;
-  res.json({ models, auto: council.autoModels(models, { free: !!info?.freeTier }), keySet: !!o.openrouterKey, freeTier: !!info?.freeTier });
+  const info = orgSecret(o, 'openrouterKey') ? await council.keyInfoCached(orgSecret(o, 'openrouterKey')) : null;
+  res.json({ models, auto: council.autoModels(models, { free: !!info?.freeTier }), keySet: !!orgSecret(o, 'openrouterKey'), freeTier: !!info?.freeTier });
 }));
 // Free check of an OpenRouter key: the key typed in the form, else the saved one. The key is never sent back.
 app.post('/api/orgs/:id/openrouter/check', wrap(async (req, res) => {
   const o = getOrg(req.params.id);
   const typed = typeof req.body?.key === 'string' ? cleanSecret(req.body.key) : '';
-  res.json(await council.keyInfo(typed || o.openrouterKey));
+  res.json(await council.keyInfo(typed || orgSecret(o, 'openrouterKey')));
 }));
 // The Cerebro card of the stats: this month and the last one, the delegation to cheaper agents, the cap.
 app.get('/api/orgs/:id/cerebro/stats', wrap(async (req, res) => {
@@ -1875,7 +1961,7 @@ app.get('/api/orgs/:id/cerebro/stats', wrap(async (req, res) => {
   res.json({
     on: cerebroOn(o), month: council.month(DATA_DIR, o.id, key(now)), prev: council.month(DATA_DIR, o.id, key(prev)),
     delegation: council.delegation([...sessions.values()].filter(x => x.orgId === o.id), { priceOf, units }),
-    autoApprove: !!o.cerebro?.autoApprove, capUsd: council.capUsd(o, await getRates()), keySet: !!o.openrouterKey,
+    autoApprove: !!o.cerebro?.autoApprove, capUsd: council.capUsd(o, await getRates()), keySet: !!orgSecret(o, 'openrouterKey'),
   });
 }));
 app.get('/api/orgs/:id/brain', wrap(async (req, res) => res.json(cerebro.listAll(DATA_DIR, brainOrg(req)))));
@@ -2086,6 +2172,7 @@ app.post('/api/sessions', wrap(async (req, res) => {
   const root = path.resolve(org.root);
   const project = path.relative(root, cwd).split(path.sep).join('/') || path.basename(root) || root;
   if (!MODES.includes(permissionMode)) throw new Error('Unknown permission mode');
+  if (turnsOnBypass('default', permissionMode)) needPresence(req, 'bypass');
   if (!EFFORTS.includes(effort)) throw new Error('Unknown effort level');
   // A worktree of its own: the session works on its branch, in its folder, beside the others.
   let worktree;
@@ -2246,6 +2333,7 @@ app.get('/api/orgs/:id/mcp', wrap(async (req, res) => {
 
 app.patch('/api/sessions/:id', wrap(async (req, res) => {
   const s = getSession(req.params.id);
+  if (MODES.includes(req.body.permissionMode) && turnsOnBypass(s.permissionMode, req.body.permissionMode)) needPresence(req, 'bypass');
   const patch = {};
   if (typeof req.body.title === 'string') patch.title = req.body.title.trim() || s.title;
   if (typeof req.body.pinned === 'boolean') patch.pinned = req.body.pinned;
@@ -2670,13 +2758,17 @@ process.on('exit', () => { flushLedger(); council.flushCounters(); killAllTermin
 if (RUNTIME === 'desktop') {
   // The desktop app holds the other end of stdin: only it can write there. "unlock-os [code]" after Touch ID or the
   // password of the session said yes (desktop/src-tauri/src/lock.rs); the code is the second factor, when it is asked.
+  // "os-kind touchid|password|none" at start, "confirm <id> yes|no" after a MARCEL_DECK_CONFIRM line.
   let line = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', chunk => {
     line += chunk;
     for (let i; (i = line.indexOf('\n')) >= 0;) {
-      const [cmd, otp] = line.slice(0, i).trim().split(/\s+/); line = line.slice(i + 1);
-      if (cmd === 'unlock-os') try { lock.unlock({ os: true, otp }); } catch { /* the page reads the state again and says it */ }
+      const [cmd, a, b] = line.slice(0, i).trim().split(/\s+/); line = line.slice(i + 1);
+      if (cmd === 'unlock-os') try { lock.unlock({ os: true, otp: a }); } catch { /* the page reads the state again and says it */ }
+      // What the system can ask for a presence check, and the answer of its dialog (see presence.mjs).
+      else if (cmd === 'os-kind') osKind = ['touchid', 'password'].includes(a) ? a : 'none';
+      else if (cmd === 'confirm') presence.answer(a, b === 'yes');
     }
     if (line.length > 4096) line = '';
   });

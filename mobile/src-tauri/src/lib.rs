@@ -23,7 +23,8 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
+use sha2::{Digest, Sha256};
+use tauri::{AppHandle, Emitter, Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_deep_link::DeepLinkExt;
 
 const WINDOW: &str = "main";
@@ -92,9 +93,30 @@ fn save_computers(app: &AppHandle, list: &[Computer]) -> Result<(), String> {
     Ok(())
 }
 
+/// True when plain http is fine for this host: the traffic stays on this phone's own network. Loopback, private ranges
+/// (10/8, 172.16/12, 192.168/16), link-local, the range of Tailscale (100.64/10), unique-local IPv6 (fd00::/8) and
+/// the names `localhost`, `*.local` and `*.ts.net`. Everything else must use https.
+fn plain_http_ok(host: &str) -> bool {
+    let host = host.trim_matches(|c| c == '[' || c == ']').trim_end_matches('.').to_ascii_lowercase();
+    match host.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => {
+            let [a, b, ..] = ip.octets();
+            ip.is_loopback() || ip.is_private() || ip.is_link_local() || (a == 100 && (64..128).contains(&b))
+        }
+        Ok(std::net::IpAddr::V6(ip)) => ip.is_loopback() || (ip.segments()[0] & 0xff00) == 0xfd00 || (ip.segments()[0] & 0xffc0) == 0xfe80,
+        Err(_) => host == "localhost" || host.ends_with(".local") || host.ends_with(".ts.net"),
+    }
+}
+
+/// The origin of an address the app may talk to: https anywhere, http only on a private network (see `plain_http_ok`).
 fn origin_of(url: &str) -> Option<String> {
     let u = Url::parse(url).ok()?;
-    matches!(u.scheme(), "http" | "https").then(|| u.origin().ascii_serialization())
+    let ok = match u.scheme() {
+        "https" => true,
+        "http" => u.host_str().is_some_and(plain_http_ok),
+        _ => false,
+    };
+    ok.then(|| u.origin().ascii_serialization())
 }
 
 // A plain key (a phone without a secure chip) lives in the keychain of the system.
@@ -355,6 +377,8 @@ fn private_net(url: &str) -> bool {
 /// It tries again for a while: the first time, iOS asks the user to allow the local network,
 /// and every connection fails until the user answers.
 fn reach(urls: &[String]) -> Option<String> {
+    // A saved address that breaks the network rule is not tried (a file written by an older version).
+    let urls: &[String] = &urls.iter().filter(|u| origin_of(u).is_some()).cloned().collect::<Vec<_>>();
     let until = Instant::now() + Duration::from_secs(20);
     loop {
         let started = Instant::now();
@@ -408,6 +432,43 @@ fn reach(urls: &[String]) -> Option<String> {
     }
 }
 
+/// The six digits both sides show while a pairing waits: the first four bytes of SHA-256 of
+/// "marcel-deck-pair-v1\n" + pairing code + "\n" + the public key as sent, as a number, modulo 10^6.
+/// Same rule as `pairDigits` in server/auth.mjs.
+fn pair_digits(code: &str, public_key: &str) -> String {
+    let h = Sha256::digest(format!("marcel-deck-pair-v1\n{code}\n{public_key}").as_bytes());
+    format!("{:06}", u32::from_be_bytes([h[0], h[1], h[2], h[3]]) % 1_000_000)
+}
+
+/// Asks the computer every two seconds where the pairing stands, for five minutes at most. Gives the id of this
+/// device once the person accepted. "pair-declined": the person refused. "pair-failed": too old, or unknown.
+fn wait_for_accept(url: &str, waiting: &str) -> Result<String, String> {
+    let until = Instant::now() + Duration::from_secs(5 * 60 + 10);
+    let mut misses = 0;
+    while Instant::now() < until {
+        thread::sleep(Duration::from_secs(2));
+        match post(&format!("{url}/api/auth/pair/state"), json!({ "id": waiting }), None) {
+            Ok(v) => {
+                misses = 0;
+                match v["state"].as_str() {
+                    Some("accepted") => return text(&v["device"], "id"),
+                    Some("refused") => return Err("pair-declined".into()),
+                    Some("pending") => {}
+                    _ => return Err("pair-failed".into()),
+                }
+            }
+            // A network blip is not an answer: wait a little longer, up to a minute of silence.
+            Err(_) => {
+                misses += 1;
+                if misses > 30 {
+                    return Err("unreachable".into());
+                }
+            }
+        }
+    }
+    Err("pair-failed".into())
+}
+
 fn text(v: &Value, key: &str) -> Result<String, String> {
     v[key]
         .as_str()
@@ -457,16 +518,27 @@ fn shell_pair(app: AppHandle, link: String, device_name: String) -> Result<Compu
         }
     };
     let name: String = device_name.trim().chars().take(60).collect();
+    let public_text = B64.encode(&public);
     let answer = post(
         &format!("{url}/api/auth/pair"),
-        json!({ "code": card.code, "name": if name.is_empty() { "Phone".into() } else { name }, "publicKey": B64.encode(&public) }),
+        json!({ "code": card.code, "name": if name.is_empty() { "Phone".into() } else { name }, "publicKey": public_text }),
         None,
     )
     .map_err(|e| {
         forget_chip(); // no computer knows this key: it would stay in the chip for nothing
         if e == "refused" { "pair-failed".to_string() } else { e }
     })?;
-    let id = text(&answer["device"], "id")?;
+    // The computer now shows the name of this phone and six digits, and waits for its owner to accept. The same six
+    // digits are shown here, worked out from this phone's own key: a stranger who sent his key first cannot match them.
+    let waiting = text(&answer["pairing"], "id").inspect_err(|_| forget_chip())?;
+    let _ = app.emit("pair-digits", pair_digits(&card.code, &public_text));
+    let id = match wait_for_accept(&url, &waiting) {
+        Ok(id) => id,
+        Err(e) => {
+            forget_chip();
+            return Err(e);
+        }
+    };
     #[cfg(not(target_os = "android"))]
     if let Some(key) = &key {
         plain::put(KEYCHAIN, &id, &key.to_bytes())?;
@@ -635,4 +707,28 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running the Marcel Deck mobile app");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_http_only_on_a_private_network() {
+        for ok in ["http://127.0.0.1:3737", "http://localhost:3737", "http://[::1]:3737", "http://10.1.2.3", "http://172.16.0.5", "http://172.31.255.1",
+            "http://192.168.1.20:3737", "http://100.64.0.1", "http://100.127.255.254", "http://169.254.10.10", "http://[fd12:3456::1]:3737",
+            "http://mac.local:3737", "http://my-mac.tail1234.ts.net", "https://example.com", "https://203.0.113.9:3737"] {
+            assert!(origin_of(ok).is_some(), "{ok}");
+        }
+        for no in ["http://203.0.113.9:3737", "http://example.com", "http://172.32.0.1", "http://172.15.0.1", "http://100.63.0.1", "http://100.128.0.1",
+            "http://[2001:db8::1]", "http://192.169.1.1", "http://evil.local.example.com", "http://mac", "ftp://192.168.1.2", "marceldeck://pair"] {
+            assert!(origin_of(no).is_none(), "{no}");
+        }
+    }
+
+    #[test]
+    fn the_six_digits_match_the_server() {
+        // The same vector as server/test/auth.test.mjs.
+        assert_eq!(pair_digits("code", "key"), "615729");
+    }
 }

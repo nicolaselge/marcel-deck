@@ -11,7 +11,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
-import { createAuth, challengeText, isLocal, tokenOf, followMay, followMaySay } from '../auth.mjs';
+import { createAuth, challengeText, pairDigits, isLocal, tokenOf, followMay, followMaySay } from '../auth.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'deck-auth-'));
@@ -25,6 +25,12 @@ function device() {
   };
 }
 
+/** Pairs and accepts at once: what a sign-in test needs. */
+function pairNow(auth, { name = 'Phone', publicKey }) {
+  const { id } = auth.pair({ code: auth.startPairing().code, name, publicKey });
+  return auth.accept(id);
+}
+
 // ---------- auth.mjs ----------
 
 test('a device pairs once, signs in, and is refused after it is removed', () => {
@@ -34,7 +40,8 @@ test('a device pairs once, signs in, and is refused after it is removed', () => 
   const phone = device();
 
   const { code } = auth.startPairing();
-  const d = auth.pair({ code, name: '  My\nphone ', publicKey: phone.publicKey });
+  const waiting = auth.pair({ code, name: '  My\nphone ', publicKey: phone.publicKey });
+  const d = auth.accept(waiting.id);
   assert.equal(d.name, 'My phone');
   assert.throws(() => auth.pair({ code, name: 'again', publicKey: device().publicKey }), /unknown or too old/);
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
@@ -65,10 +72,47 @@ test('a device pairs once, signs in, and is refused after it is removed', () => 
   assert.throws(() => auth.signIn({ deviceId: d.id, nonce: late.nonce, signature: phone.sign(d.id, late.nonce) }), /refused/);
 });
 
+test('a pairing waits for the person: refused, accepted, or too old', () => {
+  let t = 1e12; const told = [];
+  const file = path.join(tmp(), 'devices.json');
+  const auth = createAuth({ file, now: () => t, onWaiting: () => told.push(auth.waiting().length) });
+  const phone = device(), thief = device();
+  const { code } = auth.startPairing();
+  // Someone who read the code sends a key first: the computer shows digits that the real device does not show.
+  const w = auth.pair({ code, name: 'Not me', publicKey: thief.publicKey });
+  assert.deepEqual(auth.pairState(w.id), { state: 'pending' });
+  assert.equal(auth.list().length, 0, 'not paired yet');
+  assert.equal(auth.waiting()[0].digits, pairDigits(code, thief.publicKey));
+  assert.notEqual(auth.waiting()[0].digits, pairDigits(code, phone.publicKey));
+  assert.match(auth.waiting()[0].digits, /^\d{6}$/);
+  const c = auth.challenge('x');
+  assert.throws(() => auth.signIn({ deviceId: 'x', nonce: c.nonce, signature: thief.sign('x', c.nonce) }), /refused/);
+  auth.refuse(w.id);
+  assert.deepEqual(auth.pairState(w.id), { state: 'refused' });
+  assert.equal(auth.waiting().length, 0);
+  assert.throws(() => auth.accept(w.id), /too old/, 'a refusal is final');
+  assert.deepEqual(told, [1, 0]);
+  // Five minutes without an answer: gone.
+  const w2 = auth.pair({ code: auth.startPairing().code, name: 'Phone', publicKey: phone.publicKey });
+  t += 5 * 60e3 + 1;
+  assert.deepEqual(auth.pairState(w2.id), { state: 'gone' });
+  assert.throws(() => auth.accept(w2.id), /too old/);
+  assert.deepEqual(auth.pairState('guess'), { state: 'gone' });
+  assert.equal(auth.list().length, 0);
+});
+
+test('the same digits come out of the same code and key, and change with either', () => {
+  assert.equal(pairDigits('c', 'k'), pairDigits('c', 'k'));
+  assert.notEqual(pairDigits('c', 'k'), pairDigits('c2', 'k'));
+  assert.notEqual(pairDigits('c', 'k'), pairDigits('c', 'k2'));
+  // A fixed value, so that the phone side (mobile/src-tauri) can check its own code against it.
+  assert.equal(pairDigits('code', 'key'), '615729');
+});
+
 test('a flood of sign-in requests does not keep a paired device out', () => {
   const auth = createAuth({ file: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-auth-')), 'devices.json') });
   const phone = device();
-  const d = auth.pair({ code: auth.startPairing().code, name: 'Phone', publicKey: phone.publicKey });
+  const d = pairNow(auth, { name: 'Phone', publicKey: phone.publicKey });
   for (let i = 0; i < 500; i++) auth.challenge('stranger');
   const c = auth.challenge(d.id);
   assert.ok(auth.signIn({ deviceId: d.id, nonce: c.nonce, signature: phone.sign(d.id, c.nonce) }).token);
@@ -87,7 +131,7 @@ test('wrong keys, wrong signatures and old codes are refused', () => {
   assert.throws(() => auth.pair({ code: auth.startPairing().code, name: 'x', publicKey: rsa }), /P-256/);
   assert.throws(() => auth.pair({ code: auth.startPairing().code, name: 'x', publicKey: 'not a key' }), /Unreadable/);
 
-  const d = auth.pair({ code: auth.startPairing().code, name: 'phone', publicKey: phone.publicKey });
+  const d = pairNow(auth, { name: 'phone', publicKey: phone.publicKey });
   assert.throws(() => auth.pair({ code: auth.startPairing().code, name: 'twice', publicKey: phone.publicKey }), /already paired/);
 
   const a = auth.challenge(d.id);
@@ -104,7 +148,7 @@ test('a ticket opens the interface once', () => {
   let t = 1e12;
   const auth = createAuth({ file: path.join(tmp(), 'devices.json'), now: () => t });
   const phone = device();
-  const d = auth.pair({ code: auth.startPairing().code, name: 'phone', publicKey: phone.publicKey });
+  const d = pairNow(auth, { name: 'phone', publicKey: phone.publicKey });
   const { nonce } = auth.challenge(d.id);
   const { token } = auth.signIn({ deviceId: d.id, nonce, signature: phone.sign(d.id, nonce) });
   assert.throws(() => auth.ticket('nothing'), /Sign in first/);
@@ -154,7 +198,7 @@ test('a new device follows; the computer gives full access, and takes it back', 
   const file = path.join(tmp(), 'devices.json');
   const auth = createAuth({ file, now: () => t });
   const phone = device();
-  const d = auth.pair({ code: auth.startPairing().code, name: 'Phone', publicKey: phone.publicKey });
+  const d = pairNow(auth, { name: 'Phone', publicKey: phone.publicKey });
   assert.equal(d.access, 'follow');
   const { nonce } = auth.challenge(d.id);
   const { token } = auth.signIn({ deviceId: d.id, nonce, signature: phone.sign(d.id, nonce) });
@@ -176,7 +220,7 @@ const KEY = 'test-launch-key';
 function startServer(env = {}) {
   const dir = tmp();
   const child = spawn(process.execPath, [path.join(HERE, '..', 'server.mjs')], {
-    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', DATA_DIR: path.join(dir, 'data'), WORKSPACE: dir, HOME: dir, ALLOWED_HOSTS: '', REMOTE_AUTH: '', DECK_RUNTIME: '', MARCEL_DECK_LOCAL_KEY: KEY, ...env },
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', DATA_DIR: path.join(dir, 'data'), WORKSPACE: dir, HOME: dir, ALLOWED_HOSTS: '', REMOTE_AUTH: '', DECK_RUNTIME: '', DECK_SECRETS: 'file', MARCEL_DECK_LOCAL_KEY: KEY, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   return new Promise((resolve, reject) => {
@@ -235,7 +279,20 @@ test('the server: this machine passes, another machine needs a paired device', a
     const { code } = (await call(`${url}/api/auth/pairings`, { method: 'POST' })).json;
     const paired = await call(`${url}/api/auth/pair`, { method: 'POST', headers: REMOTE, body: { code, name: 'Test phone', publicKey: phone.publicKey } });
     assert.equal(paired.status, 200);
-    const id = paired.json.device.id;
+    // It waits: the computer sees the name and the six digits, the device is not in yet.
+    const wid = paired.json.pairing.id;
+    assert.deepEqual((await call(`${url}/api/auth/pair/state`, { method: 'POST', headers: REMOTE, body: { id: wid } })).json, { state: 'pending' });
+    const card0 = (await call(`${url}/api/auth/waiting`)).json.waiting;
+    assert.equal(card0.length, 1); assert.equal(card0[0].name, 'Test phone');
+    assert.equal(card0[0].digits, pairDigits(code, phone.publicKey), 'the device computes the same six digits');
+    assert.equal((await call(`${url}/api/auth/waiting`, { headers: REMOTE })).status, 401);
+    assert.equal((await call(`${url}/api/auth/waiting/${wid}/accept`, { method: 'POST', headers: REMOTE })).status, 401, 'only the computer accepts');
+    const early = (await call(`${url}/api/auth/challenge`, { method: 'POST', headers: REMOTE, body: { deviceId: 'nobody' } })).json;
+    assert.equal((await call(`${url}/api/auth/session`, { method: 'POST', headers: REMOTE, body: { deviceId: 'nobody', nonce: early.nonce, signature: phone.sign('nobody', early.nonce) } })).status, 401, 'no sign-in before the accept');
+    const accepted = await call(`${url}/api/auth/waiting/${wid}/accept`, { method: 'POST' });
+    assert.equal(accepted.status, 200);
+    const id = accepted.json.device.id;
+    assert.deepEqual((await call(`${url}/api/auth/pair/state`, { method: 'POST', headers: REMOTE, body: { id: wid } })).json, { state: 'accepted', device: { id } });
     const { nonce } = (await call(`${url}/api/auth/challenge`, { method: 'POST', headers: REMOTE, body: { deviceId: id } })).json;
     const signed = await call(`${url}/api/auth/session`, { method: 'POST', headers: REMOTE, body: { deviceId: id, nonce, signature: phone.sign(id, nonce) } });
     assert.equal(signed.status, 200);
@@ -261,7 +318,7 @@ test('the server: this machine passes, another machine needs a paired device', a
     assert.equal(fs.existsSync(path.join(srv.dir, 'data', `ui-${id}.json`)), true);
 
     // A new device only follows: the server refuses the rest, whatever the interface shows.
-    assert.equal(paired.json.device.access, 'follow');
+    assert.equal(accepted.json.device.access, 'follow');
     const refused = await call(`${url}/api/fs/dirs`, { headers: bearer });
     assert.equal(refused.status, 403); assert.equal(refused.json.code, 'follow');
     assert.equal((await call(`${url}/api/sessions`, { method: 'POST', headers: bearer, body: { orgId: 'x' } })).status, 403);
@@ -354,7 +411,8 @@ test('the server: remote access opens a second door, for paired devices only', a
       assert.equal((await call(`${door}/`)).status, 401);
       assert.deepEqual(await socket(free, undefined, lan), { ok: false, status: 401 });
       const phone = device();
-      const id = (await call(`${door}/api/auth/pair`, { method: 'POST', body: { code: card.code, name: 'Phone', publicKey: phone.publicKey } })).json.device.id;
+      const wid = (await call(`${door}/api/auth/pair`, { method: 'POST', body: { code: card.code, name: 'Phone', publicKey: phone.publicKey } })).json.pairing.id;
+      const id = (await call(`${url}/api/auth/waiting/${wid}/accept`, { method: 'POST' })).json.device.id;
       const { nonce } = (await call(`${door}/api/auth/challenge`, { method: 'POST', body: { deviceId: id } })).json;
       const { token } = (await call(`${door}/api/auth/session`, { method: 'POST', body: { deviceId: id, nonce, signature: phone.sign(id, nonce) } })).json;
       const bearer = { authorization: `Bearer ${token}` };

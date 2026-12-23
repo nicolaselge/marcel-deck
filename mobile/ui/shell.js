@@ -21,6 +21,7 @@
       refused: '{name} no longer knows this device. Forget it here, then pair again.',
       bad_link: 'This is not a Marcel Deck pairing link.',
       pair_failed: 'The pairing failed. A code works once, for 5 minutes: show a new one on the computer.',
+      wait_accept: 'Accept on your computer', declined: 'The computer refused this device.',
       no_camera: 'The camera is not available. Paste the link instead.',
       forget: 'Forget {name}', sure: 'Forget?', error: 'Something went wrong: {detail}',
     },
@@ -38,6 +39,7 @@
       refused: '{name} ne connaît plus cet appareil. Oubliez-le ici, puis appairez de nouveau.',
       bad_link: "Ce n'est pas un lien d'appairage Marcel Deck.",
       pair_failed: "L'appairage a échoué. Un code sert une seule fois, pendant 5 minutes\u00A0: affichez-en un nouveau sur l'ordinateur.",
+      wait_accept: "Acceptez sur l'ordinateur", declined: "L'ordinateur a refusé cet appareil.",
       no_camera: "L'appareil photo n'est pas disponible. Collez le lien à la place.",
       forget: 'Oublier {name}', sure: 'Oublier\u00A0?', error: 'Une erreur est survenue\u00A0: {detail}',
     },
@@ -55,6 +57,7 @@
       refused: '{name} kennt dieses Gerät nicht mehr. Vergiss ihn hier und kopple dann neu.',
       bad_link: 'Das ist kein Kopplungslink von Marcel Deck.',
       pair_failed: 'Die Kopplung ist fehlgeschlagen. Ein Code gilt einmal, 5 Minuten lang: Zeige auf dem Computer einen neuen an.',
+      wait_accept: 'Auf dem Computer akzeptieren', declined: 'Der Computer hat dieses Gerät abgelehnt.',
       no_camera: 'Die Kamera ist nicht verfügbar. Füge stattdessen den Link ein.',
       forget: '{name} vergessen', sure: 'Vergessen?', error: 'Ein Fehler ist aufgetreten: {detail}',
     },
@@ -72,6 +75,7 @@
       refused: '{name} ya no conoce este dispositivo. Olvídalo aquí y vincúlalo de nuevo.',
       bad_link: 'Esto no es un enlace de vinculación de Marcel Deck.',
       pair_failed: 'La vinculación ha fallado. Un código sirve una vez, durante 5 minutos: muestra uno nuevo en el equipo.',
+      wait_accept: 'Acepta en el ordenador', declined: 'El ordenador ha rechazado este dispositivo.',
       no_camera: 'La cámara no está disponible. Pega el enlace en su lugar.',
       forget: 'Olvidar {name}', sure: '¿Olvidar?', error: 'Se ha producido un error: {detail}',
     },
@@ -89,6 +93,7 @@
       refused: '{name} non conosce più questo dispositivo. Dimenticalo qui, poi associalo di nuovo.',
       bad_link: 'Questo non è un link di associazione di Marcel Deck.',
       pair_failed: "L'associazione non è riuscita. Un codice vale una volta, per 5 minuti: mostrane uno nuovo sul computer.",
+      wait_accept: 'Accetta sul computer', declined: 'Il computer ha rifiutato questo dispositivo.',
       no_camera: 'La fotocamera non è disponibile. Incolla invece il link.',
       forget: 'Dimentica {name}', sure: 'Dimenticare?', error: 'Si è verificato un errore: {detail}',
     },
@@ -106,6 +111,7 @@
       refused: '{name} kent dit apparaat niet meer. Vergeet hem hier en koppel dan opnieuw.',
       bad_link: 'Dit is geen koppellink van Marcel Deck.',
       pair_failed: 'Het koppelen is mislukt. Een code werkt één keer, 5 minuten lang: toon een nieuwe op de computer.',
+      wait_accept: 'Accepteer op de computer', declined: 'De computer heeft dit apparaat geweigerd.',
       no_camera: 'De camera is niet beschikbaar. Plak in plaats daarvan de link.',
       forget: '{name} vergeten', sure: 'Vergeten?', error: 'Er ging iets mis: {detail}',
     },
@@ -123,6 +129,7 @@
       refused: '{name} não conhece mais este dispositivo. Esqueça-o aqui e pareie de novo.',
       bad_link: 'Isto não é um link de pareamento do Marcel Deck.',
       pair_failed: 'O pareamento falhou. Um código vale uma vez, por 5 minutos: mostre um novo no computador.',
+      wait_accept: 'Aceite no computador', declined: 'O computador recusou este dispositivo.',
       no_camera: 'A câmera não está disponível. Cole o link em vez disso.',
       forget: 'Esquecer {name}', sure: 'Esquecer?', error: 'Ocorreu um erro: {detail}',
     },
@@ -140,6 +147,7 @@
       refused: '{name} はこのデバイスを認識していません。ここで削除してから、もう一度ペアリングしてください。',
       bad_link: 'これは Marcel Deck のペアリングリンクではありません。',
       pair_failed: 'ペアリングに失敗しました。コードは 1 回のみ、5 分間有効です。コンピュータで新しいコードを表示してください。',
+      wait_accept: 'コンピュータで承認してください', declined: 'コンピュータがこのデバイスを拒否しました。',
       no_camera: 'カメラを使用できません。代わりにリンクを貼り付けてください。',
       forget: '{name} を削除', sure: '削除しますか?', error: 'エラーが発生しました: {detail}',
     },
@@ -157,6 +165,7 @@
       refused: '{name}이(가) 이 기기를 더 이상 알지 못합니다. 여기에서 삭제한 뒤 다시 페어링하세요.',
       bad_link: 'Marcel Deck 페어링 링크가 아닙니다.',
       pair_failed: '페어링에 실패했습니다. 코드는 한 번만, 5분 동안 유효합니다. 컴퓨터에서 새 코드를 표시하세요.',
+      wait_accept: '컴퓨터에서 수락하세요', declined: '컴퓨터가 이 기기를 거부했습니다.',
       no_camera: '카메라를 사용할 수 없습니다. 대신 링크를 붙여넣으세요.',
       forget: '{name} 삭제', sure: '삭제할까요?', error: '오류가 발생했습니다: {detail}',
     },
@@ -174,6 +183,7 @@
       refused: '{name} 已不认识这台设备。请在这里忘记它,然后重新配对。',
       bad_link: '这不是 Marcel Deck 的配对链接。',
       pair_failed: '配对失败。配对码只能使用一次,5 分钟内有效:请在电脑上显示新的配对码。',
+      wait_accept: '请在电脑上接受', declined: '电脑拒绝了此设备。',
       no_camera: '相机不可用。请改为粘贴链接。',
       forget: '忘记 {name}', sure: '忘记?', error: '出错了:{detail}',
     },
@@ -202,6 +212,7 @@
     if (code === 'no-key') return t('no_key');
     if (code === 'bad-link') return t('bad_link');
     if (code === 'pair-failed') return t('pair_failed');
+    if (code === 'pair-declined') return t('declined');
     return t('error', { detail: code });
   };
 
@@ -240,13 +251,18 @@
     catch (e) { busy(''); fail(say(e, c.name), lost(e)); }
   }
 
+  // While the computer waits for its owner, this phone shows the same six digits as the computer (worked out from its own key).
+  const showDigits = digits => { const d = $('digits'); d.textContent = digits ? `${digits.slice(0, 3)} ${digits.slice(3)}` : ''; d.hidden = !digits; if (digits) busy(t('wait_accept')); };
   async function pair(link) {
     fail(''); busy(t('pairing'));
+    const off = await window.__TAURI__?.event?.listen('pair-digits', e => showDigits(String(e.payload).replace(/\D/g, '').slice(0, 6)));
     try {
       const c = await invoke('shell_pair', { link, deviceName: $('deviceName').value });
+      showDigits('');
       computers.push(c); paint(); show('list');
       await connect(c, $('computers').lastElementChild);
     } catch (e) { busy(''); fail(say(e), lost(e)); }
+    finally { off?.(); showDigits(''); }
   }
 
   // What a pairing link says, read here only to show it: the name of the computer and where it answers.

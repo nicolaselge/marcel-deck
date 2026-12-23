@@ -138,6 +138,8 @@ html[data-follow] .composer-meta > .dd.compact .dd-c { display: none; }
 .pair-body { display: grid; justify-items: center; gap: 14px; padding: 8px 24px 4px; }
 .pair-qr { width: min(280px, 100%); height: auto; border-radius: 18px; box-shadow: 0 0 0 1px var(--line2), 0 18px 40px -18px color-mix(in oklab, black 60%, transparent); transition: opacity .3s, filter .3s; }
 .pair-old .pair-qr { opacity: .25; filter: blur(3px); }
+.pair-digits { margin: 4px 0 10px; text-align: center; font: 600 40px/1.2 var(--font-mono, ui-monospace, monospace); letter-spacing: .12em; font-variant-numeric: tabular-nums; color: var(--text); }
+.set-file { display: inline-flex; align-items: center; margin-left: 8px; font-size: 14px; color: var(--wait); cursor: help; }
 .pair-left { margin: 0; font: 500 13px/1.4 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--muted); }
 .pair-old .pair-left { color: var(--wait); }
 .pair-net { display: flex; align-items: flex-start; gap: 8px; max-width: 340px; margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); text-wrap: pretty; }

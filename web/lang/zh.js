@@ -1730,4 +1730,8 @@ export default {
   "À approuver sur l'ordinateur": "在电脑上批准",
   "Fichier trop gros (100 Mo au plus).": "文件太大（最大 100 MB）。",
   "Activez un verrouillage d'écran pour utiliser Marcel Deck sur cet appareil.": "请设置屏幕锁定，以便在此设备上使用 Marcel Deck。",
+  "Nouvel appareil": "新设备",
+  "Le même code s’affiche sur l’appareil.": "设备上显示相同的代码。",
+  "Stocké dans un fichier, pas dans le trousseau.": "保存在文件中，而不是钥匙串。",
+  "Confirmation annulée.": "已取消确认。",
 };

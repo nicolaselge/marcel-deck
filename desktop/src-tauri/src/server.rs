@@ -21,6 +21,7 @@ use std::{
 pub const LOCK_EXIT_CODE: i32 = 75;
 const READY_TAG: &str = "MARCEL_DECK_READY ";
 const LOCKED_TAG: &str = "MARCEL_DECK_LOCKED ";
+const CONFIRM_TAG: &str = "MARCEL_DECK_CONFIRM ";
 /// Number of server lines kept for the error page.
 const TAIL_LINES: usize = 30;
 
@@ -29,6 +30,8 @@ pub enum Event {
     Ready { port: u16 },
     /// Another server owns the data folder: `{ pid, port, runtime, url }`.
     Locked(serde_json::Value),
+    /// The server asks for a presence check: `{ id, reason, who }`. The answer goes back with `Server::say("confirm <id> yes|no")`.
+    Confirm(serde_json::Value),
     /// The server process ended.
     Exited(Option<i32>),
 }
@@ -128,6 +131,10 @@ impl Server {
                         let port = serde_json::from_str::<serde_json::Value>(json).ok().and_then(|v| v["port"].as_u64()).unwrap_or(0);
                         if let Ok(port) = u16::try_from(port) {
                             let _ = tx.send(Event::Ready { port });
+                        }
+                    } else if let Some(json) = line.strip_prefix(CONFIRM_TAG) {
+                        if let Ok(v) = serde_json::from_str(json) {
+                            let _ = tx.send(Event::Confirm(v));
                         }
                     } else if let Some(json) = line.strip_prefix(LOCKED_TAG) {
                         let _ = tx.send(Event::Locked(serde_json::from_str(json).unwrap_or_default()));

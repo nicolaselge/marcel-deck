@@ -10,6 +10,8 @@
     "allow-shell-pending",
     "allow-shell-pair",
     "allow-shell-open",
-    "allow-shell-forget"
+    "allow-shell-forget",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
   ]
 }

@@ -1730,4 +1730,8 @@ export default {
   "À approuver sur l'ordinateur": "Goedkeuren op de computer",
   "Fichier trop gros (100 Mo au plus).": "Bestand te groot (maximaal 100 MB).",
   "Activez un verrouillage d'écran pour utiliser Marcel Deck sur cet appareil.": "Stel een schermvergrendeling in om Marcel Deck op dit apparaat te gebruiken.",
+  "Nouvel appareil": "Nieuw apparaat",
+  "Le même code s’affiche sur l’appareil.": "Dezelfde code staat op het apparaat.",
+  "Stocké dans un fichier, pas dans le trousseau.": "Opgeslagen in een bestand, niet in de sleutelhanger.",
+  "Confirmation annulée.": "Bevestiging geannuleerd.",
 };

@@ -25,6 +25,7 @@ header {
 .sky { position: absolute; inset: 0; width: 100%; height: 100%; -webkit-mask-image: linear-gradient(#000 55%, transparent 96%); mask-image: linear-gradient(#000 55%, transparent 96%); }
 .brand { position: relative; padding: 36px max(var(--side-r), 50% - 260px) 14px max(var(--side-l), 50% - 260px); background: linear-gradient(transparent, var(--bg) 70%); }
 h1 { margin: 0; font-size: 30px; line-height: 1.1; font-weight: 720; letter-spacing: -.02em; }
+#digits { margin-top: 6px; font: 600 38px/1.2 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: .12em; font-variant-numeric: tabular-nums; color: var(--text); }
 #status { min-height: 1.45em; margin-top: 4px; color: var(--text); opacity: .78; }
 
 /* A planet goes round its orbit: a sine along the long axis and a sine along the short one, a quarter of a turn

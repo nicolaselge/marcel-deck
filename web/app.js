@@ -240,15 +240,69 @@ function repaintMoney() {
 }
 setInterval(loadRates, 6 * 3600e3);
 
-async function api(method, url, body) {
-  const r = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+async function api(method, url, body, proof) {
+  const r = await fetch(url, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...proof }, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));
+  // A critical action asks to be sure that a person is at the computer: prove it, then send the request again.
+  if (r.status === 428 && data.key === 'presence') {
+    const next = await presenceProof(data);
+    if (!next) throw Object.assign(new Error(t('Confirmation annulée.')), { status: 428, data, cancelled: true });
+    return api(method, url, body, next);
+  }
   // `status` and `data` ride on the error: a 409 carries what the caller shows (a file conflict, running processes).
   if (r.status === 423 && data.code === 'locked') lockedNow(true);   // the deck was locked meanwhile: the lock screen
   if (r.status === 401 && data.key === 'auth') { signedOut(); throw Object.assign(new Error(t("Cet appareil n'est plus connecté à l'ordinateur.")), { status: 401, data }); }
   if (!r.ok) throw Object.assign(new Error(data.key ? t(data.key, data.vars) : data.error ? t(data.error) : t('Erreur {status}', { status: r.status })), { status: r.status, data });
   return data;
 }
+/**
+ * The headers that prove a person is there, or null when the person gives up. `data`: the answer 428 of the server.
+ * 'os': Touch ID or the password of the Mac. The system dialog shows on the computer; there is nothing to show here.
+ * 'code': the code of the application, asked in a small dialog (it asks again after a wrong one).
+ */
+async function presenceProof(data) {
+  if (data.mode === 'os') {
+    const r = await fetch('/api/presence/os', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason: data.reason }) });
+    const d = await r.json().catch(() => ({}));
+    return r.ok ? { 'x-presence-grant': d.grant } : null;
+  }
+  if (data.wrong) toast(t('Code incorrect.'), 'error');
+  const code = await askAppCode();
+  return code ? { 'x-presence-code': code } : null;
+}
+/** The code of the application, in a small dialog. Resolves to the code, or null when cancelled. */
+function askAppCode() {
+  return new Promise(resolve => {
+    let given = null;
+    const { el, close } = dialog(`<header><h2>${ico('shield-check')} ${t("Code de l'application")}</h2></header><div class="body"><input class="field-input" type="password" autocomplete="off" maxlength="64" aria-label="${t("Code de l'application")}"></div><footer><button class="btn ghost" data-a="no">${t('Annuler')}</button><button class="btn accent" data-a="ok">${t('Continuer')}</button></footer>`, { html: true, className: 'small', onClose: () => resolve(given) });
+    const input = $('input', el);
+    const ok = () => { if (!input.value) return input.focus(); given = input.value; close(); };
+    $('[data-a=ok]', el).onclick = ok;
+    $('[data-a=no]', el).onclick = close;
+    input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+    setTimeout(() => input.focus(), 60);
+  });
+}
+
+// ---------- A device that waits to be paired ----------
+// The computer shows the name and six digits; the device shows the same six digits. The person accepts or refuses here.
+const pairCards = new Map();   // id of the waiting pairing -> its dialog
+function onPairing(list) {
+  const ids = new Set(list.map(w => w.id));
+  for (const [id, close] of pairCards) if (!ids.has(id)) { pairCards.delete(id); close(); }   // decided elsewhere, or too old
+  for (const w of list) if (!pairCards.has(w.id)) pairCard(w);
+}
+function pairCard(w) {
+  const { el, close } = dialog(`<header><h2>${ico('device-mobile')} ${t('Nouvel appareil')}</h2><p>${esc(w.name)}</p></header>
+    <div class="body"><div class="pair-digits" aria-live="polite">${esc(w.digits.slice(0, 3))} ${esc(w.digits.slice(3))}</div><p class="help">${t('Le même code s’affiche sur l’appareil.')}</p></div>
+    <footer><button class="btn ghost" data-a="no">${t('Refuser')}</button><button class="btn accent" data-a="ok">${t('Accepter')}</button></footer>`,
+  { html: true, className: 'small', onClose: () => pairCards.delete(w.id) });
+  pairCards.set(w.id, close);
+  const decide = (verb) => api('POST', `/api/auth/waiting/${w.id}/${verb}`).then(() => { close(); if (verb === 'accept') toast(t('Appareil appairé : {name}', { name: w.name }), 'success'); }).catch(e => { close(); toast(e.message, 'error'); });
+  $('[data-a=ok]', el).onclick = () => decide('accept');
+  $('[data-a=no]', el).onclick = () => decide('refuse');
+}
+
 // The interface runs on a paired device (a phone), not on the computer of the deck.
 const onDevice = () => !!state.info?.device;
 // A device that only follows: the server refuses what is not reading the sessions and answering Claude (server/auth.mjs).
@@ -1201,6 +1255,7 @@ function connect() {
     else if (msg.type === 'orgs') { browserWins.clear(); onOrgs(msg.orgs); const o = activeOrg(); if (o) loadWin(o.id, board().id); }   // the browser of an organization may have changed
     else if (msg.type === 'prompts') state.prompts = msg.prompts || [];   // the library shared by every organization
     else if (msg.type === 'locked') lockedNow(true);
+    else if (msg.type === 'pairing') onPairing(msg.waiting || []);   // a device waits for the person to accept (computer only)
     else if (msg.type === 'lock') noteLock(msg.lock);   // the lock was turned on or off, or its settings changed
     else if (msg.type === 'app') { state.app = msg.app || {}; setCustom(state.app.keys); paintShortcuts(); $$('.pane[data-sid]').forEach(pane => { const s = state.sessions.get(pane.dataset.sid); if (s) { updatePane(pane, s); paintLight(pane, s); } }); }   // settings of the application
     else if (msg.type === 'toast') toast(msg.key ? t(msg.key, msg.vars) : t(msg.text), msg.level);
@@ -3838,7 +3893,7 @@ function folderField(initial, onPick) {
 function secretField({ label, placeholder, isSet, onInput, onClear }) {
   const f = h(`<div class="field"><span class="field-label">${esc(label)}</span>
     <div class="secret"><input class="field-input" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(placeholder)}" aria-label="${esc(label)}"><button class="ibtn sm" type="button" aria-label="${t('Afficher ou masquer')}" data-tip="${t('Afficher ou masquer')}">${ico('eye')}</button></div>
-    <div class="row-set" style="display:flex;align-items:center;gap:10px">${isSet ? `<span class="set-pill">${ico('check-circle', 'fill')} ${t('Enregistré')}</span><button class="btn danger sm" type="button" data-a="clear">${ico('trash')} ${t('Effacer')}</button>` : ''}</div></div>`);
+    <div class="row-set" style="display:flex;align-items:center;gap:10px">${isSet ? `<span class="set-pill">${ico('check-circle', 'fill')} ${t('Enregistré')}</span>${state.info?.secrets?.fallback ? `<span class="set-file" data-tip="${t('Stocké dans un fichier, pas dans le trousseau.')}" aria-label="${t('Stocké dans un fichier, pas dans le trousseau.')}">${ico('file-lock')}</span>` : ''}<button class="btn danger sm" type="button" data-a="clear">${ico('trash')} ${t('Effacer')}</button>` : ''}</div></div>`);
   const input = $('input', f);
   input.oninput = () => onInput(input.value);
   const eye = $('.secret .ibtn', f);
@@ -3892,7 +3947,7 @@ async function pairDialog(onDone) {
     if (s % 2) return;
     const now = await api('GET', '/api/auth/devices').catch(() => null);
     const added = now?.devices.find(d => !before.includes(d.id));
-    if (added) { toast(t('Appareil appairé : {name}', { name: added.name }), 'success'); close(); }
+    if (added) close();   // the card of the new device says it (pairCard)
   };
   const timer = setInterval(tick, 1000); tick();
 }
@@ -4416,9 +4471,15 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
           : r.addresses.length ? r.addresses.map(a => `<code>${esc(a)}</code>`).join('') : `<span class="remote-err">${ico('warning')} ${t('Aucun réseau trouvé. Connectez cet ordinateur à un réseau.')}</span>`;
         pairBtn.disabled = !(r.enabled && r.listening && r.addresses.length);
       }
-      function paintDevices(devices) {
+      function paintDevices(devices, waiting = []) {
         list.innerHTML = '';
-        if (!devices.length) list.append(h(`<p class="mcp-load">${t('Aucun appareil appairé.')}</p>`));
+        for (const w of waiting) {
+          const row = h(`<div class="mcp-row dev-row" data-s="warn"><span class="mcp-dot"></span><div class="dev-main"><b></b><small>${t('Nouvel appareil')}</small></div><button type="button" class="btn sm accent">${t('Accepter')}</button></div>`);
+          $('b', row).textContent = w.name;
+          $('button', row).onclick = () => { pairCards.get(w.id)?.(); pairCard(w); };   // the card again, with its six digits
+          list.append(row);
+        }
+        if (!devices.length && !waiting.length) list.append(h(`<p class="mcp-load">${t('Aucun appareil appairé.')}</p>`));
         for (const d of devices) {
           const row = h(`<div class="mcp-row dev-row" data-s="${d.online ? 'ok' : ''}"><span class="mcp-dot" data-tip="${d.online ? t('Connecté') : t('Hors ligne')}"></span>
             <div class="dev-main"><input class="dev-name" autocomplete="off" spellcheck="false" maxlength="60" aria-label="${t("Nom de l'appareil")}">
@@ -4440,7 +4501,7 @@ function settingsDialog({ tab = 'general', isNew = false } = {}) {
           list.append(row);
         }
       }
-      const load = () => api('GET', '/api/auth/devices').then(r => { if (p.isConnected || !built) { paintRemote(r.remote); paintDevices(r.devices); } return r; }).catch(fail);
+      const load = () => api('GET', '/api/auth/devices').then(r => { if (p.isConnected || !built) { paintRemote(r.remote); paintDevices(r.devices, r.waiting); } return r; }).catch(fail);
       pairBtn.onclick = () => pairDialog(load);
       load();
       return p;
@@ -4663,10 +4724,11 @@ async function boot() {
   const sub = $('#bootSub');
   const started = performance.now();
   scramble(sub, t('Connexion au moteur Claude Code'), 700);
-  initLock({ h, ico, state, toast, dialog, dropdown, toggle, copyText });
+  initLock({ h, ico, state, toast, dialog, dropdown, toggle, copyText, presenceProof });
   await lockGate();   // locked: the lock screen first, nothing of the deck is read before it opens
   const [info, ui] = await Promise.all([api('GET', '/api/info'), api('GET', '/api/ui').catch(() => ({}))]);
   state.info = info;
+  if (!info.device) api('GET', '/api/auth/waiting').then(r => onPairing(r.waiting)).catch(() => {});
   state.prompts = info.prompts || [];
   state.app = info.app || {};
   setCustom(state.app.keys); paintShortcuts();

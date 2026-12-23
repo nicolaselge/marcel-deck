@@ -6,9 +6,14 @@ import { t } from './i18n.js';
 
 let x, st = null, screen = null, away = 0, lastSent = 0;
 const IDLE = [0, 5, 15, 30, 60, 240], AWAY = [0, 1, 5, 15, 60];
-const raw = async (method, url, body) => {
-  const r = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+const raw = async (method, url, body, proof) => {
+  const r = await fetch(url, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...proof }, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));
+  // Turning the lock off is a critical action: the server may ask for the system dialog first (see presence.mjs).
+  if (r.status === 428 && data.key === 'presence' && x?.presenceProof) {
+    const next = await x.presenceProof(data);
+    if (next) return raw(method, url, body, next);
+  }
   if (!r.ok) throw Object.assign(new Error(data.error || String(r.status)), { status: r.status, code: data.code });
   return data;
 };
