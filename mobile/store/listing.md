@@ -54,7 +54,7 @@ WHAT YOU CAN DO
 • Answer a question or send the next instruction, when you allow it.
 
 YOU STAY IN CONTROL
-• Pair your phone once: scan the QR code that your computer shows.
+• Pair your phone once: scan the QR code that your computer shows, check the same 6-digit code on both screens, then accept on the computer.
 • Each phone gets one of two access levels. "Follow" can read and answer. "Full access" can also start sessions and change settings.
 • Remove a phone from your computer at any time.
 
@@ -64,13 +64,16 @@ PRIVATE BY DESIGN
 • The key of your phone stays in the Secure Enclave. Face ID or Touch ID opens it.
 
 WHAT YOU NEED
-• Marcel Deck 0.11 or later on a Mac, a Windows PC or a Linux computer. It is free: https://nicolaselge.github.io/marcel-deck/
+• Marcel Deck 0.14 or later on a Mac, a Windows PC or a Linux computer. It is free: https://nicolaselge.github.io/marcel-deck/
 • Remote access turned on in the desktop app (Settings, Devices).
 • The phone and the computer on the same network, or on the same private network.
 
 Marcel Deck is open source (AGPL-3.0).
 
-**What's new (0.11.0)**: First release.
+**What's new (0.14.0)**:
+• Safer pairing: the device and the computer show the same 6-digit code, and you accept on the computer.
+• A device that changes network (Wi-Fi, mobile data, VPN) gets its link back by itself, and the sessions on screen catch up on what they missed.
+• Plain HTTP only toward your own network (local network, Tailscale); HTTPS everywhere else.
 
 ## French
 
@@ -96,7 +99,7 @@ CE QUE VOUS POUVEZ FAIRE
 • Répondre à une question ou envoyer la consigne suivante, si vous l'autorisez.
 
 VOUS GARDEZ LA MAIN
-• Appairez votre téléphone une seule fois : scannez le QR code affiché par votre ordinateur.
+• Appairez votre téléphone une seule fois : scannez le QR code affiché par votre ordinateur, vérifiez le même code à 6 chiffres sur les deux écrans, puis acceptez sur l'ordinateur.
 • Chaque téléphone reçoit un niveau d'accès. « Suivi » peut lire et répondre. « Accès complet » peut aussi lancer des sessions et changer les réglages.
 • Retirez un téléphone depuis votre ordinateur à tout moment.
 
@@ -106,13 +109,16 @@ PRIVÉ PAR CONCEPTION
 • La clé de votre téléphone reste dans la Secure Enclave. Face ID ou Touch ID l'ouvre.
 
 CE QU'IL VOUS FAUT
-• Marcel Deck 0.11 ou plus récent sur un Mac, un PC Windows ou un ordinateur Linux. Il est gratuit : https://nicolaselge.github.io/marcel-deck/fr/
+• Marcel Deck 0.14 ou plus récent sur un Mac, un PC Windows ou un ordinateur Linux. Il est gratuit : https://nicolaselge.github.io/marcel-deck/fr/
 • L'accès à distance activé dans l'application de bureau (Réglages, Appareils).
 • Le téléphone et l'ordinateur sur le même réseau, ou sur le même réseau privé.
 
 Marcel Deck est open source (AGPL-3.0).
 
-**Nouveautés (0.11.0)** : Première version.
+**Nouveautés (0.14.0)** :
+• Appairage plus sûr : l'appareil et l'ordinateur affichent le même code à 6 chiffres, et vous acceptez sur l'ordinateur.
+• Un appareil qui change de réseau (Wi-Fi, données mobiles, VPN) retrouve seul sa liaison, et les sessions à l'écran rattrapent ce qu'elles ont manqué.
+• HTTP simple seulement vers votre propre réseau (réseau local, Tailscale) ; HTTPS partout ailleurs.
 
 ## Notes for App Review
 
@@ -129,7 +135,8 @@ Paste this into "App Review Information > Notes". No sign-in is needed.
 > 2. In the desktop app, open Settings > Devices, turn on "Remote access", then
 >    click "Pair a device". A QR code appears.
 > 3. On the iPhone, on the same Wi-Fi network, open Marcel Deck and tap
->    "Scan the code". Check the computer name, then tap "Pair".
+>    "Scan the code". Check the computer name, then tap "Pair". The iPhone
+>    and the computer show the same 6-digit code: accept on the computer.
 > 4. The deck of the computer opens on the iPhone.
 >
 > Permissions: the camera reads the pairing QR code; the local network is

@@ -67,6 +67,18 @@ On an emulator, give the pairing link with:
 adb shell "am start -a android.intent.action.VIEW -d 'marceldeck://pair#…'"
 ```
 
+## Each release
+
+The mobile apps follow the version of the desktop app (`server/package.json`), at every release,
+even when the mobile code did not change. The desktop workflow does not build them.
+
+1. **Android**: build (above), `zipalign -p -f 4`, sign with the release key, check that the
+   certificate is the same as before (`apksigner verify --print-certs`), then attach
+   `Marcel.Deck_X.Y.Z_android.apk` to the GitHub release. The site links to `releases/latest`.
+2. **iOS**: `npx tauri ios build --export-method app-store-connect --ci`, upload the IPA (Transporter),
+   then in App Store Connect set the version to the same number, update the texts in French and
+   English from `store/listing.md` (update that file first), pick the build and submit it.
+
 ## Try it without a camera
 
 The simulator has no camera. In the pairing dialog of the computer, use "Copy link", then give the
