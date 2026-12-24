@@ -73,6 +73,8 @@ const EN = merge(FR, readContent('en'));
 // data). Without an answer (no network, no release yet, SITE_OFFLINE=1) every button opens the release page instead.
 const RELEASES = `${cfg.repo}/releases/latest`;
 const INSTALLERS = [
+  // From 0.14.2 one universal .dmg serves every Mac; older releases have one per processor.
+  { id: 'macUniversal', os: 'mac', match: /universal\.dmg$/i },
   { id: 'macArm', os: 'mac', match: /aarch64\.dmg$/i }, { id: 'macIntel', os: 'mac', match: /(x64|x86_64)\.dmg$/i },
   { id: 'winExe', os: 'win', match: /setup\.exe$/i },
   { id: 'deb', os: 'linux', match: /\.deb$/i }, { id: 'rpm', os: 'linux', match: /\.rpm$/i },
@@ -157,7 +159,9 @@ function downloads(c) {
   const d = c.site.download;
   const mb = n => `${Math.round(n / 1048576)} ${d.mb}`;
   const card = os => {
-    const links = INSTALLERS.filter(i => i.os === os).map((i, n) => {
+    // The universal .dmg when the release has it, else the two of an older release.
+    const universal = !!release?.files.macUniversal;
+    const links = INSTALLERS.filter(i => i.os === os && (i.id === 'macUniversal' ? universal : !(universal && i.os === 'mac'))).map((i, n) => {
       const f = release?.files[i.id];
       return `<a class="btn ${n ? 'ghost' : 'accent'}" href="${esc(f ? f.url : RELEASES)}"${f ? ' download' : ''}>${DOWN}<span>${esc(d[i.id])}</span>${f ? `<small>${esc(mb(f.size))}</small>` : ''}</a>`;
     }).join('');

@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'Build one target only: a word of its name (Linux, Windows, Intel, Silicon). Empty: all.'
+        description: 'Build one target only: a word of its name (macOS, Linux, Windows). Empty: all.'
         required: false
         default: ''
 
@@ -32,15 +32,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Both macOS builds run on an Apple Silicon runner; the Intel one is cross-compiled.
-          - name: macOS (Apple Silicon)
+          # One universal app for Apple Silicon and Intel Macs, built on one Apple Silicon runner: a single macOS
+          # job waits for a free Mac (GitHub runs short of them), and a single download serves every Mac.
+          # The updater entries of both processors point at it (tauri-action writes them).
+          - name: macOS
             os: macos-latest
-            target: aarch64-apple-darwin
-            bundles: app,dmg
-            updater: true
-          - name: macOS (Intel)
-            os: macos-latest
-            target: x86_64-apple-darwin
+            target: universal-apple-darwin
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
             bundles: app,dmg
             updater: true
           - name: Windows
@@ -111,7 +109,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca   # stable
         if: env.WANTED == 'true'
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.rust_targets || matrix.target }}
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0   # v2
         if: env.WANTED == 'true'
