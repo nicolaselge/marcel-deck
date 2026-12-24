@@ -1384,7 +1384,10 @@ app.get('/api/auth/local', slow, (req, res) => {
   const token = localAuth.login({ k: q(req.query.k), once: q(req.query.once) });
   if (!token) return res.status(401).type('text/plain').send('Marcel Deck: this link is not valid, or already used.\n');
   res.setHeader('Set-Cookie', localCookie(token));
-  res.redirect(303, '/');
+  // Not a redirect, as in /api/auth/enter: the desktop app opens this link from its own start-up page (another site),
+  // and the browser does not send a SameSite=Strict cookie along a redirect that started there. This page, on this
+  // site, asks for the interface itself, and the cookie goes with it.
+  res.type('html').send('<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>Marcel Deck</title><style>html{background:#0d0f24}a{color:#a68bff;font:16px system-ui}</style><a href="/">Marcel Deck</a>\n');
 });
 app.get('/api/auth/hello', slow, (req, res) => res.json({ app: 'marcel-deck', version: VERSION, auth: REMOTE_AUTH }));
 // The device waits here for the person to accept on the computer (see auth.mjs). It learns where it stands with its id.
