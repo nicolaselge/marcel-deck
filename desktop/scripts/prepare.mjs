@@ -243,6 +243,22 @@ function prepareWeb() {
   log('web: copied');
 }
 
+// `tauri build --target universal-apple-darwin` compiles each processor on its own first, and each of those
+// builds checks that its programs exist under its own name. They are the universal ones: hard links, no copy.
+// Only the -universal-apple-darwin files go into the app.
+function linkUniversal() {
+  for (const name of [NODE_NAME, 'marcel-deck-llm', 'marcel-deck-stt']) {
+    const universal = path.join(binDir, `${name}-universal-apple-darwin`);
+    if (!fs.existsSync(universal)) continue;   // the engines are optional with MARCEL_ENGINES_OPTIONAL=1
+    for (const arch of ['aarch64', 'x86_64']) {
+      const link = path.join(binDir, `${name}-${arch}-apple-darwin`);
+      fs.rmSync(link, { force: true });
+      fs.linkSync(universal, link);
+    }
+  }
+  log('programs linked under the names of both processors (for the two compilations of tauri build)');
+}
+
 try {
   fs.mkdirSync(resDir, { recursive: true });
   fs.rmSync(stampFile, { force: true });   // no stamp while the work is in progress
@@ -252,6 +268,7 @@ try {
   prepareWeb();
   // Local model engines: llama.cpp and whisper.cpp built from source (cached, stamped; see engines.mjs).
   prepareEngines({ triple, force: flag('--force'), log });
+  if (target.universal) linkUniversal();
   fs.writeFileSync(stampFile, JSON.stringify(want, null, 2));
   log('done');
 } catch (e) {
