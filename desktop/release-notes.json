@@ -1,18 +1,18 @@
 {
-  "version": "0.14.1",
+  "version": "0.14.2",
   "items": [
     {
       "kind": "fixed",
-      "en": "After the update to 0.14.0, the window could show \"Open Marcel Deck from the application\" instead of the deck. It opens the deck again.",
-      "fr": "Après la mise à jour vers la 0.14.0, la fenêtre pouvait afficher « Ouvrez Marcel Deck depuis l'application » au lieu du deck. Elle ouvre de nouveau le deck.",
-      "de": "Nach dem Update auf 0.14.0 konnte das Fenster „Öffne Marcel Deck aus der Anwendung“ statt des Decks zeigen. Es öffnet wieder das Deck.",
-      "es": "Tras la actualización a la 0.14.0, la ventana podía mostrar «Abre Marcel Deck desde la aplicación» en lugar del deck. Vuelve a abrir el deck.",
-      "it": "Dopo l'aggiornamento alla 0.14.0, la finestra poteva mostrare «Apri Marcel Deck dall'applicazione» invece del deck. Ora apre di nuovo il deck.",
-      "nl": "Na de update naar 0.14.0 kon het venster ‘Open Marcel Deck vanuit de applicatie’ tonen in plaats van het deck. Het opent weer het deck.",
-      "pt": "Após a atualização para a 0.14.0, a janela podia mostrar “Abra o Marcel Deck pelo aplicativo” em vez do deck. Ela volta a abrir o deck.",
-      "ja": "0.14.0 への更新後、ウィンドウにデッキではなく「アプリケーションから Marcel Deck を開いてください」と表示されることがありました。再びデッキが開くようになりました。",
-      "ko": "0.14.0으로 업데이트한 뒤 창에 덱 대신 \"애플리케이션에서 Marcel Deck을 여세요\"가 표시될 수 있었습니다. 이제 다시 덱이 열립니다.",
-      "zh": "更新到 0.14.0 后,窗口可能显示“请从应用程序打开 Marcel Deck”,而不是 deck。现在它会重新打开 deck。"
+      "en": "A message sent while Claude works shows in the queue again, and Claude reads it at its next step. Since 0.14.0 it stayed invisible until the end of the turn.",
+      "fr": "Un message envoyé pendant que Claude travaille s'affiche de nouveau dans la file d'attente, et Claude le lit à sa prochaine étape. Depuis la 0.14.0, il restait invisible jusqu'à la fin du tour.",
+      "de": "Eine Nachricht, die du sendest, während Claude arbeitet, erscheint wieder in der Warteschlange, und Claude liest sie beim nächsten Schritt. Seit 0.14.0 blieb sie bis zum Ende des Durchgangs unsichtbar.",
+      "es": "Un mensaje enviado mientras Claude trabaja vuelve a aparecer en la cola, y Claude lo lee en su siguiente paso. Desde la 0.14.0 quedaba invisible hasta el final del turno.",
+      "it": "Un messaggio inviato mentre Claude lavora appare di nuovo nella coda e Claude lo legge al passo successivo. Dalla 0.14.0 restava invisibile fino alla fine del turno.",
+      "nl": "Een bericht dat je stuurt terwijl Claude werkt, staat weer in de wachtrij en Claude leest het bij de volgende stap. Sinds 0.14.0 bleef het onzichtbaar tot het einde van de beurt.",
+      "pt": "Uma mensagem enviada enquanto o Claude trabalha volta a aparecer na fila, e o Claude a lê na próxima etapa. Desde a 0.14.0, ela ficava invisível até o fim do turno.",
+      "ja": "Claude の作業中に送信したメッセージが再びキューに表示され、Claude は次のステップで読み取ります。0.14.0 以降、ターンが終わるまで表示されませんでした。",
+      "ko": "Claude가 작업하는 동안 보낸 메시지가 다시 대기열에 표시되고, Claude가 다음 단계에서 읽습니다. 0.14.0부터는 턴이 끝날 때까지 보이지 않았습니다.",
+      "zh": "在 Claude 工作时发送的消息会重新显示在队列中,Claude 会在下一步读取。自 0.14.0 起,消息在本轮结束前一直不可见。"
     }
   ]
 }
