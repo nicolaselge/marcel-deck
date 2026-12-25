@@ -33,6 +33,7 @@ import { fsTree, fsFind, fsRead, fsWrite, watchSession, unwatchSession, closeWat
 import { initUsage, ledgerSeed, repairStats, repairLedger, flushLedger, ensureStats, summary, TurnTracker, ledgerAdd, ledgerData, getRates, deckAgents, cerebroOn, CEREBRO_POLICY, family, TZ, priceOf, units } from './usage.mjs';
 import * as council from './council.mjs';
 import * as levels from './levels.mjs';
+import { orderedSender } from './sendorder.mjs';
 import { createLock } from './lock.mjs';
 import { createSecrets } from './secrets.mjs';
 import { createPresence, presenceMode, turnsOnBypass, PresenceError, REASONS } from './presence.mjs';
@@ -957,8 +958,17 @@ function flagSettings(org, { ultracode = false, chain = levels.chainOf(store.app
 
 const FRESH_NOTE = 'Marcel Deck: this conversation was started again because the data privacy level of the session went up. What was said before is not available to you. Ask the user to repeat what you need.';
 
+// Turns that start: not in `running` yet, they cannot take a message (session id -> promise resolved when they can, or failed).
+const starting = new Map();
 async function runTurn(s, text) {
-  if (running.has(s.id)) throw userError('Cette session travaille déjà. Attendez ou arrêtez-la.');
+  if (running.has(s.id) || starting.has(s.id)) throw userError('Cette session travaille déjà. Attendez ou arrêtez-la.');
+  let resolve;
+  const start = new Promise(r => { resolve = r; });
+  starting.set(s.id, start);
+  const started = () => { if (starting.get(s.id) === start) starting.delete(s.id); resolve(); };
+  try { return await playTurn(s, text, started); } finally { started(); }
+}
+async function playTurn(s, text, started) {
   priv.sync([s]);
   // A conversation that started at a level that showed everything stays in Claude Code: a new one starts instead (no resume).
   if (priv.needsFresh(s)) priv.markFresh(s);
@@ -1073,6 +1083,7 @@ async function runTurn(s, text) {
   // Resolved when the figures of the turn are stored: a stop of the server waits for it.
   run.done = new Promise(resolve => { run.stored = resolve; });
   running.set(s.id, run);
+  started();
 
   try {
     for await (const m of q) {
@@ -1214,22 +1225,14 @@ function enqueue(s, text) {
   saveSessions(); pushSessions();
 }
 function drainQueue(s) {
-  if (!sessions.has(s.id) || running.has(s.id) || !s.queue?.length || s.queuePaused) return;
+  if (!sessions.has(s.id) || running.has(s.id) || starting.has(s.id) || !s.queue?.length || s.queuePaused) return;
   const next = s.queue.shift();
   saveSessions(); pushSessions();
   runTurn(s, priv.userText(s, next.text)).catch(e => emit(s, { kind: 'error', text: String(e?.message || e) }));
 }
 /** Sends a message: at once when the session is free, else at the end of the queue. */
-// The name finder is async: messages of one session still go out in the order they were sent.
-const sendChains = new Map();
-function sendMessage(s, text) {
-  const prev = sendChains.get(s.id) || Promise.resolve();
-  const next = prev.catch(() => {}).then(() => priv.learn(s, text)).then(() => sendNow(s, text));
-  const tail = next.catch(() => {});
-  sendChains.set(s.id, tail);
-  tail.then(() => { if (sendChains.get(s.id) === tail) sendChains.delete(s.id); });
-  return next;
-}
+// The name finder is async: messages of one session still go out in the order they were sent (sendorder.mjs).
+const sendMessage = orderedSender({ prepare: (s, text) => priv.learn(s, text), deliver: sendNow, starting });
 function sendNow(s, text) {
   priv.touch(s);
   const r = running.get(s.id);
