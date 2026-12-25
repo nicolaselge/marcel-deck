@@ -94,6 +94,6 @@ Tested on macOS with a throwaway key and a local `latest.json`: 0.2.0 found 0.2.
 
 ## Release
 
-`.github/workflows/desktop.yml` builds macOS (Apple Silicon and Intel), Windows (x64) and Linux (x64, Ubuntu 24.04) on a `v*` tag or by hand, and attaches the installers to a draft release.
+`.github/workflows/desktop.yml` builds macOS (one universal app for Apple Silicon and Intel), Windows (x64) and Linux (x64, Ubuntu 24.04) on a `v*` tag or by hand, and attaches the installers to a draft release.
 
 After you publish the draft release, the website picks up the new installers at its next build: once a day, or at once when you run the `Website` workflow by hand. The download buttons of the site read the latest published release (`site/build.mjs`); until a release exists, they open the release page.

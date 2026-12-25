@@ -41,6 +41,7 @@
       "macNeed": "macOS 13 以降。",
       "winNeed": "Windows 10 または 11（64 ビット）。",
       "linuxNeed": "Ubuntu 22.04 世代以降の 64 ビットディストリビューション（WebKitGTK 4.1、glibc 2.35）。例：Ubuntu 22.04、Debian 12、Fedora 40。",
+      "macUniversal": "Mac(Apple シリコンと Intel)",
       "macArm": "Apple Silicon 搭載 Mac",
       "macIntel": "Intel 搭載 Mac",
       "winExe": "Windows インストーラー",

@@ -31,6 +31,8 @@ const stampFile = path.join(resDir, '.prepared.json');
 const TARGETS = {
   'aarch64-apple-darwin':      { node: 'darwin-arm64', os: 'darwin', cpu: 'arm64' },
   'x86_64-apple-darwin':       { node: 'darwin-x64',   os: 'darwin', cpu: 'x64' },
+  // One app for Apple Silicon and Intel Macs: every program holds both (lipo), node_modules the packages of both.
+  'universal-apple-darwin':    { node: 'darwin-arm64', os: 'darwin', cpu: 'arm64', universal: ['darwin-arm64', 'darwin-x64'] },
   'x86_64-pc-windows-msvc':    { node: 'win-x64',      os: 'win32',  cpu: 'x64', exe: true },
   'aarch64-pc-windows-msvc':   { node: 'win-arm64',    os: 'win32',  cpu: 'arm64', exe: true },
   'x86_64-unknown-linux-gnu':  { node: 'linux-x64',    os: 'linux',  cpu: 'x64', libc: 'glibc' },
@@ -119,9 +121,34 @@ if (flag('--if-missing') && have.triple === triple && fs.existsSync(nodeBin) && 
 
 async function prepareNode() {
   if (have.triple === triple && have.node === NODE_VERSION && fs.existsSync(nodeBin)) return log(`Node.js ${NODE_VERSION}: up to date`);
+  const parts = [];
+  for (const node of target.universal || [target.node]) parts.push(await nodeArchive(node));
+  fs.mkdirSync(binDir, { recursive: true });
+  // One Node binary at a time: remove the ones of other targets (each is 100 MB or more).
+  for (const f of fs.readdirSync(binDir)) if (f.startsWith(NODE_NAME + '-')) fs.rmSync(path.join(binDir, f), { force: true });
+  if (target.exe) fs.copyFileSync(parts[0], nodeBin);
+  else {
+    const tmp = path.join(cacheDir, 'extract-' + process.pid);
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.mkdirSync(tmp, { recursive: true });
+    const bins = (target.universal || [target.node]).map((node, i) => {
+      const inner = `node-${NODE_VERSION}-${node}/bin/node`;
+      run('tar', ['-xzf', parts[i], '-C', tmp, inner], { shell: false });
+      return path.join(tmp, inner);
+    });
+    if (bins.length > 1) run('lipo', ['-create', '-output', nodeBin, ...bins], { shell: false });
+    else fs.copyFileSync(bins[0], nodeBin);
+    fs.chmodSync(nodeBin, 0o755);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  log(`Node.js ${NODE_VERSION} → ${path.relative(desktop, nodeBin)} (${(fs.statSync(nodeBin).size / 1e6).toFixed(0)} MB)`);
+}
+
+/** Downloads the Node.js archive (or node.exe) of one platform into the cache, checked against SHASUMS256.txt. */
+async function nodeArchive(node) {
   const base = `https://nodejs.org/dist/${NODE_VERSION}`;
   // Windows: the bare node.exe is published. Others: the binary is inside the archive.
-  const name = target.exe ? `${target.node}/node.exe` : `node-${NODE_VERSION}-${target.node}.tar.gz`;
+  const name = target.exe ? `${node}/node.exe` : `node-${NODE_VERSION}-${node}.tar.gz`;
   const cached = path.join(cacheDir, 'node', NODE_VERSION, name.replace('/', '-'));
   const sumsFile = path.join(cacheDir, 'node', NODE_VERSION, 'SHASUMS256.txt');
   if (!fs.existsSync(sumsFile)) await download(`${base}/SHASUMS256.txt`, sumsFile);
@@ -134,22 +161,8 @@ async function prepareNode() {
   }
   const actual = sha256(cached);
   if (actual !== expected) { fs.rmSync(cached, { force: true }); throw new Error(`Checksum mismatch for ${name}: expected ${expected}, got ${actual}`); }
-  log(`checksum ok (${expected.slice(0, 16)}…)`);
-  fs.mkdirSync(binDir, { recursive: true });
-  // One Node binary at a time: remove the ones of other targets (each is 100 MB or more).
-  for (const f of fs.readdirSync(binDir)) if (f.startsWith(NODE_NAME + '-')) fs.rmSync(path.join(binDir, f), { force: true });
-  if (target.exe) fs.copyFileSync(cached, nodeBin);
-  else {
-    const tmp = path.join(cacheDir, 'extract-' + process.pid);
-    fs.rmSync(tmp, { recursive: true, force: true });
-    fs.mkdirSync(tmp, { recursive: true });
-    const inner = `node-${NODE_VERSION}-${target.node}/bin/node`;
-    run('tar', ['-xzf', cached, '-C', tmp, inner], { shell: false });
-    fs.copyFileSync(path.join(tmp, inner), nodeBin);
-    fs.chmodSync(nodeBin, 0o755);
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-  log(`Node.js ${NODE_VERSION} → ${path.relative(desktop, nodeBin)} (${(fs.statSync(nodeBin).size / 1e6).toFixed(0)} MB)`);
+  log(`${name}: checksum ok (${expected.slice(0, 16)}…)`);
+  return cached;
 }
 
 // ---------- 2. server/ with the dependencies of the target ----------
@@ -176,8 +189,32 @@ function prepareServer() {
   const npmArgs = ['ci', '--omit=dev', '--no-audit', '--no-fund', `--os=${target.os}`, `--cpu=${target.cpu}`];
   if (target.libc) npmArgs.push(`--libc=${target.libc}`);
   run('npm', npmArgs, { cwd: dest });
+  if (target.universal) addIntelPackages(dest);
   // Command links are not used at run time, and symbolic links do not belong in a bundle.
   fs.rmSync(path.join(dest, 'node_modules', '.bin'), { recursive: true, force: true });
+}
+
+// The universal Mac app: npm ci installed the Apple Silicon packages. A second install for Intel, in a folder
+// aside, brings the packages of that processor (the Claude Code binary, the terminal module): they are copied in.
+// Each one is chosen at run time by process.arch, so both can sit side by side.
+function addIntelPackages(dest) {
+  const aside = path.join(resDir, '.server-x64');
+  fs.rmSync(aside, { recursive: true, force: true });
+  fs.mkdirSync(aside, { recursive: true });
+  for (const f of ['package.json', 'package-lock.json']) fs.copyFileSync(path.join(dest, f), path.join(aside, f));
+  log('server: npm ci for darwin/x64 (the Intel packages of the universal app)');
+  run('npm', ['ci', '--omit=dev', '--no-audit', '--no-fund', '--ignore-scripts', '--os=darwin', '--cpu=x64'], { cwd: aside });
+  const names = dir => fs.readdirSync(dir).flatMap(n => n.startsWith('@') ? fs.readdirSync(path.join(dir, n)).map(m => `${n}/${m}`) : n.startsWith('.') ? [] : [n]);
+  const mine = new Set(names(path.join(dest, 'node_modules')));
+  let added = 0;
+  for (const n of names(path.join(aside, 'node_modules'))) {
+    if (mine.has(n)) continue;
+    fs.cpSync(path.join(aside, 'node_modules', n), path.join(dest, 'node_modules', n), { recursive: true });
+    log(`server: + ${n}`);
+    added++;
+  }
+  if (!added) throw new Error('the Intel install added no package: the universal app would not run on an Intel Mac');
+  fs.rmSync(aside, { recursive: true, force: true });
 }
 
 // ---------- 3. Image helper (macOS) ----------
@@ -189,9 +226,14 @@ function prepareVision() {
   const dest = path.join(resDir, 'server', 'vision', 'deck-vision');
   if (have.triple === triple && have.vision === want.vision && fs.existsSync(dest)) return log('vision: up to date');
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  const arch = target.cpu === 'arm64' ? 'arm64' : 'x86_64';
-  run('swiftc', ['-O', '-target', `${arch}-apple-macos13.0`, path.join(desktop, 'vision', 'DeckVision.swift'), '-o', dest], { shell: false });
-  log(`vision: compiled for ${arch}`);
+  const arches = target.universal ? ['arm64', 'x86_64'] : [target.cpu === 'arm64' ? 'arm64' : 'x86_64'];
+  const outs = arches.map(arch => arches.length > 1 ? `${dest}-${arch}` : dest);
+  arches.forEach((arch, i) => run('swiftc', ['-O', '-target', `${arch}-apple-macos13.0`, path.join(desktop, 'vision', 'DeckVision.swift'), '-o', outs[i]], { shell: false }));
+  if (arches.length > 1) {
+    run('lipo', ['-create', '-output', dest, ...outs], { shell: false });
+    for (const f of outs) fs.rmSync(f, { force: true });
+  }
+  log(`vision: compiled for ${arches.join(' + ')}`);
 }
 
 function prepareWeb() {
@@ -199,6 +241,22 @@ function prepareWeb() {
   if (have.web === want.web && fs.existsSync(dest)) return log('web: up to date');
   copyTree(webSrc, dest, WEB_SKIP);
   log('web: copied');
+}
+
+// `tauri build --target universal-apple-darwin` compiles each processor on its own first, and each of those
+// builds checks that its programs exist under its own name. They are the universal ones: hard links, no copy.
+// Only the -universal-apple-darwin files go into the app.
+function linkUniversal() {
+  for (const name of [NODE_NAME, 'marcel-deck-llm', 'marcel-deck-stt']) {
+    const universal = path.join(binDir, `${name}-universal-apple-darwin`);
+    if (!fs.existsSync(universal)) continue;   // the engines are optional with MARCEL_ENGINES_OPTIONAL=1
+    for (const arch of ['aarch64', 'x86_64']) {
+      const link = path.join(binDir, `${name}-${arch}-apple-darwin`);
+      fs.rmSync(link, { force: true });
+      fs.linkSync(universal, link);
+    }
+  }
+  log('programs linked under the names of both processors (for the two compilations of tauri build)');
 }
 
 try {
@@ -210,6 +268,7 @@ try {
   prepareWeb();
   // Local model engines: llama.cpp and whisper.cpp built from source (cached, stamped; see engines.mjs).
   prepareEngines({ triple, force: flag('--force'), log });
+  if (target.universal) linkUniversal();
   fs.writeFileSync(stampFile, JSON.stringify(want, null, 2));
   log('done');
 } catch (e) {

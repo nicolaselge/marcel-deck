@@ -44,7 +44,7 @@ Marcel Deck is an independent project. It is not affiliated with Anthropic. "Cla
 
 Systems: macOS 13 or later (Apple Silicon or Intel), Windows 10 or 11 (x64), and on Linux a distribution of the Ubuntu 22.04 generation or later, with WebKitGTK 4.1.
 
-1. Download the installer for your system from the [latest release](https://github.com/nicolaselge/marcel-deck/releases/latest): `.dmg` (macOS, Apple Silicon or Intel), `-setup.exe` (Windows), `.deb` or `.rpm` (Linux).
+1. Download the installer for your system from the [latest release](https://github.com/nicolaselge/marcel-deck/releases/latest): `.dmg` (macOS: one app for Apple Silicon and Intel), `-setup.exe` (Windows), `.deb` or `.rpm` (Linux).
 2. Install it and open it. The macOS app is signed and notarized by Apple. The Windows installer is not signed yet: on the SmartScreen screen, click "More info", then "Run anyway". Then allow the installer to make changes: it installs Marcel Deck for all users, with administrator rights.
 3. Connect Claude. If Claude Code is already logged in on this machine, there is nothing to do. If not, create a session, open its terminal (Alt+T), type `claude`, then `/login`. With an API key, paste it in the settings of the organisation.
 
@@ -100,7 +100,7 @@ To report a vulnerability, read [SECURITY.md](SECURITY.md).
 - The phone app is not yet on the App Store. On Android, install the APK by hand. No notifications yet.
 - Claude in Chrome works in a session when the extension is installed and the organisation signs in with the Claude login of the machine. With a token, Claude Code turns off the Chrome extension and the claude.ai connectors: Claude then uses the browser of the organisation, when it is of the Chromium family. The other tools of the Claude desktop app (computer control, artifacts) are not available.
 - Claude drives only browsers of the Chromium family, Arc aside. Firefox, Zen, Safari and Arc open links, nothing more.
-- The Windows installer is not signed yet. Only the macOS build (Apple Silicon) has been run by hand; the Intel, Windows and Linux installers come from the CI and have had less testing. Reports are welcome.
+- The Windows installer is not signed yet. Only the macOS app has been run by hand, on Apple Silicon. Its Intel part, and the Windows and Linux installers, come from the CI and have had less testing. Reports are welcome.
 
 ## Repository layout
 

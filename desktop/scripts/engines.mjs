@@ -80,8 +80,9 @@ export function prepareEngines({ triple = hostTriple(), force = false, log = m =
   const cpuOnly = (process.env.MARCEL_ENGINES_GPU || '').toLowerCase() === 'cpu';
   const optional = process.env.MARCEL_ENGINES_OPTIONAL === '1';
   const outputs = ENGINES.map(e => path.join(binDir, `${e.name}-${triple}${ext}`));
-  const common = platformFlags(triple, cpuOnly);
-  const want = ENGINES.map(e => ({ name: e.name, tag: e.tag, commit: e.commit, triple, flags: [...common, ...e.flags] }));
+  // The universal Mac app: each engine is built for both processors, then the two programs become one (lipo).
+  const arches = triple === 'universal-apple-darwin' ? ['aarch64-apple-darwin', 'x86_64-apple-darwin'] : [triple];
+  const want = ENGINES.map(e => ({ name: e.name, tag: e.tag, commit: e.commit, triple, flags: arches.map(a => [...platformFlags(a, cpuOnly), ...e.flags]) }));
   const stampFile = path.join(cacheDir, `stamp-${triple}.json`);
 
   let have = null;
@@ -121,17 +122,21 @@ export function prepareEngines({ triple = hostTriple(), force = false, log = m =
 
     // Windows: MSBuild cannot write files past 260 characters, and the Vulkan shader tool of whisper.cpp nests
     // deep. A short folder next to the sources, named after the pinned commit, keeps its paths under the limit.
-    const build = isWin
-      ? path.join(cacheDir, `b-${e.name.slice(-3)}-${e.commit.slice(0, 8)}`)
-      : path.join(src, `build-${triple}`);
-    run('cmake', ['-S', src, '-B', build, ...generator, ...want[i].flags]);
-    run('cmake', ['--build', build, '--target', e.target, '--config', 'Release', '-j', String(jobs)]);
-    // Single-config generators write build/bin, Visual Studio writes build/bin/Release.
-    const built = [path.join(build, 'bin', e.target + ext), path.join(build, 'bin', 'Release', e.target + ext)].find(f => fs.existsSync(f));
-    if (!built) throw new Error(`${e.target}${ext} not found under ${path.join(build, 'bin')}`);
+    const builts = arches.map((arch, j) => {
+      const build = isWin
+        ? path.join(cacheDir, `b-${e.name.slice(-3)}-${e.commit.slice(0, 8)}`)
+        : path.join(src, `build-${arch}`);
+      run('cmake', ['-S', src, '-B', build, ...generator, ...want[i].flags[j]]);
+      run('cmake', ['--build', build, '--target', e.target, '--config', 'Release', '-j', String(jobs)]);
+      // Single-config generators write build/bin, Visual Studio writes build/bin/Release.
+      const built = [path.join(build, 'bin', e.target + ext), path.join(build, 'bin', 'Release', e.target + ext)].find(f => fs.existsSync(f));
+      if (!built) throw new Error(`${e.target}${ext} not found under ${path.join(build, 'bin')}`);
+      return built;
+    });
     // One program of each engine at a time: remove the ones of other targets.
     for (const f of fs.readdirSync(binDir)) if (f.startsWith(e.name + '-')) fs.rmSync(path.join(binDir, f), { force: true });
-    fs.copyFileSync(built, outputs[i]);
+    if (builts.length > 1) run('lipo', ['-create', '-output', outputs[i], ...builts]);
+    else fs.copyFileSync(builts[0], outputs[i]);
     fs.chmodSync(outputs[i], 0o755);
     log(`${e.name} → ${path.relative(desktop, outputs[i])} (${(fs.statSync(outputs[i]).size / 1e6).toFixed(1)} MB)`);
   });

@@ -41,6 +41,7 @@
       "macNeed": "macOS 13 或更高版本。",
       "winNeed": "Windows 10 或 11，64 位。",
       "linuxNeed": "Ubuntu 22.04 这一代或更新的 64 位发行版（WebKitGTK 4.1、glibc 2.35），例如 Ubuntu 22.04、Debian 12 或 Fedora 40。",
+      "macUniversal": "Mac(Apple 芯片和 Intel)",
       "macArm": "搭载 Apple Silicon 的 Mac",
       "macIntel": "搭载 Intel 的 Mac",
       "winExe": "Windows 安装包",

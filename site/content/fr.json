@@ -41,6 +41,7 @@
       "macNeed": "macOS 13 ou plus récent.",
       "winNeed": "Windows 10 ou 11, 64 bits.",
       "linuxNeed": "Distribution 64 bits de la génération d'Ubuntu 22.04 ou plus récente (WebKitGTK 4.1, glibc 2.35) : Ubuntu 22.04, Debian 12 ou Fedora 40, par exemple.",
+      "macUniversal": "Mac (Apple Silicon et Intel)",
       "macArm": "Mac Apple Silicon",
       "macIntel": "Mac Intel",
       "winExe": "Installeur Windows",

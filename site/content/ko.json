@@ -41,6 +41,7 @@
       "macNeed": "macOS 13 이상.",
       "winNeed": "Windows 10 또는 11, 64비트.",
       "linuxNeed": "Ubuntu 22.04 세대 이후의 64비트 배포판(WebKitGTK 4.1, glibc 2.35). 예: Ubuntu 22.04, Debian 12, Fedora 40.",
+      "macUniversal": "Mac(Apple 실리콘 및 Intel)",
       "macArm": "Apple Silicon Mac",
       "macIntel": "Intel Mac",
       "winExe": "Windows 설치 프로그램",
